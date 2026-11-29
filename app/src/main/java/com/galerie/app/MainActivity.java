@@ -1276,6 +1276,10 @@ public class MainActivity extends Activity {
         actionRow("Inverser gauche et droite", "Échange les deux actions : par exemple gauche = favori et droite = média suivant.",
                 this::swapTaps);
 
+        section("Rogner et couper");
+        choice("Enregistrement", "Quand vous rognez une photo ou coupez une vidéo : demander chaque fois, toujours faire une copie, ou toujours remplacer l'original (l'ancien va dans la corbeille 30 jours).",
+                () -> MediaEdit.saveModeName(MediaEdit.saveMode(this)), this::chooseEditSave);
+
         section("Onglets");
         switchRow("Vidéos dans l'onglet Photos", "Affiche aussi les vidéos avec les photos.",
                 () -> includeVideos, () -> {
@@ -1417,6 +1421,19 @@ public class MainActivity extends Activity {
 
     static String randomKindName(int k) {
         return k == 0 ? "Vidéos seulement" : k == 1 ? "Photos seulement" : "Photos et vidéos";
+    }
+
+    private void chooseEditSave() {
+        final String[] labels = {MediaEdit.saveModeName(0), MediaEdit.saveModeName(1), MediaEdit.saveModeName(2)};
+        new AlertDialog.Builder(this)
+                .setTitle("Rogner et couper : enregistrement")
+                .setSingleChoiceItems(labels, MediaEdit.saveMode(this), (d, w) -> {
+                    prefs().edit().putInt("edit_save", w).apply();
+                    refreshSettings();
+                    d.dismiss();
+                })
+                .setNegativeButton("Fermer", null)
+                .show();
     }
 
     private void chooseRandomKind() {

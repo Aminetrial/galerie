@@ -315,6 +315,8 @@ public class TrimActivity extends Activity {
         }
         video.pause();
         updatePlay();
+        int mode = MediaEdit.saveMode(this);
+        if (mode != 0) { save(mode == 2, s, e); return; }
         new AlertDialog.Builder(this)
                 .setTitle("Enregistrer la coupe")
                 .setItems(new String[]{

@@ -12,6 +12,15 @@ import java.util.concurrent.TimeUnit;
 public final class MediaEdit {
     private MediaEdit() { }
 
+    /** Réglage « Rogner et couper » : 0 = demander à chaque fois, 1 = toujours une copie, 2 = toujours remplacer l'original. */
+    public static int saveMode(Context c) {
+        return c.getSharedPreferences("galerie", Context.MODE_PRIVATE).getInt("edit_save", 0);
+    }
+
+    public static String saveModeName(int m) {
+        return m == 1 ? "Toujours une copie" : m == 2 ? "Toujours remplacer l'original" : "Demander à chaque fois";
+    }
+
     /** Fichier temporaire caché, dans le même dossier que l'original (le renommage final est alors instantané). */
     public static File tempFor(File src, String ext) {
         File dir = src.getParentFile();

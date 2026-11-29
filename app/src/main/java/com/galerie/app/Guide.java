@@ -45,7 +45,8 @@ public final class Guide {
                     "Propriétés|nom, dossier, taille et date du fichier",
                     "Rogner la photo…|cadre déplaçable (coins et bords), formats Libre / Original / 1:1 / 4:3 / 3:4 / 16:9 / 9:16 ; enregistre une copie ou remplace l'original",
                     "Couper la vidéo…|choisit le début et la fin (poignées, ou « Début ici » / « Fin ici » pendant la lecture) ; coupe sans perte de qualité, le début peut reculer jusqu'à l'image clé précédente",
-                    "Remplacer l'original|l'ancien fichier va à la corbeille (30 jours) : on peut le restaurer"},
+                    "Remplacer l'original|l'ancien fichier va à la corbeille (30 jours) : on peut le restaurer",
+                    "Ne plus choisir à chaque fois|Réglages → Rogner et couper → Enregistrement : toujours une copie, ou toujours remplacer"},
     };
 
     public static void show(Activity a) {

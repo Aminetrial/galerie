@@ -231,6 +231,8 @@ public class CropActivity extends Activity {
 
     private void askSave() {
         if (busy || !cv.hasBitmap()) return;
+        int mode = MediaEdit.saveMode(this);
+        if (mode != 0) { save(mode == 2); return; }
         new AlertDialog.Builder(this)
                 .setTitle("Enregistrer le rognage")
                 .setItems(new String[]{
