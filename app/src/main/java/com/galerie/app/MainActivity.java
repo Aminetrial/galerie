@@ -1539,26 +1539,59 @@ public class MainActivity extends Activity {
 
     // ================================================================== menu principal
 
-    /** Fenêtre des dossiers dont les noms se ressemblent (75 % et plus) : fusionner ou ignorer. */
+    /** Analyse tous les dossiers (hors fil principal) puis montre les groupes aux noms proches. */
     private AlertDialog similarDlg;
 
     private void showSimilarFolders() {
-        final List<FolderMerge.Pair> pairs = FolderMerge.suggestions(this, repo.albums);
-        if (pairs.isEmpty()) { toast("Aucun dossier qui se ressemble"); return; }
+        final List<MediaRepo.Album> albums = new ArrayList<>(repo.albums);
+        final AlertDialog wait = new AlertDialog.Builder(this)
+                .setTitle("Analyse des dossiers…")
+                .setMessage(albums.size() + " dossiers à comparer")
+                .setCancelable(false)
+                .show();
+        new Thread(() -> {
+            List<FolderMerge.Group> gs;
+            try { gs = FolderMerge.groups(getApplicationContext(), albums); }
+            catch (Throwable t) { gs = new ArrayList<>(); }
+            final List<FolderMerge.Group> fgs = gs;
+            runOnUiThread(() -> {
+                try { wait.dismiss(); } catch (Throwable ignored) { }
+                if (isFinishing()) return;
+                showGroups(fgs);
+            });
+        }, "dossiers-proches").start();
+    }
+
+    private void showGroups(final List<FolderMerge.Group> groups) {
+        if (groups.isEmpty()) { toast("Aucun dossier au nom proche"); return; }
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), dp(8), dp(12), dp(8));
-        for (final FolderMerge.Pair p : pairs) {
+        TextView head = new TextView(this);
+        head.setText(groups.size() + (groups.size() > 1 ? " groupes trouvés" : " groupe trouvé")
+                + ". Rien n'est fusionné sans votre accord.");
+        head.setTextColor(Ui.MUTED);
+        head.setTextSize(13);
+        box.addView(head);
+        for (final FolderMerge.Group g : groups) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setBackground(Ui.rect(this, Ui.CARD, 12));
             row.setPadding(dp(12), dp(8), dp(12), dp(4));
+            StringBuilder sb = new StringBuilder();
+            for (MediaRepo.Album a : g.albums) sb.append("« ").append(a.name).append(" » (").append(a.items.size()).append(")\n");
             TextView t = new TextView(this);
-            t.setText("« " + p.a.name + " » (" + p.a.items.size() + ")\n« " + p.b.name + " » (" + p.b.items.size()
-                    + ")  ·  ressemblance " + p.percent + " %");
+            t.setText(sb.toString().trim());
             t.setTextColor(Ui.TEXT);
             t.setTextSize(15);
             row.addView(t);
+            if (!g.reason.isEmpty()) {
+                TextView why = new TextView(this);
+                why.setText(g.reason);
+                why.setTextColor(Ui.MUTED);
+                why.setTextSize(12);
+                row.addView(why);
+            }
             LinearLayout btns = new LinearLayout(this);
             btns.setOrientation(LinearLayout.HORIZONTAL);
             btns.setGravity(Gravity.END);
@@ -1568,18 +1601,19 @@ public class MainActivity extends Activity {
             no.setTextSize(14);
             no.setPadding(dp(12), dp(8), dp(12), dp(8));
             no.setOnClickListener(v -> {
-                FolderMerge.ignore(this, p);
+                FolderMerge.ignore(this, g);
+                groups.remove(g);
                 if (similarDlg != null) similarDlg.dismiss();
-                showSimilarFolders();
+                showGroups(groups);
             });
             btns.addView(no);
             TextView yes = new TextView(this);
-            yes.setText("Fusionner");
+            yes.setText("Fusionner…");
             yes.setTextColor(Ui.ACCENT);
             yes.setTextSize(14);
             yes.setTypeface(null, Typeface.BOLD);
             yes.setPadding(dp(12), dp(8), dp(12), dp(8));
-            yes.setOnClickListener(v -> chooseSimilarMerge(p));
+            yes.setOnClickListener(v -> chooseGroupMembers(g));
             btns.addView(yes);
             row.addView(btns);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -1589,26 +1623,47 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
         similarDlg = new AlertDialog.Builder(this)
-                .setTitle("Dossiers qui se ressemblent")
+                .setTitle("Dossiers aux noms proches")
                 .setView(sv)
                 .setNegativeButton("Fermer", null)
                 .create();
         similarDlg.show();
     }
 
-    /** Choisit le nom à garder (par défaut le plus rempli), puis fusionne. */
-    private void chooseSimilarMerge(final FolderMerge.Pair p) {
-        final String[] names = {p.a.name + " (" + p.a.items.size() + ")", p.b.name + " (" + p.b.items.size() + ")"};
-        final int[] pick = {p.a.items.size() >= p.b.items.size() ? 0 : 1};
+    /** Étape 1 : décocher les dossiers qui n'ont rien à voir. */
+    private void chooseGroupMembers(final FolderMerge.Group g) {
+        final String[] names = new String[g.albums.size()];
+        final boolean[] on = new boolean[g.albums.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = g.albums.get(i).name + " (" + g.albums.get(i).items.size() + ")";
+            on[i] = true;
+        }
         new AlertDialog.Builder(this)
-                .setTitle("Fusionner : quel nom garder ?")
-                .setSingleChoiceItems(names, pick[0], (d, w) -> pick[0] = w)
+                .setTitle("Dossiers à fusionner (décochez les mauvais)")
+                .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton("Suivant", (d, w) -> {
+                    List<MediaRepo.Album> keep = new ArrayList<>();
+                    for (int i = 0; i < on.length; i++) if (on[i]) keep.add(g.albums.get(i));
+                    if (keep.size() < 2) { toast("Gardez au moins 2 dossiers"); return; }
+                    chooseGroupTarget(keep);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    /** Étape 2 : quel nom garder (par défaut le plus rempli). */
+    private void chooseGroupTarget(final List<MediaRepo.Album> keep) {
+        final String[] names = new String[keep.size()];
+        for (int i = 0; i < names.length; i++) names[i] = keep.get(i).name + " (" + keep.get(i).items.size() + ")";
+        final int[] pick = {0};
+        new AlertDialog.Builder(this)
+                .setTitle("Garder quel nom ?")
+                .setSingleChoiceItems(names, 0, (d, w) -> pick[0] = w)
                 .setPositiveButton("Fusionner", (d, w) -> {
                     if (similarDlg != null) similarDlg.dismiss();
                     List<String> dirs = new ArrayList<>();
-                    dirs.add(p.a.path);
-                    dirs.add(p.b.path);
-                    doMerge(dirs, pick[0] == 0 ? p.a.path : p.b.path);
+                    for (MediaRepo.Album a : keep) dirs.add(a.path);
+                    doMerge(dirs, keep.get(pick[0]).path);
                 })
                 .setNegativeButton("Annuler", null)
                 .show();
@@ -1621,7 +1676,7 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 2, 0, "Trier par…");
             pm.getMenu().add(0, 3, 0, "Nouvel album");
         }
-        if (tab == TAB_ALBUMS && !isFolderView()) pm.getMenu().add(0, 6, 0, "Dossiers qui se ressemblent");
+        if (tab == TAB_ALBUMS && !isFolderView()) pm.getMenu().add(0, 6, 0, "Dossiers aux noms proches");
         pm.getMenu().add(0, 5, 0, "Corbeille");
         pm.getMenu().add(0, 4, 0, "Actualiser");
         pm.setOnMenuItemClickListener(it -> {
@@ -1726,6 +1781,10 @@ public class MainActivity extends Activity {
         section("Captures d'écran");
         actionRow("Trier par pseudo", "Devine le pseudo affiché sur chaque capture d'écran et range les captures dans un dossier par pseudo. Continue en arrière-plan ; vous validez avant tout déplacement.",
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
+
+        section("Dossiers");
+        actionRow("Trouver les dossiers aux noms proches", "Analyse tous vos dossiers et repère ceux qui ont presque le même nom (même début ou même fin sur 5 lettres, ou ressemblance de 75 % et plus). Pour chaque groupe : fusionner (en décochant les mauvais) ou ignorer.",
+                this::showSimilarFolders);
 
         section("Onglets");
         switchRow("Vidéos dans l'onglet Photos", "Affiche aussi les vidéos avec les photos.",

@@ -187,10 +187,15 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v55 — tri : fusion de dossiers, dossiers récents, sans pseudo, annulation, ignorés, fiabilité
 - **Fusion de dossiers proches** : dans l'onglet Albums, sélectionnez plusieurs dossiers puis « Fusionner… » ; choisissez le dossier à garder, le contenu des autres y est déplacé et les dossiers vidés sont supprimés (avec suivi de progression).
-- **Suggestions automatiques** : sur l'écran de tri, la section « Dossiers qui se ressemblent » propose les paires de noms identiques ou à une lettre près (« Fusionner » ou « Ignorer »). Rien n'est fusionné sans votre accord.
+- **Dossiers qui se ressemblent** : menu ⋮ de l'onglet Albums → « Dossiers qui se ressemblent ». Propose les paires dont les noms se ressemblent à 75 % et plus (une lettre en plus ou en moins, par exemple). « Fusionner » demande quel nom garder, « Ignorer » mémorise le choix. Rien n'est fusionné sans votre accord.
 - **« Modification récente »** : un dossier où l'on vient de ranger des fichiers remonte en tête (sa date de modification est prise en compte, et le rangement la met à jour).
 - **Sans pseudo** : les captures où rien n'est lu apparaissent dans une ligne « Sans pseudo » (miniatures). « Ranger dans… » les range à la main, en un seul dossier, après confirmation.
 - **Annuler le dernier rangement** : bouton sous la liste ; remet les captures à leur place d'origine (les dossiers créés restent, vides).
 - **Ignorer un pseudo** (☰ de la ligne) : ne sera plus proposé ni rangé.
 - **Fiabilité** : chaque ligne indique « ● lecture sûre » ou « ● à vérifier » selon la netteté de la lecture.
 - **Corrections apprises** : une correction (fusion, dossier choisi) s'applique aussi aux pseudos proches (une lettre de différence).
+
+## v58 — trouver les dossiers aux noms proches
+- **Réglages → Dossiers → « Trouver les dossiers aux noms proches »** (aussi dans le menu ⋮ de l'onglet Albums) : analyse tous les dossiers en arrière-plan.
+- Regroupe les dossiers qui ont le même début ou la même fin sur 5 lettres, ou dont les noms se ressemblent à 75 % et plus. Un groupe peut contenir plus de 2 dossiers.
+- **Fusionner…** : on décoche d'abord les dossiers qui n'ont rien à voir, puis on choisit le nom à garder. **Ignorer** : le groupe ne sera plus proposé.
