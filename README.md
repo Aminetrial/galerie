@@ -150,3 +150,6 @@ La compilation de la v42/v43 échouait à l'étape `checkReleaseDuplicateClasses
 
 ## v46 — l'analyse continue vraiment en arrière-plan
 L'analyse s'arrêtait quelques secondes après avoir quitté l'appli (le téléphone gelait l'appli pour la batterie). Maintenant : verrou de réveil pendant l'analyse, et au 1er lancement une fenêtre propose d'autoriser Galerie sans restriction de batterie (lien aussi sous le bouton « Analyser »). Les lectures sont sauvegardées toutes les 25 captures : si Android coupe quand même l'appli, relancer l'analyse reprend presque là où elle en était.
+
+## v47 — ranger dossier par dossier
+Chaque pseudo du résultat a son propre bouton **« Ranger »** : seul ce dossier est déplacé, les autres restent dans la liste pour être vérifiés (toucher la ligne = voir les captures). Le bouton du bas devient « Tout ranger (cochés) », avec confirmation.

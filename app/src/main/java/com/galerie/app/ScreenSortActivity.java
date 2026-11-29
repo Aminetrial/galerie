@@ -379,12 +379,21 @@ public class ScreenSortActivity extends Activity {
             a.setTypeface(null, Typeface.BOLD);
             txt.addView(a);
             TextView b = new TextView(this);
-            b.setText("Toucher pour voir les captures");
+            b.setText("Toucher pour vérifier · « Ranger » = ce dossier seulement");
             b.setTextColor(Ui.MUTED);
             b.setTextSize(12);
             txt.addView(b);
             txt.setOnClickListener(v -> openViewer(g));
             row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+            Button one = button("Ranger", true);
+            one.setTextSize(13);
+            one.setPadding(dp(12), 0, dp(12), 0);
+            one.setMinWidth(0);
+            one.setMinimumWidth(0);
+            one.setOnClickListener(v -> moveOne(g));
+            LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-2, dp(38));
+            op.setMargins(0, 0, dp(10), 0);
+            row.addView(one, op);
             resultBox.addView(row, lp());
         }
 
@@ -396,7 +405,7 @@ public class ScreenSortActivity extends Activity {
         sb.append('.');
         if (already > 0) sb.append(" ").append(already).append(" déjà dans le bon dossier.");
         if (shownGroups == 0) sb.append("\nRien à ranger.");
-        else sb.append("\nDécochez un pseudo pour le laisser en place.");
+        else sb.append("\nRangez dossier par dossier avec « Ranger », ou tout ce qui est coché avec le bouton du bas.");
         statusView.setText(sb.toString());
 
         if (singles > 0) {
@@ -407,7 +416,7 @@ public class ScreenSortActivity extends Activity {
             singlesBtn.setVisibility(View.GONE);
         }
         if (toMove > 0) {
-            moveBtn.setText("Ranger " + toMove + (toMove > 1 ? " captures" : " capture"));
+            moveBtn.setText("Tout ranger (cochés) · " + toMove + (toMove > 1 ? " captures" : " capture"));
             moveBtn.setVisibility(View.VISIBLE);
         } else {
             moveBtn.setVisibility(View.GONE);
@@ -463,8 +472,27 @@ public class ScreenSortActivity extends Activity {
                 .show();
     }
 
-    @SuppressWarnings("unchecked")
+    /** Range un seul pseudo ; les autres restent dans la liste. */
+    private void moveOne(ScreenSort.Group g) {
+        if (moving) return;
+        File dest = destFor(g);
+        List<MediaItem> l = new ArrayList<>();
+        for (MediaItem m : g.items) {
+            File p = new File(m.path).getParentFile();
+            if (p == null || !p.equals(dest)) l.add(m);
+        }
+        if (l.isEmpty()) return;
+        List<Object[]> work = new ArrayList<>();
+        work.add(new Object[]{dest, l});
+        doMove(work, g);
+    }
+
     private void doMove(final List<Object[]> work) {
+        doMove(work, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void doMove(final List<Object[]> work, final ScreenSort.Group single) {
         if (moving) return;
         moving = true;
         progress.setVisibility(View.VISIBLE);
@@ -507,6 +535,15 @@ public class ScreenSortActivity extends Activity {
                 repo.dirty = true;
                 moving = false;
                 progress.setIndeterminate(false);
+                String msg = moved.size() + (moved.size() > 1 ? " captures rangées" : " capture rangée")
+                        + (fFailed > 0 ? " · " + fFailed + " impossible(s) à déplacer" : "");
+                if (single != null) {
+                    progress.setVisibility(View.GONE);
+                    groups.remove(single);
+                    showResults();
+                    Toast.makeText(this, msg + " dans « " + single.name + " »", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 ScreenSortService.state = null;
                 groups = new ArrayList<>();
                 render();
