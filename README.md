@@ -158,3 +158,12 @@ Chaque pseudo du résultat a son propre bouton **« Ranger »** : seul ce dossie
 - Bouton retour du téléphone (ou geste) : dans un dossier → revient à la liste des dossiers **au même endroit** (plus de remontée en haut) ; dans Vidéos / Photos / Réglages → revient à Albums ; depuis Albums → quitte.
 - En sortant du lecteur, la grille se place sur la **dernière photo/vidéo vue** si elle n'est pas à l'écran.
 - Boutons ← plus visibles : rond clair dans le lecteur, fond arrondi dans la galerie.
+
+## v49 — épingler un dossier
+⋮ à droite d'un dossier → **Épingler en haut** : le dossier passe en tête de la liste (📌 devant son nom), quel que soit le tri, dans tous les onglets en vue « dossiers ». Plusieurs dossiers épinglés restent dans l'ordre où on les a épinglés. ⋮ → Désépingler pour l'enlever. L'épingle suit le dossier s'il est renommé ou déplacé.
+
+## v50 — sélectionner plusieurs dossiers
+- **Appui long sur un dossier** = mode sélection de dossiers (☑ devant le nom) ; toucher d'autres dossiers pour les ajouter. Barre du haut : 🗑 supprimer, déplacer, ⋮ (Épingler / Désépingler, Tout sélectionner). Le ⋮ de chaque dossier reste disponible hors sélection.
+- **Supprimer** (plusieurs dossiers, ou un seul via ⋮) propose deux choix, le premier coché par défaut :
+  1. Supprimer aussi les photos et vidéos → elles vont à la corbeille 30 jours, les dossiers sont supprimés.
+  2. Garder les photos et vidéos → on choisit un dossier où les mettre ; les dossiers vidés sont supprimés (un dossier qui contient encore d'autres fichiers, non photo/vidéo, est gardé).

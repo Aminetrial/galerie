@@ -114,6 +114,9 @@ public class MainActivity extends Activity {
     private final List<Row> rows = new ArrayList<>();
     private final List<MediaItem> visibleMedia = new ArrayList<>();
     private final Set<MediaItem> selected = new LinkedHashSet<>();
+    /** Sélection de dossiers (appui long sur un dossier) : chemins. */
+    private boolean selectingAlbums = false;
+    private final Set<String> selectedAlbums = new LinkedHashSet<>();
     private final ExecutorService bg = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
@@ -429,11 +432,11 @@ public class MainActivity extends Activity {
         selCount.setTypeface(null, Typeface.BOLD);
         selCount.setPadding(dp(8), 0, 0, 0);
         selectBar.addView(selCount, new LinearLayout.LayoutParams(0, -2, 1));
-        selectBar.addView(Ui.iconButton(this, R.drawable.ic_delete, v -> deleteSelected()),
+        selectBar.addView(Ui.iconButton(this, R.drawable.ic_delete, v -> { if (selectingAlbums) deleteAlbums(); else deleteSelected(); }),
                 new LinearLayout.LayoutParams(dp(48), dp(48)));
-        selectBar.addView(Ui.iconButton(this, R.drawable.ic_move, v -> moveSelected()),
+        selectBar.addView(Ui.iconButton(this, R.drawable.ic_move, v -> { if (selectingAlbums) moveAlbums(); else moveSelected(); }),
                 new LinearLayout.LayoutParams(dp(48), dp(48)));
-        selectBar.addView(Ui.iconButton(this, R.drawable.ic_more, v -> showSelectionMenu(v)),
+        selectBar.addView(Ui.iconButton(this, R.drawable.ic_more, v -> { if (selectingAlbums) albumSelectionMenu(v); else showSelectionMenu(v); }),
                 new LinearLayout.LayoutParams(dp(48), dp(48)));
         topFrame.addView(selectBar, new FrameLayout.LayoutParams(-1, -1));
         showBar(BAR_NORMAL);
@@ -886,6 +889,18 @@ public class MainActivity extends Activity {
                 c = (x, y) -> Long.compare(y.date, x.date);
         }
         Collections.sort(out, sortRev ? Collections.reverseOrder(c) : c);
+        // dossiers épinglés en premier, dans l'ordre où ils ont été épinglés
+        final List<String> pins = Pins.list(this);
+        if (!pins.isEmpty()) {
+            List<Row> pinned = new ArrayList<>(), rest = new ArrayList<>();
+            for (Row r : out) (pins.contains(r.album.path) ? pinned : rest).add(r);
+            if (!pinned.isEmpty()) {
+                Collections.sort(pinned, (x, y) -> pins.indexOf(x.album.path) - pins.indexOf(y.album.path));
+                out.clear();
+                out.addAll(pinned);
+                out.addAll(rest);
+            }
+        }
         return out;
     }
 
@@ -952,11 +967,18 @@ public class MainActivity extends Activity {
     private void endSelection() {
         selecting = false;
         selected.clear();
+        selectingAlbums = false;
+        selectedAlbums.clear();
         showBar(searchEdit.getText().length() > 0 || query.length() > 0 ? BAR_SEARCH : BAR_NORMAL);
         adapter.notifyDataSetChanged();
     }
 
     private void updateSelCount() {
+        if (selectingAlbums) {
+            int n = selectedAlbums.size();
+            selCount.setText(n + (n > 1 ? " dossiers" : " dossier"));
+            return;
+        }
         selCount.setText(selected.size() + (selected.size() > 1 ? " sélectionnés" : " sélectionné"));
     }
 
@@ -1136,13 +1158,25 @@ public class MainActivity extends Activity {
 
     private void albumMenu(View anchor, final MediaRepo.Album a) {
         PopupMenu pm = new PopupMenu(this, anchor);
+        final boolean pinned = Pins.is(this, a.path);
+        pm.getMenu().add(0, 4, 0, pinned ? "Désépingler" : "Épingler en haut");
         pm.getMenu().add(0, 1, 0, "Renommer");
         pm.getMenu().add(0, 2, 0, "Déplacer");
         pm.getMenu().add(0, 3, 0, "Supprimer");
         pm.setOnMenuItemClickListener(it -> {
-            if (it.getItemId() == 1) renameAlbum(a);
+            if (it.getItemId() == 4) {
+                boolean now = Pins.toggle(this, a.path);
+                rebuildRows();
+                if (now) glm.scrollToPosition(0);
+                toast(now ? "« " + a.name + " » épinglé en haut" : "« " + a.name + " » désépinglé");
+            }
+            else if (it.getItemId() == 1) renameAlbum(a);
             else if (it.getItemId() == 2) moveAlbum(a);
-            else deleteAlbum(a);
+            else {
+                selectedAlbums.clear();
+                selectedAlbums.add(a.path);
+                deleteAlbums();
+            }
             return true;
         });
         pm.show();
@@ -1171,11 +1205,217 @@ public class MainActivity extends Activity {
 
     private void applyFolderMove(File src, File dst, boolean ok) {
         if (!ok) { toast("Opération impossible"); return; }
+        Pins.moved(this, src.getAbsolutePath(), dst.getAbsolutePath());
         List<String> touched = repo.folderChanged(this, src.getAbsolutePath(), dst.getAbsolutePath());
         MediaRepo.scan(this, touched);
         if (openAlbum != null && openAlbum.equals(src.getAbsolutePath())) openAlbum = dst.getAbsolutePath();
         rebuildRows();
         toast("Dossier modifié");
+    }
+
+    // ---------------------------------------------------------------- sélection de dossiers
+
+    private void startAlbumSelection(String path) {
+        if (selecting) endSelection();
+        selecting = true;
+        selectingAlbums = true;
+        selectedAlbums.clear();
+        selectedAlbums.add(path);
+        showBar(BAR_SELECT);
+        updateSelCount();
+        adapter.notifyDataSetChanged();
+        rv.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+    }
+
+    private void toggleAlbum(String path, int pos) {
+        if (!selectedAlbums.remove(path)) selectedAlbums.add(path);
+        if (selectedAlbums.isEmpty()) { endSelection(); return; }
+        updateSelCount();
+        adapter.notifyItemChanged(pos);
+    }
+
+    private void albumSelectionMenu(View anchor) {
+        PopupMenu pm = new PopupMenu(this, anchor);
+        boolean allPinned = true;
+        for (String p : selectedAlbums) if (!Pins.is(this, p)) { allPinned = false; break; }
+        final boolean unpin = allPinned;
+        pm.getMenu().add(0, 1, 0, unpin ? "Désépingler" : "Épingler en haut");
+        pm.getMenu().add(0, 2, 0, "Tout sélectionner");
+        pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 1) {
+                for (String p : selectedAlbums) {
+                    if (Pins.is(this, p) == unpin) Pins.toggle(this, p);
+                }
+                toast(unpin ? "Désépinglé" : "Épinglé en haut");
+                endSelection();
+                rebuildRows();
+                if (!unpin) glm.scrollToPosition(0);
+            } else {
+                for (Row r : rows) if (r.album != null) selectedAlbums.add(r.album.path);
+                updateSelCount();
+                adapter.notifyDataSetChanged();
+            }
+            return true;
+        });
+        pm.show();
+    }
+
+    /** Médias contenus dans les dossiers choisis (sous-dossiers compris), sans doublon. */
+    private List<MediaItem> mediaIn(List<String> dirs) {
+        List<MediaItem> out = new ArrayList<>();
+        for (MediaItem m : repo.all) {
+            for (String d : dirs) if (m.path.startsWith(d + "/")) { out.add(m); break; }
+        }
+        return out;
+    }
+
+    private void deleteAlbums() {
+        final List<String> dirs = new ArrayList<>(selectedAlbums);
+        if (dirs.isEmpty()) return;
+        final int nMedia = mediaIn(dirs).size();
+        final String what = dirs.size() > 1 ? dirs.size() + " dossiers" : "ce dossier";
+        final int[] choice = {0};
+        new AlertDialog.Builder(this)
+                .setTitle("Supprimer " + what + " ?")
+                .setSingleChoiceItems(new String[]{
+                        "Supprimer aussi les " + nMedia + " photos et vidéos (corbeille 30 jours)",
+                        "Garder les photos et vidéos : les mettre dans un autre dossier"
+                }, 0, (d, w) -> choice[0] = w)
+                .setPositiveButton("Continuer", (d, w) -> {
+                    if (choice[0] == 0) deleteAlbumsWithFiles(dirs);
+                    else chooseKeepFolder(dirs);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void deleteAlbumsWithFiles(final List<String> dirs) {
+        final List<MediaItem> items = mediaIn(dirs);
+        endSelection();
+        runBusy(() -> {
+            for (MediaItem m : items) {
+                File f = new File(m.path);
+                if (Trash.moveToTrash(f) || !f.exists()) MediaRepo.deleteFromMediaStore(this, m);
+            }
+            for (String d : dirs) FileUtil.deleteRecursive(new File(d));
+            post(() -> {
+                List<String> touched = new ArrayList<>();
+                for (String d : dirs) {
+                    Pins.moved(this, d, null);
+                    touched.addAll(repo.folderChanged(this, d, null));
+                    if (d.equals(openAlbum)) openAlbum = null;
+                }
+                MediaRepo.scan(this, touched);
+                rebuildRows();
+                toast(dirs.size() + (dirs.size() > 1 ? " dossiers supprimés" : " dossier supprimé") + " · photos et vidéos à la corbeille");
+            });
+        });
+    }
+
+    private void chooseKeepFolder(final List<String> dirs) {
+        File start = new File(dirs.get(0)).getParentFile();
+        FolderPicker.show(this, start, "Où mettre les photos et vidéos ?", dest -> {
+            String dp = dest.getAbsolutePath();
+            for (String d : dirs) {
+                if (dp.equals(d) || dp.startsWith(d + "/")) {
+                    toast("Choisissez un dossier qui ne sera pas supprimé");
+                    return;
+                }
+            }
+            deleteAlbumsKeepFiles(dirs, dest);
+        });
+    }
+
+    /** Déplace les médias vers dest, puis supprime les dossiers devenus vides (ceux qui gardent d'autres fichiers restent). */
+    private void deleteAlbumsKeepFiles(final List<String> dirs, final File dest) {
+        final List<MediaItem> items = mediaIn(dirs);
+        endSelection();
+        runBusy(() -> {
+            final List<MediaItem> moved = new ArrayList<>();
+            final List<String> newPaths = new ArrayList<>();
+            final List<String> oldPaths = new ArrayList<>();
+            int failed = 0;
+            for (MediaItem m : items) {
+                File src = new File(m.path);
+                File dst = FileUtil.uniqueFile(dest, src.getName());
+                if (src.renameTo(dst) || FileUtil.copyThenDelete(src, dst)) {
+                    moved.add(m);
+                    oldPaths.add(m.path);
+                    newPaths.add(dst.getAbsolutePath());
+                } else failed++;
+            }
+            int kept = 0;
+            final List<String> removedDirs = new ArrayList<>();
+            for (String d : dirs) {
+                File f = new File(d);
+                if (deleteEmptyDirs(f) || !f.exists()) removedDirs.add(d); else kept++;
+            }
+            final int fFailed = failed, fKept = kept;
+            post(() -> {
+                for (int i = 0; i < moved.size(); i++) {
+                    thumbs.forget(oldPaths.get(i));
+                    repo.moved(moved.get(i), newPaths.get(i));
+                }
+                for (String d : removedDirs) {
+                    Pins.moved(this, d, null);
+                    if (d.equals(openAlbum)) openAlbum = null;
+                }
+                repo.rebuildAlbums(this);
+                List<String> touched = new ArrayList<>(oldPaths);
+                touched.addAll(newPaths);
+                MediaRepo.scan(this, touched);
+                rebuildRows();
+                String msg = moved.size() + " photos et vidéos mises dans « " + dest.getName() + " »";
+                if (!removedDirs.isEmpty()) msg += " · " + removedDirs.size() + (removedDirs.size() > 1 ? " dossiers supprimés" : " dossier supprimé");
+                if (fKept > 0) msg += " · " + fKept + " gardé(s) : ils contiennent d'autres fichiers";
+                if (fFailed > 0) msg += " · " + fFailed + " impossible(s) à déplacer";
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
+    /** Supprime le dossier s'il ne contient plus que des dossiers vides (et un éventuel .nomedia). */
+    private static boolean deleteEmptyDirs(File d) {
+        if (!d.isDirectory()) return false;
+        File[] ch = d.listFiles();
+        boolean empty = true;
+        if (ch != null) for (File c : ch) {
+            if (c.isDirectory()) { if (!deleteEmptyDirs(c)) empty = false; }
+            else if (c.getName().equals(".nomedia")) { if (!c.delete()) empty = false; }
+            else empty = false;
+        }
+        return empty && d.delete();
+    }
+
+    private void moveAlbums() {
+        final List<String> dirs = new ArrayList<>(selectedAlbums);
+        if (dirs.isEmpty()) return;
+        FolderPicker.show(this, new File(dirs.get(0)).getParentFile(), "Déplacer les dossiers vers…", dest -> {
+            final String dp = dest.getAbsolutePath();
+            for (String d : dirs) {
+                if (dp.equals(d) || dp.startsWith(d + "/")) { toast("Destination invalide"); return; }
+            }
+            endSelection();
+            runBusy(() -> {
+                final List<String[]> done = new ArrayList<>();
+                for (String d : dirs) {
+                    File src = new File(d);
+                    if (dest.equals(src.getParentFile())) continue;
+                    File dst = FileUtil.uniqueFile(dest, src.getName());
+                    if (src.renameTo(dst) || FileUtil.copyThenDelete(src, dst)) done.add(new String[]{d, dst.getAbsolutePath()});
+                }
+                post(() -> {
+                    List<String> touched = new ArrayList<>();
+                    for (String[] p : done) {
+                        Pins.moved(this, p[0], p[1]);
+                        touched.addAll(repo.folderChanged(this, p[0], p[1]));
+                    }
+                    MediaRepo.scan(this, touched);
+                    rebuildRows();
+                    toast(done.size() + (done.size() > 1 ? " dossiers déplacés" : " dossier déplacé"));
+                });
+            });
+        });
     }
 
     private void deleteAlbum(final MediaRepo.Album a) {
@@ -1193,6 +1433,7 @@ public class MainActivity extends Activity {
                         }
                         FileUtil.deleteRecursive(new File(path)); // ce qui reste (fichiers non médias, dossiers vides)
                         post(() -> {
+                            Pins.moved(this, path, null);
                             List<String> touched = repo.folderChanged(this, path, null);
                             MediaRepo.scan(this, touched);
                             if (path.equals(openAlbum)) openAlbum = null;
@@ -1648,6 +1889,7 @@ public class MainActivity extends Activity {
                 row.setOnClickListener(v -> {
                     int p = vh.getBindingAdapterPosition();
                     if (p < 0 || p >= rows.size()) return;
+                    if (selectingAlbums) { toggleAlbum(rows.get(p).album.path, p); return; }
                     listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? null : glm.onSaveInstanceState();
                     openAlbum = rows.get(p).album.path;
                     filter = F_ALL;
@@ -1659,7 +1901,13 @@ public class MainActivity extends Activity {
                     int p = vh.getBindingAdapterPosition();
                     if (p >= 0 && p < rows.size()) albumMenu(vh.more, rows.get(p).album);
                 };
-                row.setOnLongClickListener(v -> { menu.onClick(v); return true; });
+                row.setOnLongClickListener(v -> {
+                    int p = vh.getBindingAdapterPosition();
+                    if (p < 0 || p >= rows.size()) return true;
+                    if (!selectingAlbums) startAlbumSelection(rows.get(p).album.path);
+                    else toggleAlbum(rows.get(p).album.path, p);
+                    return true;
+                });
                 vh.more.setOnClickListener(menu);
                 return vh;
             }
@@ -1724,7 +1972,11 @@ public class MainActivity extends Activity {
                 ((HeaderVH) holder).text.setText(r.text);
             } else if (holder instanceof AlbumVH) {
                 AlbumVH vh = (AlbumVH) holder;
-                vh.name.setText(r.album.name);
+                boolean asel = selectingAlbums && selectedAlbums.contains(r.album.path);
+                String nm = Pins.is(MainActivity.this, r.album.path) ? "📌 " + r.album.name : r.album.name;
+                vh.name.setText(selectingAlbums ? (asel ? "☑  " : "☐  ") + nm : nm);
+                vh.itemView.setBackground(asel ? Ui.rect(MainActivity.this, 0x335B9CFF, 12) : null);
+                vh.more.setVisibility(selectingAlbums ? View.INVISIBLE : View.VISIBLE);
                 vh.count.setText(r.text);
                 if (r.cover != null) {
                     vh.image.setScaleType(thumbsOriginal ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
