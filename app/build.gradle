@@ -44,4 +44,7 @@ android {
 dependencies {
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.core:core:1.12.0'
+    // lecture du texte des captures d'écran : modèle intégré à l'appli, fonctionne sans Internet
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'com.google.android.gms:play-services-tasks:18.2.0'
 }

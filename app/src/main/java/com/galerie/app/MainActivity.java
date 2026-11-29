@@ -1280,6 +1280,10 @@ public class MainActivity extends Activity {
         choice("Enregistrement", "Quand vous rognez une photo ou coupez une vidéo : demander chaque fois, toujours faire une copie, ou toujours remplacer l'original (l'ancien va dans la corbeille 30 jours).",
                 () -> MediaEdit.saveModeName(MediaEdit.saveMode(this)), this::chooseEditSave);
 
+        section("Captures d'écran");
+        actionRow("Trier par pseudo", "Lit le texte des captures d'écran et range chacune dans le dossier du pseudo qu'elle contient. Vous enregistrez les pseudos et leur dossier, puis vous validez avant tout déplacement.",
+                () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
+
         section("Onglets");
         switchRow("Vidéos dans l'onglet Photos", "Affiche aussi les vidéos avec les photos.",
                 () -> includeVideos, () -> {

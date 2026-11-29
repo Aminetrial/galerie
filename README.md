@@ -124,3 +124,13 @@ Réglages → Rogner et couper → **Enregistrement** : *Demander à chaque fois
 
 ## v41 — pause pendant le menu ⋮
 Ouvrir le menu ⋮ du lecteur met en pause la vidéo et le passage automatique des photos : plus de changement de photo pendant qu'on déplace, rogne ou regarde les propriétés. Si on referme le menu sans rien choisir, la lecture reprend toute seule ; si on choisit une action, la lecture reste en pause jusqu'au bouton ▶ (sauf « Relancer », qui relance).
+
+## v42 — tri des captures d'écran par pseudo
+Réglages → Captures d'écran → **Trier par pseudo**.
+1. « + Ajouter un pseudo » : on tape le pseudo tel qu'il s'affiche sur les captures, puis on choisit le dossier de destination (créable depuis le sélecteur).
+2. « Analyser les captures » : l'appli lit le texte de chaque image des dossiers dont le nom contient « Screenshots » ou « Capture » (reconnaissance de texte **ML Kit, modèle intégré, sans Internet**), puis affiche un récapitulatif (« 12 captures → Pseudos/Lucas »…).
+3. « Déplacer N captures » : rien ne bouge avant ce bouton.
+- Le pseudo doit apparaître **en entier** : « lucas » ne correspond pas à « lucas_92 » ni à « lucasfan ». Majuscules, accents et confusions courantes de lecture (0/o, 1/i/l) sont ignorés.
+- Si une capture contient deux pseudos de dossiers différents, elle est laissée en place (sauf si l'un contient l'autre : le plus long gagne).
+- Le texte lu est mémorisé (`ocr_cache.tsv` dans l'espace de l'appli) : une 2e analyse, ou après ajout d'un pseudo, est quasi instantanée ; seules les nouvelles captures sont relues.
+- Nouveauté technique : dépendances `com.google.mlkit:text-recognition` et `play-services-tasks` (l'APK grossit de quelques Mo). Aucune permission Internet ajoutée.
