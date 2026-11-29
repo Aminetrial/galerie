@@ -1539,6 +1539,81 @@ public class MainActivity extends Activity {
 
     // ================================================================== menu principal
 
+    /** Fenêtre des dossiers dont les noms se ressemblent (75 % et plus) : fusionner ou ignorer. */
+    private AlertDialog similarDlg;
+
+    private void showSimilarFolders() {
+        final List<FolderMerge.Pair> pairs = FolderMerge.suggestions(this, repo.albums);
+        if (pairs.isEmpty()) { toast("Aucun dossier qui se ressemble"); return; }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(8), dp(12), dp(8));
+        for (final FolderMerge.Pair p : pairs) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setBackground(Ui.rect(this, Ui.CARD, 12));
+            row.setPadding(dp(12), dp(8), dp(12), dp(4));
+            TextView t = new TextView(this);
+            t.setText("« " + p.a.name + " » (" + p.a.items.size() + ")\n« " + p.b.name + " » (" + p.b.items.size()
+                    + ")  ·  ressemblance " + p.percent + " %");
+            t.setTextColor(Ui.TEXT);
+            t.setTextSize(15);
+            row.addView(t);
+            LinearLayout btns = new LinearLayout(this);
+            btns.setOrientation(LinearLayout.HORIZONTAL);
+            btns.setGravity(Gravity.END);
+            TextView no = new TextView(this);
+            no.setText("Ignorer");
+            no.setTextColor(Ui.MUTED);
+            no.setTextSize(14);
+            no.setPadding(dp(12), dp(8), dp(12), dp(8));
+            no.setOnClickListener(v -> {
+                FolderMerge.ignore(this, p);
+                if (similarDlg != null) similarDlg.dismiss();
+                showSimilarFolders();
+            });
+            btns.addView(no);
+            TextView yes = new TextView(this);
+            yes.setText("Fusionner");
+            yes.setTextColor(Ui.ACCENT);
+            yes.setTextSize(14);
+            yes.setTypeface(null, Typeface.BOLD);
+            yes.setPadding(dp(12), dp(8), dp(12), dp(8));
+            yes.setOnClickListener(v -> chooseSimilarMerge(p));
+            btns.addView(yes);
+            row.addView(btns);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.setMargins(0, dp(4), 0, dp(4));
+            box.addView(row, lp);
+        }
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        similarDlg = new AlertDialog.Builder(this)
+                .setTitle("Dossiers qui se ressemblent")
+                .setView(sv)
+                .setNegativeButton("Fermer", null)
+                .create();
+        similarDlg.show();
+    }
+
+    /** Choisit le nom à garder (par défaut le plus rempli), puis fusionne. */
+    private void chooseSimilarMerge(final FolderMerge.Pair p) {
+        final String[] names = {p.a.name + " (" + p.a.items.size() + ")", p.b.name + " (" + p.b.items.size() + ")"};
+        final int[] pick = {p.a.items.size() >= p.b.items.size() ? 0 : 1};
+        new AlertDialog.Builder(this)
+                .setTitle("Fusionner : quel nom garder ?")
+                .setSingleChoiceItems(names, pick[0], (d, w) -> pick[0] = w)
+                .setPositiveButton("Fusionner", (d, w) -> {
+                    if (similarDlg != null) similarDlg.dismiss();
+                    List<String> dirs = new ArrayList<>();
+                    dirs.add(p.a.path);
+                    dirs.add(p.b.path);
+                    doMerge(dirs, pick[0] == 0 ? p.a.path : p.b.path);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
     private void showMainMenu(View anchor) {
         PopupMenu pm = new PopupMenu(this, anchor);
         if (tab != TAB_SETTINGS) {
@@ -1546,10 +1621,12 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 2, 0, "Trier par…");
             pm.getMenu().add(0, 3, 0, "Nouvel album");
         }
+        if (tab == TAB_ALBUMS && !isFolderView()) pm.getMenu().add(0, 6, 0, "Dossiers qui se ressemblent");
         pm.getMenu().add(0, 5, 0, "Corbeille");
         pm.getMenu().add(0, 4, 0, "Actualiser");
         pm.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
+                case 6: showSimilarFolders(); break;
                 case 1:
                     if (!visibleMedia.isEmpty()) {
                         int p = 0;

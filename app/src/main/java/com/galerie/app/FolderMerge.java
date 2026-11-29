@@ -17,10 +17,12 @@ public final class FolderMerge {
 
     public static final class Pair {
         public final MediaRepo.Album a, b;
+        public final int percent;   // ressemblance des noms, en %
 
-        Pair(MediaRepo.Album a, MediaRepo.Album b) {
+        Pair(MediaRepo.Album a, MediaRepo.Album b, int percent) {
             this.a = a;
             this.b = b;
+            this.percent = percent;
         }
     }
 
@@ -44,15 +46,15 @@ public final class FolderMerge {
             for (int j = i + 1; j < n; j++) {
                 MediaRepo.Album a = albums.get(i), b = albums.get(j);
                 String ka = keys[i], kb = keys[j];
-                if (ka.isEmpty() || kb.isEmpty()) continue;
-                // filtre rapide : longueurs trop différentes = pas de suggestion (évite la distance inutile)
-                if (Math.abs(ka.length() - kb.length()) > 1) continue;
-                boolean same = ka.equals(kb);
-                boolean near = !same && Math.min(ka.length(), kb.length()) >= 6 && ScreenSort.distance(ka, kb) <= 1;
-                if (!same && !near) continue;
+                int la = ka.length(), lb = kb.length(), mx = Math.max(la, lb);
+                if (la < 4 || lb < 4) continue;                    // noms trop courts : trop de faux positifs
+                if (Math.abs(la - lb) * 4 > mx) continue;          // longueurs trop différentes (plus de 25 %)
+                int d = ka.equals(kb) ? 0 : ScreenSort.distance(ka, kb);
+                if (d * 4 > mx) continue;                          // similarité sous 75 %
                 if (a.path.startsWith(b.path + "/") || b.path.startsWith(a.path + "/")) continue;
                 if (ignored.contains(pairId(a.path, b.path))) continue;
-                out.add(new Pair(a, b));
+                int percent = (int) Math.round(100.0 * (mx - d) / mx);
+                out.add(new Pair(a, b, percent));
             }
         }
         return out;

@@ -57,7 +57,6 @@ public class ScreenSortActivity extends Activity {
         final List<Row> rows = new ArrayList<>();
         final List<MediaItem> toRead = new ArrayList<>();
         final List<MediaItem> unknown = new ArrayList<>();   // captures sans pseudo lisible
-        final List<FolderMerge.Pair> pairs = new ArrayList<>(); // suggestions de fusion (calculées hors fil principal)
         int total, withPseudo, none, ignored;
     }
 
@@ -354,12 +353,11 @@ public class ScreenSortActivity extends Activity {
             if (prev == null || (!prev.startsWith(src + "/") && a.path.startsWith(src + "/"))) existing.put(k, a.path);
         }
         final android.content.Context app = getApplicationContext();
-        final List<MediaRepo.Album> albumsCopy = new ArrayList<>(MediaRepo.get().albums);
         new Thread(() -> {
             Result r = null;
             String err = null;
             try {
-                r = build(app, src, items, existing, albumsCopy);
+                r = build(app, src, items, existing);
             } catch (Throwable t) {
                 err = t.toString();
             }
@@ -408,8 +406,7 @@ public class ScreenSortActivity extends Activity {
         return null;
     }
 
-    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing,
-                                List<MediaRepo.Album> albums) {
+    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing) {
         Result res = new Result();
         res.total = items.size();
         Map<String, String[]> cache = ScreenSort.loadCache(c);
@@ -465,7 +462,6 @@ public class ScreenSortActivity extends Activity {
             return b.items.size() - a.items.size();
         });
         res.rows.addAll(rows);
-        res.pairs.addAll(FolderMerge.suggestions(c, albums));
         return res;
     }
 
@@ -535,17 +531,6 @@ public class ScreenSortActivity extends Activity {
             int n = result.toRead.size();
             analyzeBtn.setText(n > 0 ? "Lire " + n + (n > 1 ? " captures pas encore lues" : " capture pas encore lue") : "Toutes les captures sont lues");
             analyzeBtn.setAlpha(n > 0 ? 1f : 0.5f);
-            List<FolderMerge.Pair> sug = result.pairs;
-            if (!sug.isEmpty()) {
-                TextView t = new TextView(this);
-                t.setText("DOSSIERS QUI SE RESSEMBLENT");
-                t.setTextColor(Ui.ACCENT);
-                t.setTextSize(12);
-                t.setTypeface(null, Typeface.BOLD);
-                t.setPadding(dp(4), dp(6), 0, dp(2));
-                resultBox.addView(t, lp());
-                for (int i = 0; i < Math.min(5, sug.size()); i++) resultBox.addView(mergeView(sug.get(i)), lp());
-            }
         }
         int toMove = 0, singles = 0, shown = 0;
         for (final Row r : result.rows) {
@@ -577,73 +562,6 @@ public class ScreenSortActivity extends Activity {
             moveBtn.setVisibility(View.VISIBLE);
         } else moveBtn.setVisibility(View.GONE);
         undoBtn.setVisibility(!isRunning() && ScreenSort.hasLastMove(this) ? View.VISIBLE : View.GONE);
-    }
-
-    /** Une suggestion de fusion : deux dossiers qui se ressemblent, avec « Fusionner » ou « Ignorer ». */
-    private View mergeView(final FolderMerge.Pair p) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.rect(this, 0x221F3354, 12));
-        row.setPadding(dp(12), dp(6), dp(8), dp(6));
-        TextView a = new TextView(this);
-        a.setText("« " + p.a.name + " » (" + p.a.items.size() + ")  ↔  « " + p.b.name + " » (" + p.b.items.size() + ")");
-        a.setTextColor(Ui.TEXT);
-        a.setTextSize(14);
-        row.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
-        Button fuse = button("Fusionner", true);
-        fuse.setTextSize(13);
-        fuse.setPadding(dp(10), 0, dp(10), 0);
-        fuse.setMinWidth(0);
-        fuse.setMinimumWidth(0);
-        fuse.setOnClickListener(v -> mergeNow(p));
-        LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-2, dp(36));
-        fp.setMargins(0, 0, dp(6), 0);
-        row.addView(fuse, fp);
-        Button no = button("Ignorer", false);
-        no.setTextSize(13);
-        no.setPadding(dp(10), 0, dp(10), 0);
-        no.setMinWidth(0);
-        no.setMinimumWidth(0);
-        no.setOnClickListener(v -> {
-            FolderMerge.ignore(this, p);
-            showResults();
-        });
-        row.addView(no, new LinearLayout.LayoutParams(-2, dp(36)));
-        return row;
-    }
-
-    /** Choisit le nom à garder (par défaut le plus rempli) puis fusionne le contenu. */
-    private void mergeNow(final FolderMerge.Pair p) {
-        if (moving || isRunning()) return;
-        final String[] names = {p.a.name + " (" + p.a.items.size() + ")", p.b.name + " (" + p.b.items.size() + ")"};
-        final int[] pick = {p.a.items.size() >= p.b.items.size() ? 0 : 1};
-        new AlertDialog.Builder(this)
-                .setTitle("Fusionner : quel nom garder ?")
-                .setSingleChoiceItems(names, pick[0], (d, w) -> pick[0] = w)
-                .setPositiveButton("Fusionner", (d, w) -> {
-                    final String target = pick[0] == 0 ? p.a.path : p.b.path;
-                    final List<String> dirs = new ArrayList<>();
-                    dirs.add(p.a.path);
-                    dirs.add(p.b.path);
-                    moving = true;
-                    progress.setVisibility(View.VISIBLE);
-                    progress.setIndeterminate(true);
-                    statusView.setText("Fusion…");
-                    new Thread(() -> {
-                        final List<String[]> mv = FolderMerge.moveContents(dirs, target, null);
-                        h.post(() -> {
-                            FolderMerge.applyToRepo(this, MediaRepo.get(), mv, dirs, target);
-                            moving = false;
-                            progress.setIndeterminate(false);
-                            progress.setVisibility(View.GONE);
-                            toast("Fusion faite · " + mv.size() + " éléments");
-                            compute();
-                        });
-                    }, "fusion").start();
-                })
-                .setNegativeButton("Annuler", null)
-                .show();
     }
 
     /** Bloc des captures dont le pseudo n'a pas pu être lu : on peut les voir et les ranger à la main. */
