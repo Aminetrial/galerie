@@ -198,6 +198,10 @@ public class MainActivity extends Activity {
         }
         permissionView.setVisibility(View.GONE);
         bg.execute(Trash::purgeExpired);
+        if (!repo.staleThumbs.isEmpty()) {
+            for (String sp : new ArrayList<>(repo.staleThumbs)) thumbs.forget(sp);
+            repo.staleThumbs.clear();
+        }
         randomOn = prefs().getBoolean("random_on", false);
         randomKind = prefs().getInt("random_kind", 2);
         refreshSettings();

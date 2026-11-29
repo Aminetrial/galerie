@@ -112,3 +112,9 @@ Chaque moitié de l'écran du lecteur a sa propre action (Réglages → Lecture)
 
 ## v38 — barre du bas centrée
 🔀 à gauche, ⏮ −10 ⏯ +10 ⏭ au centre de l'écran, 🗑 à droite (🗑 n'est plus collée à 🔀).
+
+## v39 — rogner une photo, couper une vidéo
+Dans le lecteur : ⋮ → **Rogner la photo…** (photos, sauf GIF) ou **Couper la vidéo…** (vidéos).
+- **Rogner** : cadre avec poignées aux coins et au milieu des bords (déplacer le cadre = glisser à l'intérieur), grille des tiers, taille en pixels en haut, formats Libre · Original · 1:1 · 4:3 · 3:4 · 16:9 · 9:16. Le rognage est fait sur le fichier d'origine en pleine résolution (pas sur l'aperçu), la rotation EXIF est appliquée ; date, appareil et GPS sont conservés pour les JPEG. Sortie : JPEG qualité 95, PNG ou WebP selon le fichier (les autres formats deviennent JPEG).
+- **Couper** : lecteur avec deux poignées (début, fin) et un curseur de lecture ; « Début ici » / « Fin ici » prennent l'instant affiché ; durée minimale 0,5 s. La coupe est **sans perte** (recopie des images sans les recompresser, rapide) : le début recule jusqu'à l'image clé précédente (en général 0 à 3 s). Sortie en .mp4 ; un format que le système ne sait pas écrire affiche « Ce format vidéo ne peut pas être coupé ici ». Barre de progression et bouton Annuler.
+- **Enregistrer** : « une copie » (`nom_rogne.jpg`, `nom_coupe.mp4`, placée juste après l'original dans le lecteur) ou « Remplacer l'original » : l'ancien fichier part dans la **corbeille** (30 jours), le favori est conservé.

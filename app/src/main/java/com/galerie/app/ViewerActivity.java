@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
@@ -51,6 +52,7 @@ public class ViewerActivity extends Activity {
     public static ArrayList<String> sPaths;
 
     private ArrayList<String> paths;
+    private static final int REQ_EDIT = 41;
     private int index;
     private boolean randomMode;
     private ScaleGestureDetector scaler;
@@ -599,16 +601,48 @@ public class ViewerActivity extends Activity {
         return null;
     }
 
+    /** Ouvre l'écran de rognage (photo) ou de coupe (vidéo) pour l'élément affiché. */
+    private void editCurrent() {
+        if (paths == null || index < 0 || index >= paths.size()) return;
+        commitPending();
+        Intent i = new Intent(this, isVideo ? TrimActivity.class : CropActivity.class);
+        i.putExtra("path", paths.get(index));
+        startActivityForResult(i, REQ_EDIT);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_EDIT || res != RESULT_OK || data == null) return;
+        final String np = data.getStringExtra("new_path");
+        final String old = data.getStringExtra("path");
+        final boolean replaced = data.getBooleanExtra("replaced", false);
+        if (np == null || paths == null) return;
+        int at = old == null ? index : paths.indexOf(old);
+        if (at < 0) at = index;
+        shuffleBag.clear();
+        if (replaced) {
+            paths.set(at, np);
+            if (at == index) show(index);
+        } else {
+            paths.add(at + 1, np);
+            if (at == index) goTo(at + 1);
+        }
+    }
+
     private void showMenu(View anchor) {
         h.removeCallbacks(autoHide);
         PopupMenu pm = new PopupMenu(this, anchor);
         pm.getMenu().add(0, 4, 0, "Partager");
         pm.getMenu().add(0, 1, 0, "Déplacer vers…");
         pm.getMenu().add(0, 3, 0, "Propriétés");
+        if (isVideo) pm.getMenu().add(0, 8, 0, "Couper la vidéo…");
+        else if (!"gif".equals(FileUtil.ext(new File(paths.get(index))))) pm.getMenu().add(0, 7, 0, "Rogner la photo…");
         if (isVideo || photoDelay > 0) pm.getMenu().add(0, 6, 0, isVideo ? "Relancer la vidéo" : "Relancer le compte à rebours");
         pm.getMenu().add(0, 5, 0, "Boutons et gestes");
         pm.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 6) restart();
+            else if (it.getItemId() == 7 || it.getItemId() == 8) editCurrent();
             else if (it.getItemId() == 5) Guide.show(this);
             else if (it.getItemId() == 4) Share.send(this, Collections.singletonList(paths.get(index)));
             else if (it.getItemId() == 1) moveCurrent();

@@ -64,6 +64,8 @@ public class MediaRepo {
     public boolean loaded = false;
     public int version = 0; // augmente à chaque modification de la liste
     public boolean dirty = false; // modifié depuis la visionneuse
+    /** Fichiers remplacés sur place (rognage, coupe) : leur miniature en mémoire doit être refaite. */
+    public final java.util.Set<String> staleThumbs = new java.util.HashSet<>();
 
     // ------------------------------------------------------------------ chargement
 
