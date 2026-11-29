@@ -55,6 +55,8 @@ public final class ScreenSort {
     public static final class Group {
         public final String name;                       // nom du dossier proposé
         public final List<MediaItem> items = new ArrayList<>();
+        /** pseudos (forme simplifiée) réunis dans ce groupe */
+        public final Set<String> keys = new HashSet<>();
 
         Group(String name) {
             this.name = name;
@@ -62,19 +64,23 @@ public final class ScreenSort {
     }
 
     private static final Pattern TOKEN = Pattern.compile("^[A-Za-z0-9._]{3,30}$");
-    private static final Pattern SEPARATORS = Pattern.compile("[\\s•·|,;:()\\[\\]{}\"“”«»<>]+");
+    private static final Pattern SEPARATORS = Pattern.compile("[\\s•·|,;:()\\[\\]{}\"“”«»<>/!?]+");
+    /** « 9min », « 3h », « 2sem », « 12s », « 5j »… : des durées, pas des pseudos */
+    private static final Pattern TIME = Pattern.compile("^\\d+(s|sec|secs|min|mins|mn|m|h|hr|hrs|j|d|w|sem|mo|mois|an|ans|y|yr|yrs)$", Pattern.CASE_INSENSITIVE);
     private static final Set<String> STOP = new HashSet<>(Arrays.asList(
             "instagram", "facebook", "twitter", "snapchat", "tiktok", "youtube", "whatsapp", "messenger", "threads",
-            "suivre", "suivi", "suivis", "abonne", "abonnes", "abonnement", "abonnements", "follow", "following", "followers",
-            "reels", "reel", "story", "stories", "storys", "repondre", "reply", "envoyer", "message", "messages",
-            "commentaires", "commentaire", "comments", "voir", "plus", "more", "traduire", "traduction", "sponsorise",
-            "sponsored", "publicite", "accueil", "home", "recherche", "search", "profil", "profile", "publication",
-            "publications", "posts", "post", "modifier", "partager", "share", "enregistrer", "save", "like", "likes",
-            "aime", "vues", "vue", "views", "jaime", "http", "https", "www", "com", "audio", "original", "musique",
-            "photo", "photos", "video", "videos", "live", "direct", "vous", "pour", "avec", "dans", "tout", "tous",
-            "merci", "bonjour", "salut", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
-            "hier", "demain", "aujourd", "minutes", "heures", "jours", "min", "std", "wifi", "lte", "orange", "free",
-            "sfr", "bouygues", "android", "xiaomi", "iphone", "ajouter", "creer", "nouveau", "nouvelle"));
+            "suivre", "suivl", "suivls", "abonne", "abonnes", "abonnement", "abonnements", "follow", "followlng", "followers",
+            "reels", "reel", "story", "storles", "storys", "repondre", "reply", "envoyer", "message", "messages",
+            "commentalres", "commentalre", "comments", "volr", "plus", "more", "tradulre", "traductlon", "sponsorlse",
+            "sponsored", "publlclte", "accuell", "home", "recherche", "search", "proflle", "proflls", "publlcatlon",
+            "publlcatlons", "posts", "post", "modlfler", "partager", "share", "enreglstrer", "save", "llke", "llkes",
+            "alme", "vues", "vue", "vlews", "jalme", "http", "https", "www", "com", "audlo", "orlglnal", "muslque",
+            "photo", "photos", "vldeo", "vldeos", "llve", "dlrect", "vous", "pour", "avec", "dans", "tout", "tous",
+            "mercl", "bonjour", "salut", "lundl", "mardl", "mercredl", "jeudl", "vendredl", "samedl", "dlmanche",
+            "hler", "demaln", "aujourd", "mlnutes", "mlnute", "heures", "heure", "jours", "jour", "semalne", "semalnes",
+            "mln", "sec", "secondes", "wlfl", "lte", "orange", "free", "sfr", "bouygues", "androld", "xlaoml", "lphone",
+            "ajouter", "creer", "nouveau", "nouvelle", "maintenant", "now", "enllgne", "online", "actlf", "actlve",
+            "envoye", "seen", "vu", "lu", "sulvant", "sulvante", "suggestlons", "suggere", "amls", "frlends", "notes"));
 
     // ------------------------------------------------------------------ texte
 
@@ -99,69 +105,116 @@ public final class ScreenSort {
         return n;
     }
 
-    /**
-     * Cherche le pseudo dans le texte lu. Le haut de l'image (sous la barre d'état) est privilégié, puis le bas
-     * (vidéos / reels). Un mot avec « _ », « . » ou un chiffre ressemble plus à un pseudo qu'un mot courant.
-     */
-    public static Detection detect(Text text, int w, int h) {
-        String best = "";
-        float bestScore = 0f;
-        if (text == null || w <= 0 || h <= 0) return new Detection("", 0f);
-        for (Text.TextBlock block : text.getTextBlocks()) {
-            for (Text.Line line : block.getLines()) {
-                Rect r = line.getBoundingBox();
-                if (r == null) continue;
-                float cy = (r.top + r.bottom) / 2f / h;
-                float cx = r.left / (float) w;
-                float zone;
-                if (cy < 0.045f || cy > 0.96f) continue;           // barre d'état / barre de navigation
-                if (cy <= 0.22f) zone = 3f - cy / 0.22f;            // haut : 3 (tout en haut) -> 2
-                else if (cy >= 0.72f) zone = 1.6f + (cy - 0.72f);   // bas (reels, vidéos)
-                else continue;
-                String[] toks = SEPARATORS.split(line.getText());
-                for (String raw : toks) {
-                    String t = raw;
-                    if (t.startsWith("@")) t = t.substring(1);
-                    while (t.endsWith(".") || t.endsWith("-")) t = t.substring(0, t.length() - 1);
-                    if (!TOKEN.matcher(t).matches()) continue;
-                    if (letters(t) < 2 || t.contains("..") || t.startsWith(".")) continue;
-                    String f = fold(t);
-                    if (STOP.contains(f) || t.toLowerCase(Locale.ROOT).contains(".com") || t.toLowerCase(Locale.ROOT).startsWith("www")) continue;
-                    float score = zone;
-                    if (cx < 0.5f) score += 1f;
-                    if (t.indexOf('_') >= 0 || t.indexOf('.') >= 0) score += 1.2f;
-                    else if (hasDigit(t)) score += 0.7f;
-                    if (t.length() >= 5) score += 0.3f;
-                    if (score > bestScore) { bestScore = score; best = t; }
-                }
-            }
-        }
-        if (bestScore < 2.6f) return new Detection("", bestScore);
-        return new Detection(best, bestScore);
-    }
-
     private static boolean hasDigit(String s) {
         for (int i = 0; i < s.length(); i++) if (Character.isDigit(s.charAt(i))) return true;
         return false;
     }
 
+    /** Garde le meilleur candidat parmi plusieurs lectures (bandes haut / bas, passe contrastée). */
+    static final class Collector {
+        String best = "";
+        float bestScore = 0f;
+        final int w, h;
+
+        Collector(int w, int h) { this.w = w; this.h = h; }
+
+        /** text lu sur une bande commençant à offsetY (pixels de l'image), agrandie d'un facteur scale. */
+        void add(Text text, int offsetY, float scale) {
+            if (text == null) return;
+            for (Text.TextBlock block : text.getTextBlocks()) {
+                for (Text.Line line : block.getLines()) {
+                    Rect r = line.getBoundingBox();
+                    if (r == null) continue;
+                    float cy = (offsetY + (r.top + r.bottom) / 2f / scale) / h;
+                    float cx = r.left / scale / w;
+                    float lineH = (r.bottom - r.top) / scale / h;
+                    float zone;
+                    if (cy < 0.035f || cy > 0.965f) continue;            // barre d'état / navigation
+                    if (cy <= 0.25f) zone = 3f - cy / 0.25f;              // haut : 3 (tout en haut) -> 2
+                    else if (cy >= 0.68f) zone = 1.6f + (cy - 0.68f);     // bas (reels, vidéos)
+                    else continue;
+                    for (String raw : SEPARATORS.split(line.getText())) {
+                        String t = raw;
+                        if (t.startsWith("@")) t = t.substring(1);
+                        while (t.endsWith(".") || t.endsWith("-")) t = t.substring(0, t.length() - 1);
+                        if (!TOKEN.matcher(t).matches()) continue;
+                        if (TIME.matcher(t).matches()) continue;
+                        if (letters(t) < 2 || t.contains("..") || t.startsWith(".")) continue;
+                        String lower = t.toLowerCase(Locale.ROOT);
+                        if (lower.contains(".com") || lower.startsWith("www") || lower.endsWith(".fr")) continue;
+                        if (STOP.contains(fold(t))) continue;
+                        float score = zone;
+                        if (cx < 0.5f) score += 1f;
+                        if (t.indexOf('_') >= 0 || t.indexOf('.') >= 0) score += 1.2f;
+                        else if (hasDigit(t)) score += 0.5f;
+                        if (t.length() >= 5) score += 0.3f;
+                        if (lineH > 0.045f) score -= 0.8f;                // très gros texte : plutôt un titre
+                        if (score > bestScore) { bestScore = score; best = t; }
+                    }
+                }
+            }
+        }
+
+        Detection result() {
+            if (bestScore < 2.6f) return new Detection("", bestScore);
+            return new Detection(best, bestScore);
+        }
+    }
+
     // ------------------------------------------------------------------ lecture (ML Kit, sur l'appareil)
 
-    /** Lit l'image (réduite) et devine le pseudo. À appeler hors du fil principal. */
+    private static Text ocr(TextRecognizer rec, Bitmap b) throws Exception {
+        return Tasks.await(rec.process(InputImage.fromBitmap(b, 0)), 60, TimeUnit.SECONDS);
+    }
+
+    /** Bande [y0, y1) de l'image, agrandie si besoin pour que le petit texte soit bien lu ; contraste renforcé si demandé. */
+    private static Bitmap band(Bitmap src, int y0, int y1, float scale, boolean contrast) {
+        int h = Math.max(1, y1 - y0);
+        int ow = Math.max(1, Math.round(src.getWidth() * scale)), oh = Math.max(1, Math.round(h * scale));
+        Bitmap out = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(out);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        if (contrast) {
+            // gris + contraste fort : aide sur les captures pâles (plein jour) ou floues
+            android.graphics.ColorMatrix gray = new android.graphics.ColorMatrix();
+            gray.setSaturation(0f);
+            float k = 1.9f, t = (-0.5f * k + 0.5f) * 255f;
+            android.graphics.ColorMatrix con = new android.graphics.ColorMatrix(new float[]{
+                    k, 0, 0, 0, t, 0, k, 0, 0, t, 0, 0, k, 0, t, 0, 0, 0, 1, 0});
+            gray.postConcat(con);
+            p.setColorFilter(new android.graphics.ColorMatrixColorFilter(gray));
+        }
+        c.drawBitmap(src, new Rect(0, y0, src.getWidth(), y0 + h), new Rect(0, 0, ow, oh), p);
+        return out;
+    }
+
+    /** Lit l'image et devine le pseudo. À appeler hors du fil principal. */
     public static Detection read(TextRecognizer rec, File f) throws Exception {
         Bitmap bm = null;
         try {
-            bm = FileUtil.decodeSampled(f, 1000, 1000);
+            bm = FileUtil.decodeSampled(f, 1080, 1080);
             if (bm == null) return null;
-            int mx = Math.max(bm.getWidth(), bm.getHeight());
-            if (mx > 1700) {
-                float k = 1700f / mx;
-                Bitmap sc = Bitmap.createScaledBitmap(bm, Math.max(1, Math.round(bm.getWidth() * k)),
-                        Math.max(1, Math.round(bm.getHeight() * k)), true);
+            if (bm.getWidth() > 1440) {
+                float k = 1440f / bm.getWidth();
+                Bitmap sc = Bitmap.createScaledBitmap(bm, 1440, Math.max(1, Math.round(bm.getHeight() * k)), true);
                 if (sc != bm) { bm.recycle(); bm = sc; }
             }
-            Text t = Tasks.await(rec.process(InputImage.fromBitmap(bm, 0)), 60, TimeUnit.SECONDS);
-            return detect(t, bm.getWidth(), bm.getHeight());
+            final int W = bm.getWidth(), H = bm.getHeight();
+            final float scale = Math.min(2f, Math.max(1f, 1400f / W));
+            Collector col = new Collector(W, H);
+            int t0 = Math.round(H * 0.035f), t1 = Math.round(H * 0.25f);
+            int b0 = Math.round(H * 0.68f), b1 = Math.round(H * 0.965f);
+            Bitmap top = band(bm, t0, t1, scale, false);
+            try { col.add(ocr(rec, top), t0, scale); } finally { top.recycle(); }
+            if (col.bestScore < 4f) {
+                Bitmap bot = band(bm, b0, b1, scale, false);
+                try { col.add(ocr(rec, bot), b0, scale); } finally { bot.recycle(); }
+            }
+            if (col.bestScore < 3.2f) {
+                Bitmap topC = band(bm, t0, t1, scale, true);
+                try { col.add(ocr(rec, topC), t0, scale); } finally { topC.recycle(); }
+            }
+            return col.result();
         } finally {
             if (bm != null) bm.recycle();
         }
@@ -241,6 +294,10 @@ public final class ScreenSort {
             }
             Group g = new Group(folderName(best));
             g.items.addAll(e.getValue());
+            for (MediaItem m : e.getValue()) {
+                String ps = pseudoByItem.get(m);
+                if (ps != null) g.keys.add(fold(ps));
+            }
             out.add(g);
         }
         Collections.sort(out, (a, b) -> b.items.size() - a.items.size());
@@ -254,9 +311,34 @@ public final class ScreenSort {
         return n;
     }
 
+    // ------------------------------------------------------------------ destinations choisies (renommer, dossier existant, fusion)
+
+    private static File destFile(Context c) { return new File(c.getFilesDir(), "pseudo_dest.tsv"); }
+
+    /** pseudo simplifié -> dossier choisi par l'utilisateur ; s'applique aussi aux analyses suivantes. */
+    public static synchronized Map<String, String> loadDest(Context c) {
+        Map<String, String> m = new HashMap<>();
+        File f = destFile(c);
+        if (!f.isFile()) return m;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", 2);
+                if (p.length == 2) m.put(p[0], p[1]);
+            }
+        } catch (IOException ignored) { }
+        return m;
+    }
+
+    public static synchronized void saveDest(Context c, Map<String, String> m) {
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(destFile(c)), StandardCharsets.UTF_8)) {
+            for (Map.Entry<String, String> e : m.entrySet()) w.write(e.getKey() + "\t" + e.getValue() + "\n");
+        } catch (IOException ignored) { }
+    }
+
     // ------------------------------------------------------------------ mémoire des lectures
 
-    private static File cacheFile(Context c) { return new File(c.getFilesDir(), "pseudo_cache.tsv"); }
+    private static File cacheFile(Context c) { return new File(c.getFilesDir(), "pseudo_cache2.tsv"); }
 
     /** chemin -> {date de modification, pseudo ("" = rien), score} */
     public static synchronized Map<String, String[]> loadCache(Context c) {

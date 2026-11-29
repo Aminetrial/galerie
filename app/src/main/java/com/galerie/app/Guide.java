@@ -23,7 +23,7 @@ public final class Guide {
                     "Loupe|cherche un dossier ou un fichier par son nom",
                     "Bouton aléatoire (en haut)|ouvre un média au hasard et active le mode aléatoire",
                     "♥ (en haut)|affiche tous vos favoris ; en sélection, ⋮ → Ajouter aux favoris",
-                    "Réglages → Trier par pseudo|devine le pseudo de chaque capture et propose un dossier par pseudo ; continue en arrière-plan ; rien ne bouge avant « Ranger »",
+                    "Réglages → Trier par pseudo|un dossier proposé par pseudo (miniatures, ✎ pour renommer, fusionner ou choisir un dossier existant) ; « Ranger » par ligne ; les nouvelles captures sont lues automatiquement",
                     "Corbeille (⋮ ou Réglages)|tout ce qui est supprimé reste 30 jours : restaurer ou supprimer définitivement"},
             {"Dans le lecteur",
                     "Toucher l'écran|affiche ou masque les boutons",

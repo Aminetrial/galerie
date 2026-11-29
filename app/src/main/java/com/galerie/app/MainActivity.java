@@ -203,6 +203,7 @@ public class MainActivity extends Activity {
         }
         permissionView.setVisibility(View.GONE);
         bg.execute(Trash::purgeExpired);
+        ScreenSortJob.schedule(this);
         if (!repo.staleThumbs.isEmpty()) {
             for (String sp : new ArrayList<>(repo.staleThumbs)) thumbs.forget(sp);
             repo.staleThumbs.clear();

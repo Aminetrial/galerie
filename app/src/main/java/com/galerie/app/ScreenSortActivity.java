@@ -9,10 +9,14 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -20,28 +24,49 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Tri automatique des captures d'écran par pseudo (le pseudo est deviné sur chaque image). */
+/**
+ * Tri des captures d'écran par pseudo. Seules les captures encore posées directement dans le dossier choisi sont
+ * proposées (celles déjà rangées dans un sous-dossier ne reviennent pas). Le résultat est recalculé à partir des
+ * lectures mémorisées : on le retrouve à chaque ouverture, sans relire les images.
+ */
 public class ScreenSortActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
 
-    private TextView sourceView, statusView;
+    /** Une ligne du résultat : un dossier de destination et les captures qui y vont. */
+    private static final class Row {
+        String dest;
+        String label;
+        boolean existing;
+        boolean chosen;       // destination choisie par l'utilisateur (renommer, fusion, dossier existant)
+        final List<MediaItem> items = new ArrayList<>();
+        final Set<String> keys = new HashSet<>();
+    }
+
+    private static final class Result {
+        final List<Row> rows = new ArrayList<>();
+        final List<MediaItem> toRead = new ArrayList<>();
+        int total, withPseudo, none;
+    }
+
+    private TextView sourceView, statusView, autoView;
     private ProgressBar progress;
     private Button analyzeBtn, cancelBtn, moveBtn, singlesBtn;
     private LinearLayout resultBox;
+    private ThumbLoader thumbs;
     private String sourceDir;
-    private boolean moving = false;
-    private boolean includeSingles = false;
+    private boolean moving = false, computing = false, includeSingles = false;
+    private boolean recomputeAfterRun = false;
     private final Set<String> unchecked = new HashSet<>();
-    private List<ScreenSort.Group> groups = new ArrayList<>();
-    private int shownForDone = -1;
-    /** Dossiers déjà présents dans la galerie : nom simplifié -> chemin. */
-    private final Map<String, String> existingDirs = new HashMap<>();
+    private Result result;
+    private int computeToken = 0;
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -51,6 +76,7 @@ public class ScreenSortActivity extends Activity {
         CrashLog.start(this);
         getWindow().setStatusBarColor(Ui.BAR);
         getWindow().setNavigationBarColor(Ui.BG);
+        thumbs = new ThumbLoader(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -73,13 +99,9 @@ public class ScreenSortActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), dp(12), dp(12), dp(24));
+        col.setPadding(dp(12), dp(8), dp(12), dp(24));
 
-        col.addView(card("L'appli lit chaque capture (sur le téléphone, sans Internet) et devine le pseudo affiché en haut "
-                + "(ou en bas pour les vidéos). Les pseudos identiques ou à une lettre près sont regroupés, un dossier par pseudo. "
-                + "Vous pouvez faire autre chose pendant l'analyse : elle continue, avec une notification. Rien ne bouge avant votre confirmation."), lp());
-
-        col.addView(sectionTitle("Dossier à analyser"), lp());
+        col.addView(sectionTitle("Dossier de vos captures"), lp());
         sourceDir = getSharedPreferences("galerie", MODE_PRIVATE).getString("ss_source", null);
         sourceView = new TextView(this);
         sourceView.setTextColor(Ui.TEXT);
@@ -88,10 +110,23 @@ public class ScreenSortActivity extends Activity {
         sourceView.setBackground(Ui.rect(this, Ui.CARD, 12));
         sourceView.setOnClickListener(v -> chooseSource());
         col.addView(sourceView, lp());
-        updateSourceLabel();
 
-        col.addView(sectionTitle("Analyse"), lp());
-        analyzeBtn = button("Analyser les captures", true);
+        autoView = new TextView(this);
+        autoView.setTextSize(14);
+        autoView.setPadding(dp(14), dp(12), dp(14), dp(12));
+        autoView.setBackground(Ui.rect(this, Ui.CARD, 12));
+        autoView.setOnClickListener(v -> {
+            boolean on = !ScreenSortJob.enabled(this);
+            getSharedPreferences("galerie", MODE_PRIVATE).edit().putBoolean("ss_auto", on).apply();
+            ScreenSortJob.schedule(this);
+            updateAutoLabel();
+        });
+        col.addView(autoView, lp());
+        updateSourceLabel();
+        updateAutoLabel();
+
+        col.addView(sectionTitle("Lecture"), lp());
+        analyzeBtn = button("Lire les captures", true);
         analyzeBtn.setOnClickListener(v -> analyze());
         col.addView(analyzeBtn, lp(48));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -109,15 +144,15 @@ public class ScreenSortActivity extends Activity {
             if (st != null) st.cancelled = true;
         });
         col.addView(cancelBtn, lp(44));
-
         TextView batt = new TextView(this);
-        batt.setText("L'analyse s'arrête quand vous quittez ? Touchez ici → batterie « Pas de restrictions »");
+        batt.setText("La lecture s'arrête quand vous quittez ? Touchez ici → batterie « Pas de restrictions »");
         batt.setTextColor(Ui.ACCENT);
         batt.setTextSize(13);
-        batt.setPadding(dp(4), dp(6), dp(4), dp(6));
+        batt.setPadding(dp(4), dp(4), dp(4), dp(4));
         batt.setOnClickListener(v -> openBatterySettings());
         col.addView(batt, lp());
 
+        col.addView(sectionTitle("À ranger"), lp());
         resultBox = new LinearLayout(this);
         resultBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(resultBox, lp());
@@ -128,9 +163,9 @@ public class ScreenSortActivity extends Activity {
             showResults();
         });
         col.addView(singlesBtn, lp(44));
-        moveBtn = button("Ranger", true);
+        moveBtn = button("Tout ranger", true);
         moveBtn.setVisibility(View.GONE);
-        moveBtn.setOnClickListener(v -> confirmMove());
+        moveBtn.setOnClickListener(v -> confirmMoveAll());
         col.addView(moveBtn, lp(48));
 
         sv.addView(col);
@@ -141,15 +176,33 @@ public class ScreenSortActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        ScreenSortService.listener = () -> h.post(this::render);
-        shownForDone = -1;
-        render();
+        ScreenSortService.listener = () -> h.post(this::onServiceChanged);
+        ScreenSortJob.schedule(this);
+        if (isRunning()) {
+            recomputeAfterRun = true;
+            renderProgress();
+        } else {
+            compute();
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         ScreenSortService.listener = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        h.removeCallbacksAndMessages(null);
+        thumbs.shutdown();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (!isRunning()) compute();
     }
 
     // ------------------------------------------------------------------ petits outils d'interface
@@ -164,17 +217,6 @@ public class ScreenSortActivity extends Activity {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(heightDp));
         p.setMargins(0, dp(4), 0, dp(4));
         return p;
-    }
-
-    private TextView card(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextColor(Ui.MUTED);
-        t.setTextSize(13);
-        t.setLineSpacing(0, 1.1f);
-        t.setPadding(dp(14), dp(10), dp(14), dp(10));
-        t.setBackground(Ui.rect(this, Ui.CARD, 12));
-        return t;
     }
 
     private TextView sectionTitle(String s) {
@@ -198,7 +240,9 @@ public class ScreenSortActivity extends Activity {
         return b;
     }
 
-    // ------------------------------------------------------------------ dossier analysé
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    // ------------------------------------------------------------------ réglages de l'écran
 
     private void updateSourceLabel() {
         if (sourceDir == null) {
@@ -210,88 +254,32 @@ public class ScreenSortActivity extends Activity {
         }
     }
 
+    private void updateAutoLabel() {
+        boolean on = ScreenSortJob.enabled(this);
+        autoView.setText((on ? "☑  " : "☐  ") + "Lire automatiquement les nouvelles captures\n"
+                + (on ? "Une notification prévient quand il y en a à ranger." : "Désactivé : lancez la lecture vous-même."));
+        autoView.setTextColor(on ? Ui.TEXT : Ui.MUTED);
+    }
+
     private void chooseSource() {
         if (isRunning() || moving) return;
         File start = sourceDir != null ? new File(sourceDir).getParentFile()
                 : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
-        FolderPicker.show(this, start, "Dossier à analyser", dest -> {
+        FolderPicker.show(this, start, "Dossier de vos captures", dest -> {
             sourceDir = dest.getAbsolutePath();
             getSharedPreferences("galerie", MODE_PRIVATE).edit().putString("ss_source", sourceDir).apply();
             updateSourceLabel();
             ScreenSortService.state = null;
-            render();
+            unchecked.clear();
+            ScreenSortJob.schedule(this);
+            compute();
         });
-    }
-
-    // ------------------------------------------------------------------ analyse
-
-    private static boolean isRunning() {
-        ScreenSortService.State st = ScreenSortService.state;
-        return st != null && st.running;
-    }
-
-    private void analyze() {
-        if (isRunning() || moving) return;
-        if (sourceDir == null) {
-            Toast.makeText(this, "Choisissez d'abord le dossier de vos captures", Toast.LENGTH_SHORT).show();
-            chooseSource();
-            return;
-        }
-        if (!MediaRepo.get().loaded) {
-            Toast.makeText(this, "La galerie n'est pas encore chargée, réessayez dans un instant", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
-        }
-        if (askBatteryOnce()) return;
-        final List<MediaItem> items = new ArrayList<>();
-        for (MediaItem m : MediaRepo.get().all) {
-            if (!m.video && m.path.startsWith(sourceDir + "/")) items.add(m);
-        }
-        if (items.isEmpty()) {
-            statusView.setText("Aucune image dans ce dossier. Touchez le dossier ci-dessus pour en choisir un autre.");
-            return;
-        }
-        ScreenSortService.pendingItems = items;
-        unchecked.clear();
-        includeSingles = false;
-        groups = new ArrayList<>();
-        try {
-            ScreenSortService.start(this, sourceDir);
-        } catch (Throwable t) {
-            Toast.makeText(this, "Impossible de lancer l'analyse", Toast.LENGTH_LONG).show();
-        }
-        h.postDelayed(this::render, 300);
-    }
-
-    /**
-     * Les téléphones (Xiaomi surtout) gèlent les applis quittées pour économiser la batterie.
-     * Renvoie true si une fenêtre a été affichée (l'analyse sera lancée depuis la fenêtre).
-     */
-    private boolean askBatteryOnce() {
-        if (Build.VERSION.SDK_INT < 23) return false;
-        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return false;
-        final android.content.SharedPreferences sp = getSharedPreferences("galerie", MODE_PRIVATE);
-        if (sp.getBoolean("ss_battery_asked", false)) return false;
-        sp.edit().putBoolean("ss_battery_asked", true).apply();
-        new AlertDialog.Builder(this)
-                .setTitle("Continuer en arrière-plan")
-                .setMessage("Pour que l'analyse continue quand vous quittez l'appli, autorisez Galerie à fonctionner sans restriction de batterie.\n\n"
-                        + "Sur Xiaomi : Économiseur de batterie → « Pas de restrictions ».")
-                .setPositiveButton("Autoriser", (d, w) -> openBatterySettings())
-                .setNegativeButton("Lancer quand même", (d, w) -> analyze())
-                .show();
-        return true;
     }
 
     private void openBatterySettings() {
         try {
-            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:" + getPackageName()));
-            startActivity(i);
+            startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:" + getPackageName())));
             return;
         } catch (Throwable ignored) { }
         try {
@@ -300,176 +288,302 @@ public class ScreenSortActivity extends Activity {
         } catch (Throwable ignored) { }
     }
 
-    /** Met l'écran à jour d'après l'état de l'analyse (appelé souvent pendant la lecture). */
-    private void render() {
+    /** Renvoie true si la fenêtre « batterie » a été affichée (la lecture se lance depuis la fenêtre). */
+    private boolean askBatteryOnce() {
+        if (Build.VERSION.SDK_INT < 23) return false;
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return false;
+        android.content.SharedPreferences sp = getSharedPreferences("galerie", MODE_PRIVATE);
+        if (sp.getBoolean("ss_battery_asked", false)) return false;
+        sp.edit().putBoolean("ss_battery_asked", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Continuer en arrière-plan")
+                .setMessage("Pour que la lecture continue quand vous quittez l'appli, autorisez Galerie à fonctionner sans restriction de batterie.\n\n"
+                        + "Sur Xiaomi : Économiseur de batterie → « Pas de restrictions ».")
+                .setPositiveButton("Autoriser", (d, w) -> openBatterySettings())
+                .setNegativeButton("Lancer quand même", (d, w) -> analyze())
+                .show();
+        return true;
+    }
+
+    // ------------------------------------------------------------------ calcul du résultat (hors fil principal)
+
+    private static boolean isRunning() {
         ScreenSortService.State st = ScreenSortService.state;
-        boolean running = st != null && st.running;
-        analyzeBtn.setEnabled(!running && !moving);
-        analyzeBtn.setAlpha(running || moving ? 0.5f : 1f);
-        cancelBtn.setVisibility(running ? View.VISIBLE : View.GONE);
-        progress.setVisibility(running ? View.VISIBLE : View.GONE);
-        if (moving) return;
-        if (st == null) {
-            statusView.setText("");
-            resultBox.removeAllViews();
-            moveBtn.setVisibility(View.GONE);
-            singlesBtn.setVisibility(View.GONE);
-            return;
-        }
-        if (running) {
-            progress.setMax(Math.max(1, st.total));
-            progress.setProgress(st.done);
-            statusView.setText("Lecture des captures… " + st.done + " / " + st.total
-                    + "  ·  " + st.found.size() + " avec un pseudo\nVous pouvez quitter cet écran, l'analyse continue.");
-            resultBox.removeAllViews();
-            moveBtn.setVisibility(View.GONE);
-            singlesBtn.setVisibility(View.GONE);
-            return;
-        }
-        if (st.finished && shownForDone != st.done) {
-            shownForDone = st.done;
-            Map<MediaItem, String> copy;
-            synchronized (st.found) { copy = new HashMap<>(st.found); }
-            groups = ScreenSort.group(copy);
-            buildExistingDirs();
-            final List<ScreenSort.Group> ordered = new ArrayList<>();
-            for (ScreenSort.Group g : groups) if (existingFor(g) != null) ordered.add(g);
-            for (ScreenSort.Group g : groups) if (existingFor(g) == null) ordered.add(g);
-            groups = ordered;
+        return st != null && st.running;
+    }
+
+    /** Recalcule la liste à partir des lectures mémorisées (rapide : aucune image n'est relue). */
+    private void compute() {
+        if (sourceDir == null) {
+            result = null;
+            statusView.setText("Choisissez le dossier de vos captures ci-dessus.");
+            analyzeBtn.setText("Lire les captures");
             showResults();
+            return;
         }
-    }
-
-    private void buildExistingDirs() {
-        existingDirs.clear();
+        if (!MediaRepo.get().loaded) {
+            statusView.setText("La galerie se charge… revenez dans un instant.");
+            return;
+        }
+        computing = true;
+        final int token = ++computeToken;
+        statusView.setText("Préparation de la liste…");
+        // copies faites sur le fil principal (la galerie n'est modifiée que là)
+        final String src = sourceDir;
+        final List<MediaItem> items = new ArrayList<>();
+        for (MediaItem m : MediaRepo.get().all) {
+            if (m.video) continue;
+            File p = new File(m.path).getParentFile();
+            if (p != null && p.getAbsolutePath().equals(src)) items.add(m);
+        }
+        final Map<String, String> existing = new HashMap<>();
         for (MediaRepo.Album a : MediaRepo.get().albums) {
-            if (a.path.equals(sourceDir)) continue;
+            if (a.path.equals(src)) continue;
             String k = ScreenSort.fold(a.name);
-            String prev = existingDirs.get(k);
-            // à nom égal, on préfère un dossier rangé dans le dossier analysé
-            if (prev == null || (!prev.startsWith(sourceDir + "/") && a.path.startsWith(sourceDir + "/"))) existingDirs.put(k, a.path);
+            String prev = existing.get(k);
+            if (prev == null || (!prev.startsWith(src + "/") && a.path.startsWith(src + "/"))) existing.put(k, a.path);
         }
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            final Result r = build(app, src, items, existing);
+            h.post(() -> {
+                if (token != computeToken || isFinishing()) return;
+                computing = false;
+                result = r;
+                showResults();
+            });
+        }, "tri-liste").start();
     }
 
-    /** Dossier existant qui porte ce pseudo (même nom, ou à une lettre près pour les noms longs), sinon null. */
-    private String existingFor(ScreenSort.Group g) {
-        String k = ScreenSort.fold(g.name);
-        String exact = existingDirs.get(k);
+    private static String existingFor(Map<String, String> existing, String name) {
+        String k = ScreenSort.fold(name);
+        String exact = existing.get(k);
         if (exact != null) return exact;
         int maxD = k.length() >= 10 ? 2 : k.length() >= 6 ? 1 : 0;
         if (maxD == 0) return null;
-        for (Map.Entry<String, String> e : existingDirs.entrySet()) {
+        for (Map.Entry<String, String> e : existing.entrySet()) {
             String n = e.getKey();
             if (Math.abs(n.length() - k.length()) <= maxD && ScreenSort.distance(n, k) <= maxD) return e.getValue();
         }
         return null;
     }
 
-    /** Un pseudo vu une seule fois est masqué, sauf s'il a déjà son dossier. */
-    private boolean hiddenSingle(ScreenSort.Group g) {
-        return g.items.size() < 2 && !includeSingles && existingFor(g) == null;
+    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing) {
+        Result res = new Result();
+        res.total = items.size();
+        Map<String, String[]> cache = ScreenSort.loadCache(c);
+        Map<String, String> chosen = ScreenSort.loadDest(c);
+        Map<MediaItem, String> found = new HashMap<>();
+        for (MediaItem m : items) {
+            String[] ce = cache.get(m.path);
+            if (ce == null || !ce[0].equals(Long.toString(new File(m.path).lastModified()))) { res.toRead.add(m); continue; }
+            if (ce[1].isEmpty()) res.none++;
+            else found.put(m, ce[1]);
+        }
+        res.withPseudo = found.size();
+        Map<String, Row> byDest = new LinkedHashMap<>();
+        for (ScreenSort.Group g : ScreenSort.group(found)) {
+            String dest = null;
+            for (String k : g.keys) { dest = chosen.get(k); if (dest != null) break; }
+            boolean isChosen = dest != null;
+            if (dest == null) dest = existingFor(existing, g.name);
+            if (dest == null) dest = new File(src, g.name).getAbsolutePath();
+            Row r = byDest.get(dest);
+            if (r == null) {
+                r = new Row();
+                r.dest = dest;
+                r.label = new File(dest).getName();
+                r.existing = new File(dest).isDirectory();
+                byDest.put(dest, r);
+            }
+            r.chosen |= isChosen;
+            r.items.addAll(g.items);
+            r.keys.addAll(g.keys);
+        }
+        List<Row> rows = new ArrayList<>(byDest.values());
+        Collections.sort(rows, (a, b) -> {
+            if (a.existing != b.existing) return a.existing ? -1 : 1;
+            return b.items.size() - a.items.size();
+        });
+        res.rows.addAll(rows);
+        return res;
     }
 
-    private File destFor(ScreenSort.Group g) {
-        String ex = existingFor(g);
-        return ex != null ? new File(ex) : new File(sourceDir, g.name);
+    // ------------------------------------------------------------------ lecture des images (service)
+
+    private void analyze() {
+        if (isRunning() || moving) return;
+        if (sourceDir == null) { chooseSource(); return; }
+        if (result == null || computing) { toast("Un instant, la liste se prépare"); return; }
+        if (result.toRead.isEmpty()) { toast("Toutes les captures sont déjà lues"); return; }
+        if (askBatteryOnce()) return;
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
+        }
+        ScreenSortService.pendingItems = new ArrayList<>(result.toRead);
+        recomputeAfterRun = true;
+        try {
+            ScreenSortService.start(this, sourceDir);
+        } catch (Throwable t) {
+            toast("Impossible de lancer la lecture");
+            return;
+        }
+        h.postDelayed(this::renderProgress, 300);
+    }
+
+    private void onServiceChanged() {
+        if (isRunning()) { renderProgress(); return; }
+        progress.setVisibility(View.GONE);
+        cancelBtn.setVisibility(View.GONE);
+        analyzeBtn.setEnabled(true);
+        analyzeBtn.setAlpha(1f);
+        if (recomputeAfterRun) {
+            recomputeAfterRun = false;
+            compute();
+        }
+    }
+
+    private void renderProgress() {
+        ScreenSortService.State st = ScreenSortService.state;
+        if (st == null || !st.running) { onServiceChanged(); return; }
+        analyzeBtn.setEnabled(false);
+        analyzeBtn.setAlpha(0.5f);
+        cancelBtn.setVisibility(View.VISIBLE);
+        progress.setVisibility(View.VISIBLE);
+        progress.setMax(Math.max(1, st.total));
+        progress.setProgress(st.done);
+        statusView.setText("Lecture… " + st.done + " / " + st.total + "  ·  " + st.found.size() + " avec un pseudo\n"
+                + "Vous pouvez quitter cet écran, la lecture continue.");
+    }
+
+    // ------------------------------------------------------------------ affichage
+
+    private boolean hidden(Row r) {
+        return r.items.size() < 2 && !r.existing && !r.chosen && !includeSingles;
     }
 
     private void showResults() {
-        ScreenSortService.State st = ScreenSortService.state;
-        if (st == null) return;
         resultBox.removeAllViews();
-        int toMove = 0, singles = 0, already = 0, shownGroups = 0;
-        for (final ScreenSort.Group g : groups) {
-            if (g.items.size() < 2 && existingFor(g) == null) { singles++; if (!includeSingles) continue; }
-            File dest = destFor(g);
-            int movable = 0;
-            for (MediaItem m : g.items) {
-                File p = new File(m.path).getParentFile();
-                if (p != null && p.equals(dest)) already++; else movable++;
-            }
-            if (movable == 0) continue;
-            shownGroups++;
-            final boolean on = !unchecked.contains(g.name);
-            if (on) toMove += movable;
-
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(Ui.rect(this, Ui.CARD, 12));
-            TextView box = new TextView(this);
-            box.setText(on ? "☑" : "☐");
-            box.setTextSize(24);
-            box.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
-            box.setGravity(Gravity.CENTER);
-            box.setOnClickListener(v -> {
-                if (on) unchecked.add(g.name); else unchecked.remove(g.name);
-                showResults();
-            });
-            row.addView(box, new LinearLayout.LayoutParams(dp(52), dp(56)));
-            LinearLayout txt = new LinearLayout(this);
-            txt.setOrientation(LinearLayout.VERTICAL);
-            txt.setPadding(0, dp(8), dp(12), dp(8));
-            TextView a = new TextView(this);
-            a.setText(g.name + "  ·  " + movable + (movable > 1 ? " captures" : " capture"));
-            a.setTextColor(on ? Ui.TEXT : Ui.MUTED);
-            a.setTextSize(16);
-            a.setTypeface(null, Typeface.BOLD);
-            txt.addView(a);
-            TextView b = new TextView(this);
-            final String ex = existingFor(g);
-            if (ex != null) {
-                b.setText("→ dossier existant « " + new File(ex).getName() + " » · toucher pour vérifier");
-                b.setTextColor(0xFF6FD08C);
-            } else {
-                b.setText("→ nouveau dossier · toucher pour vérifier");
-                b.setTextColor(Ui.MUTED);
-            }
-            b.setTextSize(12);
-            txt.addView(b);
-            txt.setOnClickListener(v -> openViewer(g));
-            row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
-            Button one = button("Ranger", true);
-            one.setTextSize(13);
-            one.setPadding(dp(12), 0, dp(12), 0);
-            one.setMinWidth(0);
-            one.setMinimumWidth(0);
-            one.setOnClickListener(v -> moveOne(g));
-            LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-2, dp(38));
-            op.setMargins(0, 0, dp(10), 0);
-            row.addView(one, op);
-            resultBox.addView(row, lp());
-        }
-
-        StringBuilder sb = new StringBuilder();
-        sb.append(st.cancelled ? "Analyse arrêtée. " : "Analyse terminée. ");
-        sb.append(st.done).append(" captures lues : ").append(st.found.size()).append(" avec un pseudo");
-        if (st.none > 0) sb.append(", ").append(st.none).append(" sans pseudo trouvé");
-        if (st.unread > 0) sb.append(", ").append(st.unread).append(" illisibles");
-        sb.append('.');
-        if (already > 0) sb.append(" ").append(already).append(" déjà dans le bon dossier.");
-        if (shownGroups == 0) sb.append("\nRien à ranger.");
-        else sb.append("\nRangez dossier par dossier avec « Ranger », ou tout ce qui est coché avec le bouton du bas.");
-        statusView.setText(sb.toString());
-
-        if (singles > 0) {
-            singlesBtn.setText(includeSingles ? "Masquer les pseudos vus une seule fois, sans dossier (" + singles + ")"
-                    : "Afficher aussi les pseudos vus une seule fois, sans dossier (" + singles + ")");
-            singlesBtn.setVisibility(View.VISIBLE);
-        } else {
+        if (result == null) {
+            moveBtn.setVisibility(View.GONE);
             singlesBtn.setVisibility(View.GONE);
+            return;
         }
+        if (!isRunning()) {
+            int n = result.toRead.size();
+            analyzeBtn.setText(n > 0 ? "Lire " + n + (n > 1 ? " captures pas encore lues" : " capture pas encore lue") : "Toutes les captures sont lues");
+            analyzeBtn.setAlpha(n > 0 ? 1f : 0.5f);
+        }
+        int toMove = 0, singles = 0, shown = 0;
+        for (final Row r : result.rows) {
+            if (r.items.size() < 2 && !r.existing && !r.chosen) singles++;
+            if (hidden(r)) continue;
+            shown++;
+            final boolean on = !unchecked.contains(r.dest);
+            if (on) toMove += r.items.size();
+            resultBox.addView(rowView(r, on), lp());
+        }
+        if (!isRunning()) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(result.total).append(result.total > 1 ? " captures à trier" : " capture à trier");
+            sb.append(" · ").append(result.withPseudo).append(" avec un pseudo");
+            if (result.none > 0) sb.append(" · ").append(result.none).append(" sans pseudo trouvé");
+            if (!result.toRead.isEmpty()) sb.append(" · ").append(result.toRead.size()).append(" pas encore lues");
+            sb.append(shown == 0 ? "\nRien à ranger pour l'instant." : "\nToucher un nom pour renommer, fusionner ou choisir le dossier.");
+            statusView.setText(sb.toString());
+        }
+        if (singles > 0) {
+            singlesBtn.setText(includeSingles ? "Masquer les pseudos vus une seule fois (" + singles + ")"
+                    : "Afficher aussi les pseudos vus une seule fois (" + singles + ")");
+            singlesBtn.setVisibility(View.VISIBLE);
+        } else singlesBtn.setVisibility(View.GONE);
         if (toMove > 0) {
             moveBtn.setText("Tout ranger (cochés) · " + toMove + (toMove > 1 ? " captures" : " capture"));
             moveBtn.setVisibility(View.VISIBLE);
-        } else {
-            moveBtn.setVisibility(View.GONE);
-        }
+        } else moveBtn.setVisibility(View.GONE);
     }
 
-    private void openViewer(ScreenSort.Group g) {
+    private View rowView(final Row r, final boolean on) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.rect(this, Ui.CARD, 12));
+        row.setPadding(0, dp(6), 0, dp(6));
+
+        TextView box = new TextView(this);
+        box.setText(on ? "☑" : "☐");
+        box.setTextSize(24);
+        box.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
+        box.setGravity(Gravity.CENTER);
+        box.setOnClickListener(v -> {
+            if (on) unchecked.add(r.dest); else unchecked.remove(r.dest);
+            showResults();
+        });
+        row.addView(box, new LinearLayout.LayoutParams(dp(48), dp(56)));
+
+        LinearLayout txt = new LinearLayout(this);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        txt.setPadding(0, 0, dp(8), 0);
+        TextView a = new TextView(this);
+        a.setText(r.label + "  ·  " + r.items.size() + (r.items.size() > 1 ? " captures" : " capture") + "  ✎");
+        a.setTextColor(on ? Ui.TEXT : Ui.MUTED);
+        a.setTextSize(16);
+        a.setTypeface(null, Typeface.BOLD);
+        a.setSingleLine(true);
+        a.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        a.setOnClickListener(v -> rowMenu(v, r));
+        txt.addView(a);
+        TextView b = new TextView(this);
+        b.setText(r.existing ? "→ dossier existant" : "→ nouveau dossier");
+        b.setTextColor(r.existing ? 0xFF6FD08C : Ui.MUTED);
+        b.setTextSize(12);
+        txt.addView(b);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setPadding(0, dp(6), 0, 0);
+        for (int i = 0; i < Math.min(3, r.items.size()); i++) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Ui.rect(this, Ui.BG, 6));
+            iv.setClipToOutline(true);
+            thumbs.load(r.items.get(i), iv);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(52), dp(52));
+            ip.setMargins(0, 0, dp(6), 0);
+            strip.addView(iv, ip);
+        }
+        if (r.items.size() > 3) {
+            TextView more = new TextView(this);
+            more.setText("+" + (r.items.size() - 3));
+            more.setTextColor(Ui.MUTED);
+            more.setTextSize(13);
+            more.setGravity(Gravity.CENTER);
+            strip.addView(more, new LinearLayout.LayoutParams(dp(40), dp(52)));
+        }
+        strip.setOnClickListener(v -> openViewer(r));
+        txt.addView(strip);
+        row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button one = button("Ranger", true);
+        one.setTextSize(13);
+        one.setPadding(dp(12), 0, dp(12), 0);
+        one.setMinWidth(0);
+        one.setMinimumWidth(0);
+        one.setOnClickListener(v -> {
+            List<Row> l = new ArrayList<>();
+            l.add(r);
+            doMove(l);
+        });
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-2, dp(38));
+        op.setMargins(0, 0, dp(10), 0);
+        row.addView(one, op);
+        return row;
+    }
+
+    private void openViewer(Row r) {
         ArrayList<String> paths = new ArrayList<>();
-        for (MediaItem m : g.items) if (new File(m.path).exists()) paths.add(m.path);
+        for (MediaItem m : r.items) if (new File(m.path).exists()) paths.add(m.path);
         if (paths.isEmpty()) return;
         ViewerActivity.sPaths = paths;
         Intent it = new Intent(this, ViewerActivity.class);
@@ -478,83 +592,121 @@ public class ScreenSortActivity extends Activity {
         startActivity(it);
     }
 
-    // ------------------------------------------------------------------ rangement
+    // ------------------------------------------------------------------ corriger une ligne
 
-    /** Groupes cochés -> {dossier, captures à déplacer} */
-    private List<Object[]> selectedWork() {
-        List<Object[]> work = new ArrayList<>();
-        for (ScreenSort.Group g : groups) {
-            if (hiddenSingle(g)) continue;
-            if (unchecked.contains(g.name)) continue;
-            File dest = destFor(g);
-            List<MediaItem> l = new ArrayList<>();
-            for (MediaItem m : g.items) {
-                File p = new File(m.path).getParentFile();
-                if (p == null || !p.equals(dest)) l.add(m);
+    private void rowMenu(View anchor, final Row r) {
+        PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 1, 0, "Voir les captures");
+        pm.getMenu().add(0, 2, 0, "Renommer le dossier…");
+        pm.getMenu().add(0, 3, 0, "Choisir un dossier existant…");
+        pm.getMenu().add(0, 4, 0, "Fusionner avec un autre pseudo…");
+        if (r.chosen) pm.getMenu().add(0, 5, 0, "Revenir au dossier proposé");
+        pm.setOnMenuItemClickListener(it -> {
+            switch (it.getItemId()) {
+                case 1: openViewer(r); break;
+                case 2: renameRow(r); break;
+                case 3: pickExisting(r); break;
+                case 4: mergeRow(r); break;
+                case 5: setDest(r, null); break;
             }
-            if (!l.isEmpty()) work.add(new Object[]{dest, l});
-        }
-        return work;
+            return true;
+        });
+        pm.show();
     }
 
-    @SuppressWarnings("unchecked")
-    private void confirmMove() {
-        final List<Object[]> work = selectedWork();
-        if (work.isEmpty()) return;
+    /** Mémorise la destination pour tous les pseudos de la ligne (aussi pour les prochaines lectures) ; null = oublier. */
+    private void setDest(Row r, String dest) {
+        Map<String, String> m = ScreenSort.loadDest(this);
+        for (String k : r.keys) {
+            if (dest == null) m.remove(k); else m.put(k, dest);
+        }
+        ScreenSort.saveDest(this, m);
+        unchecked.remove(r.dest);
+        compute();
+    }
+
+    private void renameRow(final Row r) {
+        final EditText et = new EditText(this);
+        et.setSingleLine(true);
+        et.setText(r.label);
+        et.setSelectAllOnFocus(true);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        box.addView(et, new LinearLayout.LayoutParams(-1, -2));
+        new AlertDialog.Builder(this)
+                .setTitle("Nom du dossier")
+                .setView(box)
+                .setPositiveButton("OK", (d, w) -> {
+                    String n = et.getText().toString().trim();
+                    if (!FileUtil.isValidName(n)) { toast("Nom invalide"); return; }
+                    setDest(r, new File(sourceDir, n).getAbsolutePath());
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void pickExisting(final Row r) {
+        File start = new File(r.dest).isDirectory() ? new File(r.dest).getParentFile() : new File(sourceDir);
+        FolderPicker.show(this, start, "Ranger « " + r.label + " » dans…", dest -> {
+            if (dest.getAbsolutePath().equals(sourceDir)) { toast("Choisissez un autre dossier que celui des captures"); return; }
+            setDest(r, dest.getAbsolutePath());
+        });
+    }
+
+    private void mergeRow(final Row r) {
+        if (result == null) return;
+        final List<Row> others = new ArrayList<>();
+        for (Row o : result.rows) if (o != r) others.add(o);
+        if (others.isEmpty()) { toast("Aucun autre pseudo"); return; }
+        Collections.sort(others, (x, y) -> x.label.compareToIgnoreCase(y.label));
+        String[] labels = new String[others.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = others.get(i).label + "  (" + others.get(i).items.size() + ")";
+        new AlertDialog.Builder(this)
+                .setTitle("Mettre « " + r.label + " » avec…")
+                .setItems(labels, (d, w) -> setDest(r, others.get(w).dest))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    // ------------------------------------------------------------------ rangement
+
+    private void confirmMoveAll() {
+        if (result == null) return;
+        final List<Row> work = new ArrayList<>();
         int n = 0;
         StringBuilder sb = new StringBuilder();
-        for (Object[] w : work) {
-            List<MediaItem> l = (List<MediaItem>) w[1];
-            n += l.size();
-            if (sb.length() < 1500) sb.append("• ").append(l.size()).append("  →  ").append(((File) w[0]).getName()).append('\n');
+        for (Row r : result.rows) {
+            if (hidden(r) || unchecked.contains(r.dest)) continue;
+            work.add(r);
+            n += r.items.size();
+            if (sb.length() < 1500) sb.append("• ").append(r.items.size()).append("  →  ").append(r.label).append('\n');
         }
+        if (work.isEmpty()) return;
         new AlertDialog.Builder(this)
                 .setTitle("Ranger " + n + (n > 1 ? " captures ?" : " capture ?"))
-                .setMessage("Un dossier par pseudo, dans « " + new File(sourceDir).getName() + " » :\n\n" + sb)
+                .setMessage(sb.toString())
                 .setPositiveButton("Ranger", (d, w) -> doMove(work))
                 .setNegativeButton("Annuler", null)
                 .show();
     }
 
-    /** Range un seul pseudo ; les autres restent dans la liste. */
-    private void moveOne(ScreenSort.Group g) {
-        if (moving) return;
-        File dest = destFor(g);
-        List<MediaItem> l = new ArrayList<>();
-        for (MediaItem m : g.items) {
-            File p = new File(m.path).getParentFile();
-            if (p == null || !p.equals(dest)) l.add(m);
-        }
-        if (l.isEmpty()) return;
-        List<Object[]> work = new ArrayList<>();
-        work.add(new Object[]{dest, l});
-        doMove(work, g);
-    }
-
-    private void doMove(final List<Object[]> work) {
-        doMove(work, null);
-    }
-
-    @SuppressWarnings("unchecked")
-    private void doMove(final List<Object[]> work, final ScreenSort.Group single) {
-        if (moving) return;
+    private void doMove(final List<Row> work) {
+        if (moving || isRunning()) return;
         moving = true;
         progress.setVisibility(View.VISIBLE);
         progress.setIndeterminate(true);
         statusView.setText("Rangement…");
-        moveBtn.setVisibility(View.GONE);
-        singlesBtn.setVisibility(View.GONE);
-        resultBox.removeAllViews();
+        final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             final List<MediaItem> moved = new ArrayList<>();
             final List<String> oldPaths = new ArrayList<>();
             final List<String> newPaths = new ArrayList<>();
             int failed = 0;
-            for (Object[] w : work) {
-                File dest = (File) w[0];
-                List<MediaItem> l = (List<MediaItem>) w[1];
-                if (!dest.isDirectory() && !dest.mkdirs()) { failed += l.size(); continue; }
-                for (MediaItem m : l) {
+            for (Row r : work) {
+                File dest = new File(r.dest);
+                if (!dest.isDirectory() && !dest.mkdirs()) { failed += r.items.size(); continue; }
+                for (MediaItem m : r.items) {
                     File src = new File(m.path);
                     if (!src.exists()) { failed++; continue; }
                     File dst = FileUtil.uniqueFile(dest, src.getName());
@@ -562,12 +714,10 @@ public class ScreenSortActivity extends Activity {
                         moved.add(m);
                         oldPaths.add(m.path);
                         newPaths.add(dst.getAbsolutePath());
-                    } else {
-                        failed++;
-                    }
+                    } else failed++;
                 }
             }
-            ScreenSort.renameInCache(getApplicationContext(), oldPaths, newPaths);
+            ScreenSort.renameInCache(app, oldPaths, newPaths);
             final int fFailed = failed;
             h.post(() -> {
                 MediaRepo repo = MediaRepo.get();
@@ -579,28 +729,12 @@ public class ScreenSortActivity extends Activity {
                 repo.dirty = true;
                 moving = false;
                 progress.setIndeterminate(false);
-                String msg = moved.size() + (moved.size() > 1 ? " captures rangées" : " capture rangée")
-                        + (fFailed > 0 ? " · " + fFailed + " impossible(s) à déplacer" : "");
-                if (single != null) {
-                    progress.setVisibility(View.GONE);
-                    groups.remove(single);
-                    showResults();
-                    Toast.makeText(this, msg + " dans « " + single.name + " »", Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                ScreenSortService.state = null;
-                groups = new ArrayList<>();
-                render();
-                statusView.setText(moved.size() + (moved.size() > 1 ? " captures rangées" : " capture rangée")
-                        + (fFailed > 0 ? " · " + fFailed + " impossible(s) à déplacer" : "") + ".");
+                progress.setVisibility(View.GONE);
+                String where = work.size() == 1 ? " dans « " + work.get(0).label + " »" : "";
+                toast(moved.size() + (moved.size() > 1 ? " captures rangées" : " capture rangée") + where
+                        + (fFailed > 0 ? " · " + fFailed + " impossible(s)" : ""));
+                compute();
             });
         }, "rangement").start();
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        shownForDone = -1;
-        render();
     }
 }

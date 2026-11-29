@@ -170,3 +170,11 @@ Chaque pseudo du résultat a son propre bouton **« Ranger »** : seul ce dossie
 
 ## v51 — tri : captures qui vont dans un dossier existant
 Si le pseudo d'une capture correspond à un dossier qui existe déjà dans la galerie (même nom, ou à une lettre près pour les noms de 6 lettres et plus), la capture est proposée vers **ce dossier existant** (ligne verte « → dossier existant … »), même si le pseudo n'apparaît que sur **une seule capture**. Ces lignes sont en tête de liste. Les autres pseudos vus une seule fois (sans dossier) restent masqués par défaut.
+
+## v52 — tri par pseudo : refonte
+- **Seules les captures pas encore rangées** (posées directement dans le dossier choisi) sont comptées et proposées : le nombre baisse à chaque rangement, rien de déjà rangé n'est reproposé.
+- **Le résultat se garde** : la liste est recalculée (en arrière-plan, sans figer l'écran) à partir des lectures mémorisées, à chaque ouverture de l'écran — même après fermeture de l'appli. Le bouton « Lire N captures pas encore lues » ne relit que les nouvelles.
+- **Miniatures** (3 captures) sur chaque ligne ; toucher les miniatures = les voir en grand.
+- **Corriger une ligne** (toucher le nom ✎) : Renommer le dossier, Choisir un dossier existant, **Fusionner avec un autre pseudo**, Revenir au dossier proposé. Ces choix sont mémorisés (`pseudo_dest.tsv`) et s'appliquent aux prochaines captures du même pseudo.
+- **Lecture automatique des nouvelles captures** (activée par défaut, case dans l'écran) : Android réveille l'appli quand une image arrive ; elle lit les nouvelles captures du dossier et envoie une notification « N nouvelles captures prêtes à ranger ». Rien ne bouge sans vous.
+- **Meilleure lecture** : seules les bandes du haut et du bas de l'image sont lues, agrandies (petits textes mieux reconnus) ; si le pseudo n'est pas sûr, 2e lecture en gris contrasté (captures pâles en plein jour, floues). Les durées (« 9 min », « 3 h », « 2 sem »…) et d'autres mots d'interface sont ignorés ; un très gros texte (titre) compte moins. Les anciennes lectures sont refaites une fois avec la nouvelle méthode (`pseudo_cache2.tsv`).
