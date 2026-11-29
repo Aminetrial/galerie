@@ -66,69 +66,6 @@ public final class FolderMerge {
         return out;
     }
 
-    /** Un groupe de dossiers aux noms proches (2 ou plus). */
-    public static final class Group {
-        public final List<MediaRepo.Album> albums = new ArrayList<>();
-        public int percent = 100;   // ressemblance la plus faible dans le groupe
-    }
-
-    /**
-     * Analyse tous les dossiers et réunit en groupes ceux dont les noms se ressemblent (75 % et plus).
-     * Exemple : « pseudo », « pseudo_ » et « pseudo2 » forment un seul groupe. Tourne hors du fil principal.
-     */
-    public static List<Group> groups(Context c, List<MediaRepo.Album> albums, IntConsumer tick) {
-        int n = albums.size();
-        int[] parent = new int[n];
-        int[] minPct = new int[n];
-        for (int i = 0; i < n; i++) { parent[i] = i; minPct[i] = 100; }
-        Map<String, Integer> index = new HashMap<>();
-        for (int i = 0; i < n; i++) index.put(albums.get(i).path, i);
-        List<Pair> pairs = suggestions(c, albums, tick);
-        for (Pair p : pairs) {
-            Integer ia = index.get(p.a.path), ib = index.get(p.b.path);
-            if (ia == null || ib == null) continue;
-            int ra = find(parent, ia), rb = find(parent, ib);
-            int pct = Math.min(p.percent, Math.min(minPct[ra], minPct[rb]));
-            if (ra != rb) parent[rb] = ra;
-            minPct[ra] = pct;
-        }
-        Map<Integer, Group> byRoot = new HashMap<>();
-        List<Group> out = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
-            int r = find(parent, i);
-            Group g = byRoot.get(r);
-            if (g == null) {
-                g = new Group();
-                byRoot.put(r, g);
-                out.add(g);
-            }
-            g.albums.add(albums.get(i));
-        }
-        List<Group> res = new ArrayList<>();
-        for (Group g : out) {
-            if (g.albums.size() < 2) continue;
-            g.percent = minPct[find(parent, index.get(g.albums.get(0).path))];
-            java.util.Collections.sort(g.albums, (x, y) -> y.items.size() - x.items.size());
-            res.add(g);
-        }
-        java.util.Collections.sort(res, (x, y) -> y.albums.size() - x.albums.size());
-        return res;
-    }
-
-    private static int find(int[] parent, int i) {
-        while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; }
-        return i;
-    }
-
-    /** Ne plus proposer ces dossiers ensemble. */
-    public static void ignoreGroup(Context c, List<MediaRepo.Album> albums) {
-        android.content.SharedPreferences sp = c.getSharedPreferences("galerie", Context.MODE_PRIVATE);
-        Set<String> s = new HashSet<>(sp.getStringSet("merge_ignore", new HashSet<>()));
-        for (int i = 0; i < albums.size(); i++)
-            for (int j = i + 1; j < albums.size(); j++) s.add(pairId(albums.get(i).path, albums.get(j).path));
-        sp.edit().putStringSet("merge_ignore", s).apply();
-    }
-
     /** Un groupe de dossiers aux noms proches (2 ou plus), avec la raison affichée. */
     public static final class Group {
         public final List<MediaRepo.Album> albums = new ArrayList<>();
