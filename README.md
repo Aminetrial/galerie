@@ -137,3 +137,6 @@ Réglages → Captures d'écran → **Trier par pseudo**.
 
 ## v43 — dossier à analyser + confirmation
 Écran « Trier les captures par pseudo » : nouvelle zone **Dossier à analyser** (toucher pour choisir votre dossier « Capture d'écran », ou « Automatique »). Seules les images de ce dossier (et de ses sous-dossiers) sont lues et déplacées. Avant tout déplacement, une fenêtre demande confirmation avec le détail (« 12 → Lucas… »).
+
+## v44 — correctif de compilation
+La compilation de la v42/v43 échouait à l'étape `checkReleaseDuplicateClasses` (classes Kotlin en double, tirées par ML Kit). Correction : `kotlin-bom` dans `app/build.gradle` pour aligner les versions.
