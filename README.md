@@ -121,3 +121,6 @@ Dans le lecteur : ⋮ → **Rogner la photo…** (photos, sauf GIF) ou **Couper 
 
 ## v40 — réglage « Rogner et couper »
 Réglages → Rogner et couper → **Enregistrement** : *Demander à chaque fois* (par défaut), *Toujours une copie* ou *Toujours remplacer l'original* (l'ancien va dans la corbeille 30 jours). Avec un des deux derniers choix, « Enregistrer » dans l'écran de rognage / de coupe enregistre directement, sans question.
+
+## v41 — pause pendant le menu ⋮
+Ouvrir le menu ⋮ du lecteur met en pause la vidéo et le passage automatique des photos : plus de changement de photo pendant qu'on déplace, rogne ou regarde les propriétés. Si on referme le menu sans rien choisir, la lecture reprend toute seule ; si on choisit une action, la lecture reste en pause jusqu'au bouton ▶ (sauf « Relancer », qui relance).

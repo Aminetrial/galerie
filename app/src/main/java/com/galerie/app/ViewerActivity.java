@@ -632,6 +632,24 @@ public class ViewerActivity extends Activity {
 
     private void showMenu(View anchor) {
         h.removeCallbacks(autoHide);
+        // la vidéo / le passage automatique des photos s'arrêtent le temps de faire ce qu'on veut ; on relance avec ▶
+        final boolean wasVideoPlaying = isVideo && videoView.isPlaying();
+        final boolean wasSlide = !isVideo && photoDelay > 0 && !slidePaused;
+        final boolean[] chosen = {false};
+        if (wasVideoPlaying) videoView.pause();
+        if (wasSlide) {
+            slidePaused = true;
+            h.removeCallbacks(slideNext);
+        }
+        updatePlayButton();
+        final Runnable resume = () -> {
+            if (wasVideoPlaying) videoView.start();
+            if (wasSlide) {
+                slidePaused = false;
+                scheduleSlide();
+            }
+            updatePlayButton();
+        };
         PopupMenu pm = new PopupMenu(this, anchor);
         pm.getMenu().add(0, 4, 0, "Partager");
         pm.getMenu().add(0, 1, 0, "Déplacer vers…");
@@ -641,7 +659,8 @@ public class ViewerActivity extends Activity {
         if (isVideo || photoDelay > 0) pm.getMenu().add(0, 6, 0, isVideo ? "Relancer la vidéo" : "Relancer le compte à rebours");
         pm.getMenu().add(0, 5, 0, "Boutons et gestes");
         pm.setOnMenuItemClickListener(it -> {
-            if (it.getItemId() == 6) restart();
+            chosen[0] = true;
+            if (it.getItemId() == 6) { resume.run(); restart(); }
             else if (it.getItemId() == 7 || it.getItemId() == 8) editCurrent();
             else if (it.getItemId() == 5) Guide.show(this);
             else if (it.getItemId() == 4) Share.send(this, Collections.singletonList(paths.get(index)));
@@ -649,7 +668,10 @@ public class ViewerActivity extends Activity {
             else showInfo();
             return true;
         });
-        pm.setOnDismissListener(m -> scheduleAutoHide());
+        pm.setOnDismissListener(m -> {
+            if (!chosen[0]) resume.run();
+            scheduleAutoHide();
+        });
         pm.show();
     }
 
