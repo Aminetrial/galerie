@@ -181,3 +181,16 @@ Si le pseudo d'une capture correspond à un dossier qui existe déjà dans la ga
 
 ## v53 — suppression de dossiers avec progression réelle
 « Supprimer » (un ou plusieurs dossiers, avec ou sans leurs photos) affiche maintenant **« Suppression… 120 / 5235 »** avec une barre qui avance, comme la corbeille. Même chose pour « Garder les photos » (« Déplacement… »).
+
+## v54 — dossiers rangés en haut de la liste
+Les captures rangées gardent leur ancienne date, donc le dossier de destination se retrouvait en bas de la liste. Maintenant, les 6 derniers dossiers où l'on a rangé sont placés juste après les épinglés, dans l'onglet Albums.
+
+## v55 — tri : fusion de dossiers, dossiers récents, sans pseudo, annulation, ignorés, fiabilité
+- **Fusion de dossiers proches** : dans l'onglet Albums, sélectionnez plusieurs dossiers puis « Fusionner… » ; choisissez le dossier à garder, le contenu des autres y est déplacé et les dossiers vidés sont supprimés (avec suivi de progression).
+- **Suggestions automatiques** : sur l'écran de tri, la section « Dossiers qui se ressemblent » propose les paires de noms identiques ou à une lettre près (« Fusionner » ou « Ignorer »). Rien n'est fusionné sans votre accord.
+- **« Modification récente »** : un dossier où l'on vient de ranger des fichiers remonte en tête (sa date de modification est prise en compte, et le rangement la met à jour).
+- **Sans pseudo** : les captures où rien n'est lu apparaissent dans une ligne « Sans pseudo » (miniatures). « Ranger dans… » les range à la main, en un seul dossier, après confirmation.
+- **Annuler le dernier rangement** : bouton sous la liste ; remet les captures à leur place d'origine (les dossiers créés restent, vides).
+- **Ignorer un pseudo** (☰ de la ligne) : ne sera plus proposé ni rangé.
+- **Fiabilité** : chaque ligne indique « ● lecture sûre » ou « ● à vérifier » selon la netteté de la lecture.
+- **Corrections apprises** : une correction (fusion, dossier choisi) s'applique aussi aux pseudos proches (une lettre de différence).

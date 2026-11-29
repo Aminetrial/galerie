@@ -336,6 +336,62 @@ public final class ScreenSort {
         } catch (IOException ignored) { }
     }
 
+    // ------------------------------------------------------------------ pseudos ignorés, dernier rangement
+
+    private static File ignoreFile(Context c) { return new File(c.getFilesDir(), "pseudo_ignore.txt"); }
+    private static File lastMoveFile(Context c) { return new File(c.getFilesDir(), "last_move.tsv"); }
+
+    public static synchronized Set<String> loadIgnore(Context c) {
+        Set<String> out = new HashSet<>();
+        File f = ignoreFile(c);
+        if (!f.isFile()) return out;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) if (!line.isEmpty()) out.add(line);
+        } catch (IOException ignored) { }
+        return out;
+    }
+
+    public static synchronized void addIgnore(Context c, Set<String> keys) {
+        Set<String> all = loadIgnore(c);
+        all.addAll(keys);
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(ignoreFile(c)), StandardCharsets.UTF_8)) {
+            for (String k : all) w.write(k + "\n");
+        } catch (IOException ignored) { }
+    }
+
+    /** Mémorise le dernier rangement (ancien chemin, nouveau chemin) pour pouvoir l'annuler. */
+    public static synchronized void saveLastMove(Context c, List<String> oldPaths, List<String> newPaths) {
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(lastMoveFile(c)), StandardCharsets.UTF_8)) {
+            for (int i = 0; i < oldPaths.size(); i++) {
+                w.write(oldPaths.get(i).replace('\t', ' ') + "\t" + newPaths.get(i).replace('\t', ' ') + "\n");
+            }
+        } catch (IOException ignored) { }
+    }
+
+    public static synchronized List<String[]> loadLastMove(Context c) {
+        List<String[]> out = new ArrayList<>();
+        File f = lastMoveFile(c);
+        if (!f.isFile()) return out;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", 2);
+                if (p.length == 2) out.add(p);
+            }
+        } catch (IOException ignored) { }
+        return out;
+    }
+
+    public static synchronized boolean hasLastMove(Context c) {
+        return !loadLastMove(c).isEmpty();
+    }
+
+    public static synchronized void clearLastMove(Context c) {
+        //noinspection ResultOfMethodCallIgnored
+        lastMoveFile(c).delete();
+    }
+
     // ------------------------------------------------------------------ mémoire des lectures
 
     private static File cacheFile(Context c) { return new File(c.getFilesDir(), "pseudo_cache2.tsv"); }

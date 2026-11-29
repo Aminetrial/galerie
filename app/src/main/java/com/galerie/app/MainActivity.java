@@ -861,6 +861,9 @@ public class MainActivity extends Activity {
                 if (m.modified > mod) mod = m.modified;
                 if (sortMode == SORT_SIZE) size += m.size();
             }
+            // un dossier où l'on vient de ranger des fichiers remonte en « modification récente »
+            long folderMod = new File(a.path).lastModified();
+            if (folderMod > mod) mod = folderMod;
             if (count == 0 && !(tab == TAB_ALBUMS && a.items.isEmpty())) continue;
             Row r = new Row(T_ALBUM);
             r.album = a;
@@ -891,6 +894,18 @@ public class MainActivity extends Activity {
         }
         Collections.sort(out, sortRev ? Collections.reverseOrder(c) : c);
         // dossiers épinglés en premier, dans l'ordre où ils ont été épinglés
+        // dossiers où l'on vient de ranger des captures : juste après les épinglés
+        final List<String> recent = MediaRepo.recentDests(this);
+        if (!recent.isEmpty() && tab == TAB_ALBUMS) {
+            List<Row> top = new ArrayList<>(), rest = new ArrayList<>();
+            for (Row r : out) (recent.contains(r.album.path) && !Pins.is(this, r.album.path) ? top : rest).add(r);
+            if (!top.isEmpty()) {
+                Collections.sort(top, (x, y) -> recent.indexOf(x.album.path) - recent.indexOf(y.album.path));
+                out.clear();
+                out.addAll(top);
+                out.addAll(rest);
+            }
+        }
         final List<String> pins = Pins.list(this);
         if (!pins.isEmpty()) {
             List<Row> pinned = new ArrayList<>(), rest = new ArrayList<>();
@@ -1242,7 +1257,9 @@ public class MainActivity extends Activity {
         final boolean unpin = allPinned;
         pm.getMenu().add(0, 1, 0, unpin ? "Désépingler" : "Épingler en haut");
         pm.getMenu().add(0, 2, 0, "Tout sélectionner");
+        if (selectedAlbums.size() > 1) pm.getMenu().add(0, 3, 0, "Fusionner…");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 3) { mergeAlbums(); return true; }
             if (it.getItemId() == 1) {
                 for (String p : selectedAlbums) {
                     if (Pins.is(this, p) == unpin) Pins.toggle(this, p);
@@ -1321,6 +1338,42 @@ public class MainActivity extends Activity {
                 try { dlg.dismiss(); } catch (Throwable ignored) { }
                 if (after != null) after.run();
             });
+        });
+    }
+
+    /** Fusionne les dossiers sélectionnés dans celui que l'on choisit (son nom est gardé). */
+    private void mergeAlbums() {
+        final List<String> dirs = new ArrayList<>(selectedAlbums);
+        if (dirs.size() < 2) { toast("Sélectionnez au moins 2 dossiers"); return; }
+        final String[] names = new String[dirs.size()];
+        for (int i = 0; i < dirs.size(); i++) {
+            MediaRepo.Album a = repo.album(dirs.get(i));
+            names[i] = new File(dirs.get(i)).getName() + (a != null ? "  (" + a.items.size() + ")" : "");
+        }
+        final int[] pick = {0};
+        new AlertDialog.Builder(this)
+                .setTitle("Fusionner dans quel dossier ?")
+                .setMessage("Le contenu des autres dossiers y sera déplacé ; les dossiers vidés seront supprimés.")
+                .setSingleChoiceItems(names, 0, (d, w) -> pick[0] = w)
+                .setPositiveButton("Fusionner", (d, w) -> doMerge(dirs, dirs.get(pick[0])))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void doMerge(final List<String> dirs, final String target) {
+        endSelection();
+        int cnt = 0;
+        for (String d : dirs) {
+            if (d.equals(target)) continue;
+            File[] ch = new File(d).listFiles();
+            if (ch != null) cnt += ch.length;
+        }
+        final List<String[]> moved = new ArrayList<>();
+        runWithProgress("Fusion…", cnt, tick -> moved.addAll(FolderMerge.moveContents(dirs, target, tick)), () -> {
+            FolderMerge.applyToRepo(this, repo, moved, dirs, target);
+            if (openAlbum != null && dirs.contains(openAlbum)) openAlbum = target;
+            rebuildRows();
+            toast("Fusion faite · " + moved.size() + " éléments dans « " + new File(target).getName() + " »");
         });
     }
 

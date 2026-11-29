@@ -137,6 +137,23 @@ public class MediaRepo {
 
     // ------------------------------------------------------------------ albums
 
+    /** Dossiers où l'on vient de ranger des captures : ils restent en tête de liste (les captures gardent leur ancienne date). */
+    public static synchronized void markRecentDest(Context c, String dir) {
+        List<String> l = recentDests(c);
+        l.remove(dir);
+        l.add(0, dir);
+        while (l.size() > 6) l.remove(l.size() - 1);
+        prefs(c).edit().putString("recent_dests", String.join("\n", l)).apply();
+    }
+
+    public static List<String> recentDests(Context c) {
+        List<String> out = new ArrayList<>();
+        String raw = prefs(c).getString("recent_dests", "");
+        if (raw.isEmpty()) return out;
+        for (String d : raw.split("\n")) if (!d.isEmpty()) out.add(d);
+        return out;
+    }
+
     private static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences("galerie", Context.MODE_PRIVATE);
     }
