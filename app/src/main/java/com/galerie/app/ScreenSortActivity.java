@@ -40,6 +40,8 @@ public class ScreenSortActivity extends Activity {
     private final Set<String> unchecked = new HashSet<>();
     private List<ScreenSort.Group> groups = new ArrayList<>();
     private int shownForDone = -1;
+    /** Dossiers déjà présents dans la galerie : nom simplifié -> chemin. */
+    private final Map<String, String> existingDirs = new HashMap<>();
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -329,12 +331,48 @@ public class ScreenSortActivity extends Activity {
             Map<MediaItem, String> copy;
             synchronized (st.found) { copy = new HashMap<>(st.found); }
             groups = ScreenSort.group(copy);
+            buildExistingDirs();
+            final List<ScreenSort.Group> ordered = new ArrayList<>();
+            for (ScreenSort.Group g : groups) if (existingFor(g) != null) ordered.add(g);
+            for (ScreenSort.Group g : groups) if (existingFor(g) == null) ordered.add(g);
+            groups = ordered;
             showResults();
         }
     }
 
+    private void buildExistingDirs() {
+        existingDirs.clear();
+        for (MediaRepo.Album a : MediaRepo.get().albums) {
+            if (a.path.equals(sourceDir)) continue;
+            String k = ScreenSort.fold(a.name);
+            String prev = existingDirs.get(k);
+            // à nom égal, on préfère un dossier rangé dans le dossier analysé
+            if (prev == null || (!prev.startsWith(sourceDir + "/") && a.path.startsWith(sourceDir + "/"))) existingDirs.put(k, a.path);
+        }
+    }
+
+    /** Dossier existant qui porte ce pseudo (même nom, ou à une lettre près pour les noms longs), sinon null. */
+    private String existingFor(ScreenSort.Group g) {
+        String k = ScreenSort.fold(g.name);
+        String exact = existingDirs.get(k);
+        if (exact != null) return exact;
+        int maxD = k.length() >= 10 ? 2 : k.length() >= 6 ? 1 : 0;
+        if (maxD == 0) return null;
+        for (Map.Entry<String, String> e : existingDirs.entrySet()) {
+            String n = e.getKey();
+            if (Math.abs(n.length() - k.length()) <= maxD && ScreenSort.distance(n, k) <= maxD) return e.getValue();
+        }
+        return null;
+    }
+
+    /** Un pseudo vu une seule fois est masqué, sauf s'il a déjà son dossier. */
+    private boolean hiddenSingle(ScreenSort.Group g) {
+        return g.items.size() < 2 && !includeSingles && existingFor(g) == null;
+    }
+
     private File destFor(ScreenSort.Group g) {
-        return new File(sourceDir, g.name);
+        String ex = existingFor(g);
+        return ex != null ? new File(ex) : new File(sourceDir, g.name);
     }
 
     private void showResults() {
@@ -343,7 +381,7 @@ public class ScreenSortActivity extends Activity {
         resultBox.removeAllViews();
         int toMove = 0, singles = 0, already = 0, shownGroups = 0;
         for (final ScreenSort.Group g : groups) {
-            if (g.items.size() < 2) { singles++; if (!includeSingles) continue; }
+            if (g.items.size() < 2 && existingFor(g) == null) { singles++; if (!includeSingles) continue; }
             File dest = destFor(g);
             int movable = 0;
             for (MediaItem m : g.items) {
@@ -379,8 +417,14 @@ public class ScreenSortActivity extends Activity {
             a.setTypeface(null, Typeface.BOLD);
             txt.addView(a);
             TextView b = new TextView(this);
-            b.setText("Toucher pour vérifier · « Ranger » = ce dossier seulement");
-            b.setTextColor(Ui.MUTED);
+            final String ex = existingFor(g);
+            if (ex != null) {
+                b.setText("→ dossier existant « " + new File(ex).getName() + " » · toucher pour vérifier");
+                b.setTextColor(0xFF6FD08C);
+            } else {
+                b.setText("→ nouveau dossier · toucher pour vérifier");
+                b.setTextColor(Ui.MUTED);
+            }
             b.setTextSize(12);
             txt.addView(b);
             txt.setOnClickListener(v -> openViewer(g));
@@ -409,8 +453,8 @@ public class ScreenSortActivity extends Activity {
         statusView.setText(sb.toString());
 
         if (singles > 0) {
-            singlesBtn.setText(includeSingles ? "Masquer les pseudos vus une seule fois (" + singles + ")"
-                    : "Afficher aussi les pseudos vus une seule fois (" + singles + ")");
+            singlesBtn.setText(includeSingles ? "Masquer les pseudos vus une seule fois, sans dossier (" + singles + ")"
+                    : "Afficher aussi les pseudos vus une seule fois, sans dossier (" + singles + ")");
             singlesBtn.setVisibility(View.VISIBLE);
         } else {
             singlesBtn.setVisibility(View.GONE);
@@ -440,7 +484,7 @@ public class ScreenSortActivity extends Activity {
     private List<Object[]> selectedWork() {
         List<Object[]> work = new ArrayList<>();
         for (ScreenSort.Group g : groups) {
-            if (g.items.size() < 2 && !includeSingles) continue;
+            if (hiddenSingle(g)) continue;
             if (unchecked.contains(g.name)) continue;
             File dest = destFor(g);
             List<MediaItem> l = new ArrayList<>();

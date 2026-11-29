@@ -167,3 +167,6 @@ Chaque pseudo du résultat a son propre bouton **« Ranger »** : seul ce dossie
 - **Supprimer** (plusieurs dossiers, ou un seul via ⋮) propose deux choix, le premier coché par défaut :
   1. Supprimer aussi les photos et vidéos → elles vont à la corbeille 30 jours, les dossiers sont supprimés.
   2. Garder les photos et vidéos → on choisit un dossier où les mettre ; les dossiers vidés sont supprimés (un dossier qui contient encore d'autres fichiers, non photo/vidéo, est gardé).
+
+## v51 — tri : captures qui vont dans un dossier existant
+Si le pseudo d'une capture correspond à un dossier qui existe déjà dans la galerie (même nom, ou à une lettre près pour les noms de 6 lettres et plus), la capture est proposée vers **ce dossier existant** (ligne verte « → dossier existant … »), même si le pseudo n'apparaît que sur **une seule capture**. Ces lignes sont en tête de liste. Les autres pseudos vus une seule fois (sans dossier) restent masqués par défaut.
