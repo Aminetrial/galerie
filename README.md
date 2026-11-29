@@ -134,3 +134,6 @@ Réglages → Captures d'écran → **Trier par pseudo**.
 - Si une capture contient deux pseudos de dossiers différents, elle est laissée en place (sauf si l'un contient l'autre : le plus long gagne).
 - Le texte lu est mémorisé (`ocr_cache.tsv` dans l'espace de l'appli) : une 2e analyse, ou après ajout d'un pseudo, est quasi instantanée ; seules les nouvelles captures sont relues.
 - Nouveauté technique : dépendances `com.google.mlkit:text-recognition` et `play-services-tasks` (l'APK grossit de quelques Mo). Aucune permission Internet ajoutée.
+
+## v43 — dossier à analyser + confirmation
+Écran « Trier les captures par pseudo » : nouvelle zone **Dossier à analyser** (toucher pour choisir votre dossier « Capture d'écran », ou « Automatique »). Seules les images de ce dossier (et de ses sous-dossiers) sont lues et déplacées. Avant tout déplacement, une fenêtre demande confirmation avec le détail (« 12 → Lucas… »).

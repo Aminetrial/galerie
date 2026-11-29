@@ -42,6 +42,8 @@ public class ScreenSortActivity extends Activity {
     private ProgressBar progress;
     private Button analyzeBtn, cancelBtn, moveBtn;
     private volatile boolean cancel = false;
+    private TextView sourceView;
+    private String sourceDir; // null = automatique (dossiers « Screenshots » / « Capture »)
     private boolean busy = false;
     /** dossier -> captures à y ranger (résultat de la dernière analyse) */
     private final Map<String, List<MediaItem>> plan = new LinkedHashMap<>();
@@ -79,9 +81,20 @@ public class ScreenSortActivity extends Activity {
         col.setPadding(dp(12), dp(12), dp(12), dp(24));
 
         TextView info = card("L'appli lit le texte de chaque capture d'écran (sur le téléphone, sans Internet). "
-                + "Si un de vos pseudos y apparaît en entier, la capture est rangée dans le dossier associé. "
-                + "Elle analyse les dossiers dont le nom contient « Screenshots » ou « Capture ».");
+                + "Si un de vos pseudos y apparaît en entier, la capture est rangée dans le dossier associé, après votre confirmation. "
+                + "Seules les images du dossier à analyser sont concernées.");
         col.addView(info, lp());
+
+        col.addView(sectionTitle("Dossier à analyser"), lp());
+        sourceDir = getSharedPreferences("galerie", MODE_PRIVATE).getString("ss_source", null);
+        sourceView = new TextView(this);
+        sourceView.setTextColor(Ui.TEXT);
+        sourceView.setTextSize(15);
+        sourceView.setPadding(dp(14), dp(12), dp(14), dp(12));
+        sourceView.setBackground(Ui.rect(this, Ui.CARD, 12));
+        sourceView.setOnClickListener(v -> chooseSource());
+        col.addView(sourceView, lp());
+        updateSourceLabel();
 
         col.addView(sectionTitle("Pseudos et dossiers"), lp());
         ruleBox = new LinearLayout(this);
@@ -169,6 +182,38 @@ public class ScreenSortActivity extends Activity {
         b.setTextColor(primary ? 0xFF0F1115 : Ui.TEXT);
         b.setBackground(Ui.rect(this, primary ? Ui.ACCENT : Ui.CARD, 24));
         return b;
+    }
+
+    private void updateSourceLabel() {
+        if (sourceDir == null) {
+            sourceView.setText("Automatique : dossiers « Screenshots » / « Capture »\n(toucher pour choisir un autre dossier)");
+        } else {
+            File d = new File(sourceDir);
+            File pd = d.getParentFile();
+            sourceView.setText("📁 " + (pd != null ? pd.getName() + "/" : "") + d.getName() + "\n(toucher pour changer)");
+        }
+    }
+
+    private void saveSource(String dir) {
+        sourceDir = dir;
+        android.content.SharedPreferences.Editor e = getSharedPreferences("galerie", MODE_PRIVATE).edit();
+        if (dir == null) e.remove("ss_source"); else e.putString("ss_source", dir);
+        e.apply();
+        updateSourceLabel();
+        clearResults();
+    }
+
+    private void chooseSource() {
+        if (busy) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Dossier à analyser")
+                .setItems(new String[]{"Choisir un dossier…", "Automatique (Screenshots / Capture)"}, (d, which) -> {
+                    if (which == 1) { saveSource(null); return; }
+                    File start = sourceDir != null ? new File(sourceDir).getParentFile() : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+                    FolderPicker.show(this, start, "Dossier à analyser", dest -> saveSource(dest.getAbsolutePath()));
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
     }
 
     // ------------------------------------------------------------------ pseudos
@@ -285,9 +330,13 @@ public class ScreenSortActivity extends Activity {
             return;
         }
         final List<MediaItem> items = new ArrayList<>();
-        for (MediaItem m : new ArrayList<>(repo.all)) if (ScreenSort.isScreenshot(m)) items.add(m);
+        final String src = sourceDir;
+        for (MediaItem m : new ArrayList<>(repo.all)) {
+            if (m.video) continue;
+            if (src == null ? ScreenSort.isScreenshot(m) : m.path.startsWith(src + "/")) items.add(m);
+        }
         if (items.isEmpty()) {
-            statusView.setText("Aucune capture d'écran trouvée (dossier « Screenshots » ou « Capture »).");
+            statusView.setText(src == null ? "Aucune capture d'écran trouvée (dossier « Screenshots » ou « Capture »). Choisissez le dossier à analyser ci-dessus." : "Aucune image dans ce dossier.");
             return;
         }
         clearResults();
@@ -404,6 +453,23 @@ public class ScreenSortActivity extends Activity {
     // ------------------------------------------------------------------ déplacement
 
     private void movePlan() {
+        if (busy || plan.isEmpty()) return;
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (Map.Entry<String, List<MediaItem>> e : plan.entrySet()) {
+            n += e.getValue().size();
+            File d = new File(e.getKey());
+            sb.append("• ").append(e.getValue().size()).append("  →  ").append(d.getName()).append('\n');
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Déplacer " + n + (n > 1 ? " captures ?" : " capture ?"))
+                .setMessage(sb.toString())
+                .setPositiveButton("Déplacer", (d, w) -> doMove())
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void doMove() {
         if (busy || plan.isEmpty()) return;
         setBusy(true);
         progress.setIndeterminate(true);
