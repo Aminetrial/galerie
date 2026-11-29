@@ -50,6 +50,8 @@ import java.util.concurrent.Executors;
 public class ViewerActivity extends Activity {
 
     public static ArrayList<String> sPaths;
+    /** Dernier média affiché : la galerie se replace dessus au retour (comme la galerie Redmi). */
+    public static volatile String sLastPath;
 
     private ArrayList<String> paths;
     private static final int REQ_EDIT = 41;
@@ -165,6 +167,7 @@ public class ViewerActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (paths != null && index >= 0 && index < paths.size()) sLastPath = paths.get(index);
         commitPending();
         h.removeCallbacks(slideNext);
         if (isVideo) {
@@ -265,7 +268,13 @@ public class ViewerActivity extends Activity {
         ImageButton back = ibtn(R.drawable.ic_back, v -> finish());
         back.setContentDescription("Retour");
         back.setPadding(dp(12), dp(12), dp(12), dp(12));
-        topBar.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        GradientDrawable bb = new GradientDrawable();
+        bb.setShape(GradientDrawable.OVAL);
+        bb.setColor(0x33FFFFFF);
+        back.setBackground(bb);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        blp.leftMargin = dp(4);
+        topBar.addView(back, blp);
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         title = new TextView(this);

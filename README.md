@@ -153,3 +153,8 @@ L'analyse s'arrêtait quelques secondes après avoir quitté l'appli (le télép
 
 ## v47 — ranger dossier par dossier
 Chaque pseudo du résultat a son propre bouton **« Ranger »** : seul ce dossier est déplacé, les autres restent dans la liste pour être vérifiés (toucher la ligne = voir les captures). Le bouton du bas devient « Tout ranger (cochés) », avec confirmation.
+
+## v48 — retour comme sur la galerie Redmi
+- Bouton retour du téléphone (ou geste) : dans un dossier → revient à la liste des dossiers **au même endroit** (plus de remontée en haut) ; dans Vidéos / Photos / Réglages → revient à Albums ; depuis Albums → quitte.
+- En sortant du lecteur, la grille se place sur la **dernière photo/vidéo vue** si elle n'est pas à l'écran.
+- Boutons ← plus visibles : rond clair dans le lecteur, fond arrondi dans la galerie.

@@ -87,6 +87,8 @@ public class MainActivity extends Activity {
     // ---- état et réglages
     private int tab = TAB_ALBUMS;
     private String openAlbum = null;
+    /** Position de la liste des dossiers avant d'en ouvrir un (retour au même endroit). */
+    private android.os.Parcelable listStateBeforeAlbum;
     private String query = "";
     private int filter = F_ALL;
     private int cols = 4;
@@ -212,6 +214,7 @@ public class MainActivity extends Activity {
             rebuildRows();
         }
         updateChrome();
+        scrollToLastViewed();
     }
 
     @Override
@@ -235,8 +238,38 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (selecting) { endSelection(); return; }
         if (searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
-        if (openAlbum != null) { openAlbum = null; filter = F_ALL; rebuildRows(); return; }
+        if (openAlbum != null) { closeAlbum(); return; }
+        if (tab != TAB_ALBUMS) { setTab(TAB_ALBUMS); return; }
         super.onBackPressed();
+    }
+
+    /** Ferme le dossier et revient exactement où on était dans la liste des dossiers. */
+    private void closeAlbum() {
+        openAlbum = null;
+        filter = F_ALL;
+        rebuildRows();
+        final android.os.Parcelable st = listStateBeforeAlbum;
+        listStateBeforeAlbum = null;
+        if (st != null) rv.post(() -> glm.onRestoreInstanceState(st));
+    }
+
+    /** Au retour du lecteur : fait défiler la grille jusqu'au dernier média vu s'il n'est pas à l'écran. */
+    private void scrollToLastViewed() {
+        final String last = ViewerActivity.sLastPath;
+        ViewerActivity.sLastPath = null;
+        if (last == null || tab == TAB_SETTINGS) return;
+        rv.post(() -> {
+            int pos = -1;
+            for (int i = 0; i < rows.size(); i++) {
+                Row r = rows.get(i);
+                if (r.media != null && last.equals(r.media.path)) { pos = i; break; }
+            }
+            if (pos < 0) return;
+            int first = glm.findFirstCompletelyVisibleItemPosition();
+            int lastVis = glm.findLastCompletelyVisibleItemPosition();
+            if (pos >= first && pos <= lastVis) return;
+            glm.scrollToPositionWithOffset(pos, rv.getHeight() / 3);
+        });
     }
 
     private SharedPreferences prefs() {
@@ -322,6 +355,7 @@ public class MainActivity extends Activity {
         normalBar.setGravity(Gravity.CENTER_VERTICAL);
         backBtn = Ui.iconButton(this, R.drawable.ic_back, v -> onBackPressed());
         backBtn.setContentDescription("Retour");
+        backBtn.setBackground(Ui.rect(this, 0x22FFFFFF, 24));
         normalBar.addView(backBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -1614,6 +1648,7 @@ public class MainActivity extends Activity {
                 row.setOnClickListener(v -> {
                     int p = vh.getBindingAdapterPosition();
                     if (p < 0 || p >= rows.size()) return;
+                    listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? null : glm.onSaveInstanceState();
                     openAlbum = rows.get(p).album.path;
                     filter = F_ALL;
                     if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
