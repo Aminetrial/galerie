@@ -547,7 +547,7 @@ public class ViewerActivity extends Activity {
     private void styleRandomBtn() {
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(randomMode ? 0xFF5B9CFF : 0x00000000);
+        g.setColor(randomMode ? Ui.ACCENT : 0x00000000);
         randomBtn.setBackground(g);
         randomBtn.setColorFilter(randomMode ? Color.WHITE : 0x99FFFFFF);
     }
@@ -665,12 +665,14 @@ public class ViewerActivity extends Activity {
         pm.getMenu().add(0, 3, 0, "Propriétés");
         if (isVideo) pm.getMenu().add(0, 8, 0, "Couper la vidéo…");
         else if (!"gif".equals(FileUtil.ext(new File(paths.get(index))))) pm.getMenu().add(0, 7, 0, "Rogner la photo…");
+        if (!isVideo) pm.getMenu().add(0, 9, 0, "Définir comme fond d'écran…");
         if (isVideo || photoDelay > 0) pm.getMenu().add(0, 6, 0, isVideo ? "Relancer la vidéo" : "Relancer le compte à rebours");
         pm.getMenu().add(0, 5, 0, "Boutons et gestes");
         pm.setOnMenuItemClickListener(it -> {
             chosen[0] = true;
             if (it.getItemId() == 6) { resume.run(); restart(); }
             else if (it.getItemId() == 7 || it.getItemId() == 8) editCurrent();
+            else if (it.getItemId() == 9) { resume.run(); chooseWallpaper(); }
             else if (it.getItemId() == 5) Guide.show(this);
             else if (it.getItemId() == 4) Share.send(this, Collections.singletonList(paths.get(index)));
             else if (it.getItemId() == 1) moveCurrent();
@@ -682,6 +684,77 @@ public class ViewerActivity extends Activity {
             scheduleAutoHide();
         });
         pm.show();
+    }
+
+    /** Fond d'écran : accueil, verrouillage, les deux, ou recadrer avec l'outil du téléphone. */
+    private void chooseWallpaper() {
+        if (paths == null || index < 0 || index >= paths.size()) return;
+        final String path = paths.get(index);
+        final MediaItem m = currentItem();
+        final android.net.Uri uri = m != null ? m.uri() : null;
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        labels.add("Écran d'accueil");
+        labels.add("Écran de verrouillage");
+        labels.add("Les deux");
+        if (uri != null) labels.add("Recadrer avec l'outil du téléphone…");
+        new AlertDialog.Builder(this)
+                .setTitle("Définir comme fond d'écran")
+                .setItems(labels.toArray(new String[0]), (d, w) -> {
+                    if (w == 3) {
+                        try {
+                            Intent i = new Intent(Intent.ACTION_ATTACH_DATA);
+                            i.setDataAndType(uri, "image/*");
+                            i.putExtra("mimeType", "image/*");
+                            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(Intent.createChooser(i, "Définir comme"));
+                        } catch (Throwable t) {
+                            Toast.makeText(this, "Aucune appli pour recadrer", Toast.LENGTH_SHORT).show();
+                        }
+                        return;
+                    }
+                    int flags = w == 0 ? android.app.WallpaperManager.FLAG_SYSTEM
+                            : w == 1 ? android.app.WallpaperManager.FLAG_LOCK
+                            : android.app.WallpaperManager.FLAG_SYSTEM | android.app.WallpaperManager.FLAG_LOCK;
+                    setWallpaper(path, flags);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void setWallpaper(final String path, final int flags) {
+        Toast.makeText(this, "Application du fond d'écran…", Toast.LENGTH_SHORT).show();
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            boolean ok = false;
+            try {
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                int side = Math.max(dm.widthPixels, dm.heightPixels);
+                android.graphics.Bitmap bmp = FileUtil.decodeSampled(new File(path), side, side);
+                if (bmp != null) {
+                    int rot = 0;
+                    try {
+                        android.media.ExifInterface ex = new android.media.ExifInterface(path);
+                        int o = ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL);
+                        rot = o == android.media.ExifInterface.ORIENTATION_ROTATE_90 ? 90
+                                : o == android.media.ExifInterface.ORIENTATION_ROTATE_180 ? 180
+                                : o == android.media.ExifInterface.ORIENTATION_ROTATE_270 ? 270 : 0;
+                    } catch (Throwable ignored) { }
+                    if (rot != 0) {
+                        android.graphics.Matrix mx = new android.graphics.Matrix();
+                        mx.postRotate(rot);
+                        android.graphics.Bitmap r = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), mx, true);
+                        if (r != bmp) bmp.recycle();
+                        bmp = r;
+                    }
+                    android.app.WallpaperManager.getInstance(app).setBitmap(bmp, null, true, flags);
+                    ok = true;
+                }
+            } catch (Throwable t) {
+                CrashLog.note("Fond d'écran : " + t);
+            }
+            final boolean fok = ok;
+            h.post(() -> Toast.makeText(app, fok ? "Fond d'écran défini" : "Impossible de définir le fond d'écran", Toast.LENGTH_SHORT).show());
+        }, "fond-ecran").start();
     }
 
     private void showInfo() {

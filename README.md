@@ -205,3 +205,12 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - En haut, les groupes aux noms proches trouvés automatiquement (avec « Ignorer ce groupe ») ; en dessous, tous les autres dossiers, et une recherche par nom.
 - On coche **n'importe quels dossiers**, proposés ou non, puis « Fusionner N dossiers » et on choisit le nom à garder.
 - Chaque dossier montre 4 miniatures ; « Voir » (ou les miniatures) ouvre son contenu dans le lecteur.
+
+## v61 — sélection au doigt, affichage, thèmes, doublons, fond d'écran
+- **Sélectionner une date entière** : « Sélectionner » à droite de chaque date (re-toucher pour décocher).
+- **Glisser pour sélectionner** : appui long sur une photo puis, sans lever le doigt, glisser pour cocher tout ce qui est survolé ; commencer sur une photo déjà cochée décoche. Défilement automatique près du haut et du bas.
+- **Taille d'un dossier** : ⋮ du dossier → « Taille et infos » (taille totale avec sous-dossiers, photos, vidéos, autres fichiers, espace libre).
+- **Doublons** : Réglages → Dossiers → « Trouver les doublons ». Compare le contenu (pas le nom) ; la plus ancienne copie est gardée par défaut ; au moins une copie est toujours gardée ; le reste va à la corbeille.
+- **Thèmes** : Réglages → Affichage → « Thème » (5 fonds, 8 couleurs).
+- **Affichage** : menu ⋮ → « Affichage… » : dossiers en liste ou grille 3/4/5 colonnes ; photos en grille 2 à 6 par ligne ou en liste détaillée (nom, date, taille, durée).
+- **Fond d'écran** : dans le lecteur, ⋮ → « Définir comme fond d'écran… » (accueil, verrouillage, les deux, ou recadrer avec l'outil du téléphone).

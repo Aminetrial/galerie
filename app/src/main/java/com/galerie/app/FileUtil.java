@@ -163,6 +163,14 @@ public final class FileUtil {
         return bm;
     }
 
+    /** Taille lisible : 512 Ko, 3,4 Mo, 1,25 Go. */
+    public static String formatSize(long b) {
+        if (b >= 1073741824L) return String.format(java.util.Locale.FRANCE, "%.2f Go", b / 1073741824.0);
+        if (b >= 1048576L) return String.format(java.util.Locale.FRANCE, "%.1f Mo", b / 1048576.0);
+        if (b >= 1024L) return (b / 1024) + " Ko";
+        return b + " o";
+    }
+
     public static String formatTime(int ms) {
         int s = Math.max(0, ms / 1000);
         int h = s / 3600, m = (s % 3600) / 60, sec = s % 60;

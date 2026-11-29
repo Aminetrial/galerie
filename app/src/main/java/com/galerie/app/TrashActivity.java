@@ -231,7 +231,7 @@ public class TrashActivity extends Activity {
         img.setClipToOutline(true);
         c.addView(img, new FrameLayout.LayoutParams(-1, -1));
         View shade = new View(this);
-        shade.setBackground(Ui.rect(this, 0x665B9CFF, 8));
+        shade.setBackground(Ui.rect(this, Ui.accentA(0x66), 8));
         shade.setVisibility(View.GONE);
         c.addView(shade, new FrameLayout.LayoutParams(-1, -1));
         ImageView check = new ImageView(this);

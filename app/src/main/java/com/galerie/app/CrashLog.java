@@ -61,6 +61,7 @@ public final class CrashLog {
     }
 
     public static synchronized void start(Context ctx) {
+        Ui.load(ctx);
         if (started) return;
         started = true;
         final Context app = ctx.getApplicationContext();

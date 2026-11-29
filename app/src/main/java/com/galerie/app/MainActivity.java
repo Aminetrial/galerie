@@ -23,6 +23,7 @@ import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -80,6 +81,7 @@ public class MainActivity extends Activity {
         MediaRepo.Album album;
         MediaItem cover;
         long date, modified, size;
+        boolean selectable;   // en-tête d'une date : « Sélectionner » toute la date
 
         Row(int type) { this.type = type; }
     }
@@ -92,6 +94,16 @@ public class MainActivity extends Activity {
     private String query = "";
     private int filter = F_ALL;
     private int cols = 4;
+    /** Affichage : dossiers en grille (3/4/5 colonnes) ou en liste ; médias en grille ou en liste détaillée. */
+    private boolean albumGrid = false;
+    private int albumCols = 3;
+    private boolean mediaList = false;
+    private static final int T_ALBUM_GRID = 3, T_MEDIA_LIST = 4;
+    // glisser le doigt pour sélectionner / désélectionner
+    private boolean dragSel = false, dragAdd = true;
+    private int dragAnchor = -1, dragLast = -1;
+    private float dragX, dragY;
+    private final Set<MediaItem> dragBase = new LinkedHashSet<>();
     private boolean includeVideos = false;
     private boolean photosFolders = false;
     private boolean videosFolders = true;
@@ -172,6 +184,10 @@ public class MainActivity extends Activity {
         cols = p.getInt("cols", 4);
         if (cols < 2 || cols > 6 || SPAN % cols != 0) cols = 4;
         includeVideos = p.getBoolean("inc_video", false);
+        albumGrid = p.getBoolean("album_grid", false);
+        albumCols = p.getInt("album_cols", 3);
+        if (albumCols < 3 || albumCols > 5) albumCols = 3;
+        mediaList = p.getBoolean("media_list", false);
         photosFolders = p.getBoolean("photos_folders", false);
         videosFolders = p.getBoolean("videos_folders", true);
         thumbsOriginal = p.getBoolean("thumbs_original", true);
@@ -474,7 +490,10 @@ public class MainActivity extends Activity {
             @Override
             public int getSpanSize(int position) {
                 if (position < 0 || position >= rows.size()) return SPAN;
-                return rows.get(position).type == T_MEDIA ? SPAN / cols : SPAN;
+                int t = rows.get(position).type;
+                if (t == T_MEDIA) return mediaList ? SPAN : SPAN / cols;
+                if (t == T_ALBUM) return albumGrid ? SPAN / albumCols : SPAN;
+                return SPAN;
             }
         });
         rv.setLayoutManager(glm);
@@ -483,6 +502,7 @@ public class MainActivity extends Activity {
         rv.setPadding(dp(4), 0, dp(4), dp(8));
         rv.setClipToPadding(false);
         rv.setItemAnimator(null);
+        setupDragSelect();
         content.addView(rv, new FrameLayout.LayoutParams(-1, -1));
 
         emptyView = new TextView(this);
@@ -604,7 +624,7 @@ public class MainActivity extends Activity {
             boolean on = i == tab;
             ImageView ic = (ImageView) navItems[i].getChildAt(0);
             TextView lb = (TextView) navItems[i].getChildAt(1);
-            ic.setBackground(Ui.rect(this, on ? 0x335B9CFF : 0x00000000, 16));
+            ic.setBackground(Ui.rect(this, on ? Ui.accentA(0x33) : 0x00000000, 16));
             ic.setColorFilter(on ? Ui.ACCENT : Ui.MUTED);
             lb.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
             lb.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
@@ -774,7 +794,7 @@ public class MainActivity extends Activity {
                     if (passFilter(m) && m.name().toLowerCase(Locale.ROOT).contains(q)) visibleMedia.add(m);
                 }
                 if (!visibleMedia.isEmpty()) {
-                    addHeader("Photos et vidéos (" + visibleMedia.size() + ")");
+                    addHeader("Photos et vidéos (" + visibleMedia.size() + ")", true);
                     addMediaRows(visibleMedia);
                 }
                 empty = "Aucun résultat pour « " + query.trim() + " »";
@@ -803,9 +823,12 @@ public class MainActivity extends Activity {
         updateChrome();
     }
 
-    private void addHeader(String text) {
+    private void addHeader(String text) { addHeader(text, false); }
+
+    private void addHeader(String text, boolean selectable) {
         Row r = new Row(T_HEADER);
         r.text = text;
+        r.selectable = selectable;
         rows.add(r);
     }
 
@@ -836,7 +859,7 @@ public class MainActivity extends Activity {
                     label = (cal.get(Calendar.YEAR) == thisYear ? fmtDay : fmtDayYear).format(cal.getTime());
                     if (!label.isEmpty()) label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
                 }
-                addHeader(label);
+                addHeader(label, true);
             }
             Row r = new Row(T_MEDIA);
             r.media = m;
@@ -978,6 +1001,124 @@ public class MainActivity extends Activity {
         if (selected.isEmpty()) { endSelection(); return; }
         updateSelCount();
         adapter.notifyItemChanged(pos);
+        int hp = headerOf(pos);
+        if (hp >= 0) adapter.notifyItemChanged(hp);
+    }
+
+    /** Position de l'en-tête (date) au-dessus d'un média, ou -1. */
+    private int headerOf(int pos) {
+        for (int i = pos; i >= 0 && i < rows.size(); i--) {
+            if (rows.get(i).type == T_HEADER) return rows.get(i).selectable ? i : -1;
+            if (rows.get(i).type != T_MEDIA) return -1;
+        }
+        return -1;
+    }
+
+    /** Médias placés sous un en-tête, jusqu'au suivant. */
+    private List<MediaItem> sectionItems(int headerPos) {
+        List<MediaItem> out = new ArrayList<>();
+        for (int i = headerPos + 1; i < rows.size() && rows.get(i).type == T_MEDIA; i++) out.add(rows.get(i).media);
+        return out;
+    }
+
+    /** « Sélectionner » d'un en-tête : coche toute la date (ou la décoche si tout y est déjà coché). */
+    private void toggleSection(int headerPos) {
+        List<MediaItem> sec = sectionItems(headerPos);
+        if (sec.isEmpty()) return;
+        if (!selecting) {
+            startSelection(sec.get(0), headerPos + 1);
+            selected.addAll(sec);
+        } else if (selected.containsAll(sec)) {
+            selected.removeAll(sec);
+        } else {
+            selected.addAll(sec);
+        }
+        if (selected.isEmpty()) { endSelection(); return; }
+        updateSelCount();
+        adapter.notifyDataSetChanged();
+    }
+
+    // ---- glisser le doigt après un appui long : coche (ou décoche) tout ce qui est survolé
+
+    private void setupDragSelect() {
+        rv.addOnItemTouchListener(new RecyclerView.OnItemTouchListener() {
+            @Override
+            public boolean onInterceptTouchEvent(RecyclerView v, MotionEvent e) {
+                if (!dragSel) return false;
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { stopDrag(); return false; }
+                return a == MotionEvent.ACTION_MOVE;
+            }
+
+            @Override
+            public void onTouchEvent(RecyclerView v, MotionEvent e) {
+                int a = e.getActionMasked();
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { stopDrag(); return; }
+                dragX = e.getX();
+                dragY = e.getY();
+                dragTo(dragX, dragY);
+                ui.removeCallbacks(autoScroll);
+                ui.post(autoScroll);
+            }
+
+            @Override
+            public void onRequestDisallowInterceptTouchEvent(boolean disallow) { }
+        });
+    }
+
+    private void startDrag(int pos, boolean add) {
+        dragSel = true;
+        dragAdd = add;
+        dragAnchor = pos;
+        dragLast = -1;
+        dragBase.clear();
+        dragBase.addAll(selected);
+        applyDrag(pos);
+    }
+
+    private void dragTo(float x, float y) {
+        View ch = rv.findChildViewUnder(x, y);
+        if (ch == null) return;
+        int p = rv.getChildAdapterPosition(ch);
+        if (p < 0 || p >= rows.size() || p == dragLast) return;
+        applyDrag(p);
+    }
+
+    private void applyDrag(int p) {
+        dragLast = p;
+        int lo = Math.min(dragAnchor, p), hi = Math.max(dragAnchor, p);
+        selected.clear();
+        selected.addAll(dragBase);
+        for (int i = lo; i <= hi && i < rows.size(); i++) {
+            Row r = rows.get(i);
+            if (r.type != T_MEDIA) continue;
+            if (dragAdd) selected.add(r.media); else selected.remove(r.media);
+        }
+        updateSelCount();
+        adapter.notifyDataSetChanged();
+    }
+
+    /** Défilement automatique quand le doigt approche du haut ou du bas de l'écran. */
+    private final Runnable autoScroll = new Runnable() {
+        @Override
+        public void run() {
+            if (!dragSel) return;
+            int edge = dp(72), hgt = rv.getHeight(), dy = 0;
+            if (dragY < edge) dy = -(int) ((edge - dragY) / 3 + 4);
+            else if (dragY > hgt - edge) dy = (int) ((dragY - (hgt - edge)) / 3 + 4);
+            if (dy == 0) return;
+            rv.scrollBy(0, dy);
+            dragLast = -1;
+            dragTo(dragX, Math.max(1, Math.min(hgt - 1, dragY)));
+            ui.postDelayed(this, 16);
+        }
+    };
+
+    private void stopDrag() {
+        if (!dragSel) return;
+        dragSel = false;
+        ui.removeCallbacks(autoScroll);
+        if (selecting && selected.isEmpty()) endSelection();
     }
 
     private void endSelection() {
@@ -1179,7 +1320,9 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 1, 0, "Renommer");
         pm.getMenu().add(0, 2, 0, "Déplacer");
         pm.getMenu().add(0, 3, 0, "Supprimer");
+        pm.getMenu().add(0, 5, 0, "Taille et infos");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 5) { showFolderInfo(a); return true; }
             if (it.getItemId() == 4) {
                 boolean now = Pins.toggle(this, a.path);
                 rebuildRows();
@@ -1196,6 +1339,48 @@ public class MainActivity extends Activity {
             return true;
         });
         pm.show();
+    }
+
+    /** Taille complète d'un dossier (sous-dossiers compris), nombre de fichiers et espace libre. */
+    private void showFolderInfo(final MediaRepo.Album a) {
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(a.name)
+                .setMessage("Calcul de la taille…")
+                .setPositiveButton("OK", null)
+                .show();
+        bg.execute(() -> {
+            final long[] t = new long[7]; // 0 photos, 1 taille photos, 2 vidéos, 3 taille vidéos, 4 autres, 5 taille autres, 6 sous-dossiers
+            walk(new File(a.path), t, true);
+            final File root0 = new File(a.path);
+            final long free = root0.getUsableSpace(), total = root0.getTotalSpace();
+            post(() -> {
+                if (!dlg.isShowing()) return;
+                long all = t[1] + t[3] + t[5];
+                String base = Environment.getExternalStorageDirectory().getAbsolutePath();
+                String where = a.path.startsWith(base) ? a.path.substring(base.length()) : a.path;
+                dlg.setMessage("Taille totale : " + FileUtil.formatSize(all)
+                        + "\n\nPhotos : " + t[0] + "  ·  " + FileUtil.formatSize(t[1])
+                        + "\nVidéos : " + t[2] + "  ·  " + FileUtil.formatSize(t[3])
+                        + (t[4] > 0 ? "\nAutres fichiers : " + t[4] + "  ·  " + FileUtil.formatSize(t[5]) : "")
+                        + (t[6] > 0 ? "\nSous-dossiers : " + t[6] + " (compris dans le total)" : "")
+                        + "\n\nEmplacement :\n" + (where.isEmpty() ? "/" : where)
+                        + "\n\nStockage du téléphone : " + FileUtil.formatSize(free) + " libres sur " + FileUtil.formatSize(total));
+            });
+        });
+    }
+
+    private static void walk(File dir, long[] t, boolean top) {
+        File[] ch = dir.listFiles();
+        if (ch == null) return;
+        for (File f : ch) {
+            if (f.isDirectory()) {
+                if (f.getName().startsWith(".Galerie-corbeille")) continue;
+                t[6]++;
+                walk(f, t, false);
+            } else if (FileUtil.isImage(f)) { t[0]++; t[1] += f.length(); }
+            else if (FileUtil.isVideo(f)) { t[2]++; t[3] += f.length(); }
+            else { t[4]++; t[5] += f.length(); }
+        }
     }
 
     private void renameAlbum(final MediaRepo.Album a) {
@@ -1544,10 +1729,87 @@ public class MainActivity extends Activity {
         startActivity(new android.content.Intent(this, MergeActivity.class));
     }
 
+    /** Affichage de l'écran courant : dossiers en liste / grille 3-4-5, médias en grille 2..6 / liste. */
+    private void chooseDisplay() {
+        if (isFolderView()) chooseAlbumDisplay(); else chooseMediaDisplay();
+    }
+
+    private void chooseAlbumDisplay() {
+        final String[] labels = {"Liste", "Grille · 3 colonnes", "Grille · 4 colonnes", "Grille · 5 colonnes"};
+        int cur = albumGrid ? albumCols - 2 : 0;
+        new AlertDialog.Builder(this)
+                .setTitle("Affichage des dossiers")
+                .setSingleChoiceItems(labels, cur, (d, w) -> {
+                    albumGrid = w > 0;
+                    if (w > 0) albumCols = w + 2;
+                    prefs().edit().putBoolean("album_grid", albumGrid).putInt("album_cols", albumCols).apply();
+                    refreshSettings();
+                    adapter.notifyDataSetChanged();
+                    glm.requestLayout();
+                    d.dismiss();
+                })
+                .setNegativeButton("Fermer", null)
+                .show();
+    }
+
+    private void chooseMediaDisplay() {
+        final int[] values = {2, 3, 4, 5, 6};
+        final String[] labels = {"Grille · 2 par ligne", "Grille · 3 par ligne", "Grille · 4 par ligne", "Grille · 5 par ligne",
+                "Grille · 6 par ligne", "Liste détaillée (nom, date, taille)"};
+        int cur = 5;
+        if (!mediaList) for (int i = 0; i < values.length; i++) if (values[i] == cols) cur = i;
+        new AlertDialog.Builder(this)
+                .setTitle("Affichage des photos et vidéos")
+                .setSingleChoiceItems(labels, cur, (d, w) -> {
+                    mediaList = w == 5;
+                    if (w < 5) cols = values[w];
+                    prefs().edit().putBoolean("media_list", mediaList).putInt("cols", cols).apply();
+                    refreshSettings();
+                    adapter.notifyDataSetChanged();
+                    glm.requestLayout();
+                    d.dismiss();
+                })
+                .setNegativeButton("Fermer", null)
+                .show();
+    }
+
+    private static String albumDisplayName(boolean grid, int c) { return grid ? "Grille · " + c + " colonnes" : "Liste"; }
+
+    /** Thème : couleur de fond puis couleur d'accent ; l'écran se redessine. */
+    private void chooseTheme() {
+        final int[] bgPick = {Ui.themeBg(this)};
+        new AlertDialog.Builder(this)
+                .setTitle("Thème : fond")
+                .setSingleChoiceItems(Ui.BG_NAMES, bgPick[0], (d, w) -> bgPick[0] = w)
+                .setPositiveButton("Suivant", (d, w) -> chooseAccent(bgPick[0]))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void chooseAccent(final int bgIdx) {
+        CharSequence[] labels = new CharSequence[Ui.ACCENTS.length];
+        for (int i = 0; i < labels.length; i++) {
+            android.text.SpannableString sp = new android.text.SpannableString("●  " + Ui.ACCENT_NAMES[i]);
+            sp.setSpan(new android.text.style.ForegroundColorSpan(Ui.ACCENTS[i]), 0, 1, 0);
+            labels[i] = sp;
+        }
+        final int[] pick = {Ui.themeAccent(this)};
+        new AlertDialog.Builder(this)
+                .setTitle("Thème : couleur")
+                .setSingleChoiceItems(labels, pick[0], (d, w) -> pick[0] = w)
+                .setPositiveButton("Appliquer", (d, w) -> {
+                    Ui.save(this, bgIdx, pick[0]);
+                    recreate();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
     private void showMainMenu(View anchor) {
         PopupMenu pm = new PopupMenu(this, anchor);
         if (tab != TAB_SETTINGS) {
             if (!isFolderView()) pm.getMenu().add(0, 1, 0, "Sélectionner");
+            pm.getMenu().add(0, 7, 0, "Affichage…");
             pm.getMenu().add(0, 2, 0, "Trier par…");
             pm.getMenu().add(0, 3, 0, "Nouvel album");
         }
@@ -1557,6 +1819,7 @@ public class MainActivity extends Activity {
         pm.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
                 case 6: showSimilarFolders(); break;
+                case 7: chooseDisplay(); break;
                 case 1:
                     if (!visibleMedia.isEmpty()) {
                         int p = 0;
@@ -1634,6 +1897,18 @@ public class MainActivity extends Activity {
                 });
         choice("Trier par", "Ordre des photos, vidéos et dossiers.",
                 () -> sortName(sortMode, sortRev), this::chooseSort);
+        choice("Thème", "Couleur du fond et couleur des boutons.",
+                () -> Ui.BG_NAMES[Math.max(0, Math.min(Ui.BG_NAMES.length - 1, Ui.themeBg(this)))] + " · "
+                        + Ui.ACCENT_NAMES[Math.max(0, Math.min(Ui.ACCENT_NAMES.length - 1, Ui.themeAccent(this)))], this::chooseTheme);
+        choice("Affichage des dossiers", "Liste, ou grille de 3, 4 ou 5 colonnes. Aussi dans le menu ⋮ → Affichage.",
+                () -> albumDisplayName(albumGrid, albumCols), this::chooseAlbumDisplay);
+        switchRow("Photos et vidéos en liste", "Liste détaillée (nom, date, taille) au lieu de la grille de miniatures.",
+                () -> mediaList, () -> {
+                    mediaList = !mediaList;
+                    saveBool("media_list", mediaList);
+                    refreshSettings();
+                    adapter.notifyDataSetChanged();
+                });
 
         section("Lecture des photos et vidéos");
         switchRow("Mode aléatoire", "« Suivant », la fin d'une vidéo et le passage automatique ouvrent un média au hasard. Activable aussi avec le bouton aléatoire du lecteur.",
@@ -1658,6 +1933,8 @@ public class MainActivity extends Activity {
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
 
         section("Dossiers");
+        actionRow("Trouver les doublons", "Cherche les photos et vidéos présentes en plusieurs exemplaires (même contenu, même si le nom change). Vous choisissez quoi garder ; le reste va dans la corbeille (30 jours).",
+                () -> startActivity(new Intent(this, DuplicatesActivity.class)));
         actionRow("Fusionner des dossiers", "Cochez les dossiers que vous voulez réunir, voyez leur contenu, puis fusionnez. Les dossiers aux noms proches (même début ou même fin sur 5 lettres, ou ressemblance de 75 %) sont proposés en haut.",
                 this::showSimilarFolders);
 
@@ -1920,8 +2197,8 @@ public class MainActivity extends Activity {
     }
 
     private static class HeaderVH extends RecyclerView.ViewHolder {
-        final TextView text;
-        HeaderVH(TextView v) { super(v); text = v; }
+        TextView text, act;
+        HeaderVH(View v) { super(v); }
     }
 
     private static class MediaVH extends RecyclerView.ViewHolder {
@@ -1929,6 +2206,7 @@ public class MainActivity extends Activity {
         TextView badge, check;
         ImageView fav;
         View dim;
+        TextView name, info;   // liste détaillée seulement
         MediaVH(View v) { super(v); }
     }
 
@@ -1938,180 +2216,338 @@ public class MainActivity extends Activity {
         AlbumVH(View v) { super(v); }
     }
 
+    private final SimpleDateFormat fmtList = new SimpleDateFormat("d MMM yyyy", Locale.FRANCE);
+
+    // ---- actions communes (grille et liste)
+
+    private void onAlbumClick(int p) {
+        if (p < 0 || p >= rows.size()) return;
+        if (selectingAlbums) { toggleAlbum(rows.get(p).album.path, p); return; }
+        listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? null : glm.onSaveInstanceState();
+        openAlbum = rows.get(p).album.path;
+        filter = F_ALL;
+        if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
+        rebuildRows();
+        glm.scrollToPosition(0);
+    }
+
+    private void onAlbumLong(int p) {
+        if (p < 0 || p >= rows.size()) return;
+        if (!selectingAlbums) startAlbumSelection(rows.get(p).album.path);
+        else toggleAlbum(rows.get(p).album.path, p);
+    }
+
+    private void onMediaClick(int p) {
+        if (p < 0 || p >= rows.size()) return;
+        MediaItem m = rows.get(p).media;
+        if (selecting) toggle(m, p);
+        else openViewer(visibleMedia, Math.max(0, visibleMedia.indexOf(m)));
+    }
+
+    /** Appui long : sélectionne, puis on peut glisser le doigt pour cocher (ou décocher) d'autres éléments. */
+    private void onMediaLong(int p) {
+        if (p < 0 || p >= rows.size()) return;
+        MediaItem m = rows.get(p).media;
+        if (!selecting) {
+            startSelection(m, p);
+            startDrag(p, true);
+        } else {
+            rv.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            startDrag(p, !selected.contains(m));
+        }
+    }
+
     private class GridAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
         @Override
-        public int getItemViewType(int position) { return rows.get(position).type; }
+        public int getItemViewType(int position) {
+            int t = rows.get(position).type;
+            if (t == T_ALBUM && albumGrid) return T_ALBUM_GRID;
+            if (t == T_MEDIA && mediaList) return T_MEDIA_LIST;
+            return t;
+        }
 
         @Override
         public int getItemCount() { return rows.size(); }
 
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
-            if (type == T_HEADER) {
-                TextView t = new TextView(MainActivity.this);
-                t.setTextColor(Ui.TEXT);
-                t.setTextSize(14);
-                t.setTypeface(null, Typeface.BOLD);
-                t.setPadding(dp(8), dp(20), dp(8), dp(8));
-                t.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-                return new HeaderVH(t);
-            }
-            if (type == T_ALBUM) {
-                LinearLayout row = new LinearLayout(MainActivity.this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(4), dp(6), dp(0), dp(6));
-                row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-                final AlbumVH vh = new AlbumVH(row);
-                vh.image = new ImageView(MainActivity.this);
-                vh.image.setBackground(Ui.rect(MainActivity.this, Ui.CARD, 14));
-                vh.image.setClipToOutline(true);
-                row.addView(vh.image, new LinearLayout.LayoutParams(dp(72), dp(72)));
-                LinearLayout col = new LinearLayout(MainActivity.this);
-                col.setOrientation(LinearLayout.VERTICAL);
-                col.setPadding(dp(16), 0, dp(8), 0);
-                vh.name = new TextView(MainActivity.this);
-                vh.name.setTextColor(Ui.TEXT);
-                vh.name.setTextSize(16);
-                vh.name.setSingleLine(true);
-                vh.name.setEllipsize(TextUtils.TruncateAt.END);
-                col.addView(vh.name);
-                vh.count = new TextView(MainActivity.this);
-                vh.count.setTextColor(Ui.MUTED);
-                vh.count.setTextSize(13);
-                vh.count.setSingleLine(true);
-                col.addView(vh.count);
-                row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
-                vh.more = new ImageView(MainActivity.this);
-                vh.more.setImageResource(R.drawable.ic_more);
-                vh.more.setColorFilter(0xFFB6BBC4);
-                vh.more.setPadding(dp(12), dp(14), dp(12), dp(14));
-                row.addView(vh.more, new LinearLayout.LayoutParams(dp(48), dp(52)));
-                row.setOnClickListener(v -> {
-                    int p = vh.getBindingAdapterPosition();
-                    if (p < 0 || p >= rows.size()) return;
-                    if (selectingAlbums) { toggleAlbum(rows.get(p).album.path, p); return; }
-                    listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? null : glm.onSaveInstanceState();
-                    openAlbum = rows.get(p).album.path;
-                    filter = F_ALL;
-                    if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
-                    rebuildRows();
-                    glm.scrollToPosition(0);
-                });
-                final View.OnClickListener menu = v -> {
-                    int p = vh.getBindingAdapterPosition();
-                    if (p >= 0 && p < rows.size()) albumMenu(vh.more, rows.get(p).album);
-                };
-                row.setOnLongClickListener(v -> {
-                    int p = vh.getBindingAdapterPosition();
-                    if (p < 0 || p >= rows.size()) return true;
-                    if (!selectingAlbums) startAlbumSelection(rows.get(p).album.path);
-                    else toggleAlbum(rows.get(p).album.path, p);
-                    return true;
-                });
-                vh.more.setOnClickListener(menu);
-                return vh;
-            }
-            // T_MEDIA
-            SquareFrame sq = new SquareFrame(MainActivity.this);
-            sq.setPadding(dp(2), dp(2), dp(2), dp(2));
-            sq.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            final MediaVH vh = new MediaVH(sq);
-            vh.image = new ImageView(MainActivity.this);
-            vh.image.setBackground(Ui.rect(MainActivity.this, Ui.CARD, 8));
-            vh.image.setClipToOutline(true);
-            sq.addView(vh.image, new FrameLayout.LayoutParams(-1, -1));
-            vh.dim = new View(MainActivity.this);
-            android.graphics.drawable.GradientDrawable dg = Ui.rect(MainActivity.this, 0x665B9CFF, 8);
-            dg.setStroke(dp(2), Ui.ACCENT);
-            vh.dim.setBackground(dg);
-            sq.addView(vh.dim, new FrameLayout.LayoutParams(-1, -1));
-            vh.badge = new TextView(MainActivity.this);
-            vh.badge.setTextColor(Color.WHITE);
-            vh.badge.setTextSize(11);
-            vh.badge.setBackground(Ui.rect(MainActivity.this, 0x99000000, 10));
-            vh.badge.setPadding(dp(6), dp(2), dp(7), dp(2));
-            FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-            bl.setMargins(0, 0, dp(6), dp(6));
-            sq.addView(vh.badge, bl);
-            vh.check = new TextView(MainActivity.this);
-            vh.check.setGravity(Gravity.CENTER);
-            vh.check.setTextColor(Color.WHITE);
-            vh.check.setTextSize(13);
-            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.START);
-            cl.setMargins(dp(6), dp(6), 0, 0);
-            sq.addView(vh.check, cl);
-            vh.fav = new ImageView(MainActivity.this);
-            vh.fav.setImageResource(R.drawable.ic_heart_filled);
-            vh.fav.setColorFilter(0xFFFF5A6E);
-            vh.fav.setBackground(Ui.rect(MainActivity.this, 0x66000000, 10));
-            vh.fav.setPadding(dp(3), dp(3), dp(3), dp(3));
-            FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.END);
-            fl.setMargins(0, dp(6), dp(6), 0);
-            sq.addView(vh.fav, fl);
-            sq.setOnClickListener(v -> {
-                int p = vh.getBindingAdapterPosition();
-                if (p < 0 || p >= rows.size()) return;
-                MediaItem m = rows.get(p).media;
-                if (selecting) toggle(m, p);
-                else openViewer(visibleMedia, Math.max(0, visibleMedia.indexOf(m)));
-            });
-            sq.setOnLongClickListener(v -> {
-                int p = vh.getBindingAdapterPosition();
-                if (p < 0 || p >= rows.size()) return true;
-                MediaItem m = rows.get(p).media;
-                if (!selecting) startSelection(m, p); else toggle(m, p);
-                return true;
-            });
-            return vh;
+            if (type == T_HEADER) return makeHeader();
+            if (type == T_ALBUM) return makeAlbumRow();
+            if (type == T_ALBUM_GRID) return makeAlbumTile();
+            if (type == T_MEDIA_LIST) return makeMediaRow();
+            return makeMediaTile();
         }
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             Row r = rows.get(position);
-            if (holder instanceof HeaderVH) {
-                ((HeaderVH) holder).text.setText(r.text);
-            } else if (holder instanceof AlbumVH) {
-                AlbumVH vh = (AlbumVH) holder;
-                boolean asel = selectingAlbums && selectedAlbums.contains(r.album.path);
-                String nm = Pins.is(MainActivity.this, r.album.path) ? "📌 " + r.album.name : r.album.name;
-                vh.name.setText(selectingAlbums ? (asel ? "☑  " : "☐  ") + nm : nm);
-                vh.itemView.setBackground(asel ? Ui.rect(MainActivity.this, 0x335B9CFF, 12) : null);
-                vh.more.setVisibility(selectingAlbums ? View.INVISIBLE : View.VISIBLE);
-                vh.count.setText(r.text);
-                if (r.cover != null) {
-                    vh.image.setScaleType(thumbsOriginal ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
-                    vh.image.clearColorFilter();
-                    thumbs.load(r.cover, vh.image);
-                } else {
-                    vh.image.setTag(null);
-                    vh.image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                    vh.image.setImageResource(R.drawable.ic_folder);
-                    vh.image.setColorFilter(Ui.MUTED);
-                }
-            } else if (holder instanceof MediaVH) {
-                MediaVH vh = (MediaVH) holder;
-                MediaItem m = r.media;
-                vh.image.setScaleType(thumbsOriginal ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
-                thumbs.load(m, vh.image);
-                if (m.video) {
-                    vh.badge.setVisibility(View.VISIBLE);
-                    vh.badge.setText(m.duration > 0 ? "▶ " + FileUtil.formatTime((int) m.duration) : "▶");
-                } else vh.badge.setVisibility(View.GONE);
-                vh.fav.setVisibility(Favorites.is(m.path) ? View.VISIBLE : View.GONE);
-                boolean sel = selected.contains(m);
-                vh.dim.setVisibility(sel ? View.VISIBLE : View.GONE);
-                if (selecting) {
-                    vh.check.setVisibility(View.VISIBLE);
-                    android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-                    g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-                    g.setColor(sel ? Ui.ACCENT : 0x55000000);
-                    g.setStroke(dp(2), Color.WHITE);
-                    vh.check.setBackground(g);
-                    vh.check.setText(sel ? "✓" : "");
-                } else vh.check.setVisibility(View.GONE);
-            }
+            if (holder instanceof HeaderVH) bindHeader((HeaderVH) holder, r, position);
+            else if (holder instanceof AlbumVH) bindAlbum((AlbumVH) holder, r);
+            else if (holder instanceof MediaVH) bindMedia((MediaVH) holder, r);
         }
+    }
+
+    private HeaderVH makeHeader() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(8), dp(14), dp(4), dp(4));
+        row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        final HeaderVH vh = new HeaderVH(row);
+        vh.text = new TextView(this);
+        vh.text.setTextColor(Ui.TEXT);
+        vh.text.setTextSize(14);
+        vh.text.setTypeface(null, Typeface.BOLD);
+        row.addView(vh.text, new LinearLayout.LayoutParams(0, -2, 1));
+        vh.act = new TextView(this);
+        vh.act.setTextSize(13);
+        vh.act.setPadding(dp(12), dp(8), dp(8), dp(8));
+        vh.act.setOnClickListener(v -> {
+            int p = vh.getBindingAdapterPosition();
+            if (p >= 0 && p < rows.size()) toggleSection(p);
+        });
+        row.addView(vh.act);
+        return vh;
+    }
+
+    private void bindHeader(HeaderVH vh, Row r, int position) {
+        vh.text.setText(r.text);
+        if (!r.selectable) { vh.act.setVisibility(View.GONE); return; }
+        vh.act.setVisibility(View.VISIBLE);
+        boolean all = selecting && !sectionItems(position).isEmpty() && selected.containsAll(sectionItems(position));
+        vh.act.setText(all ? "✓ Tout coché" : "Sélectionner");
+        vh.act.setTextColor(all ? Ui.ACCENT : Ui.MUTED);
+    }
+
+    private AlbumVH makeAlbumRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(6), dp(0), dp(6));
+        row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        final AlbumVH vh = new AlbumVH(row);
+        vh.image = new ImageView(this);
+        vh.image.setBackground(Ui.rect(this, Ui.CARD, 14));
+        vh.image.setClipToOutline(true);
+        row.addView(vh.image, new LinearLayout.LayoutParams(dp(72), dp(72)));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), 0, dp(8), 0);
+        vh.name = new TextView(this);
+        vh.name.setTextColor(Ui.TEXT);
+        vh.name.setTextSize(16);
+        vh.name.setSingleLine(true);
+        vh.name.setEllipsize(TextUtils.TruncateAt.END);
+        col.addView(vh.name);
+        vh.count = new TextView(this);
+        vh.count.setTextColor(Ui.MUTED);
+        vh.count.setTextSize(13);
+        vh.count.setSingleLine(true);
+        col.addView(vh.count);
+        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        vh.more = new ImageView(this);
+        vh.more.setImageResource(R.drawable.ic_more);
+        vh.more.setColorFilter(0xFFB6BBC4);
+        vh.more.setPadding(dp(12), dp(14), dp(12), dp(14));
+        row.addView(vh.more, new LinearLayout.LayoutParams(dp(48), dp(52)));
+        wireAlbum(vh, row);
+        return vh;
+    }
+
+    /** Dossier en tuile (grille) : miniature carrée, nom et nombre dessous, ⋮ dans le coin. */
+    private AlbumVH makeAlbumTile() {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(4), dp(4), dp(4), dp(8));
+        tile.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        final AlbumVH vh = new AlbumVH(tile);
+        SquareFrame sq = new SquareFrame(this);
+        vh.image = new ImageView(this);
+        vh.image.setBackground(Ui.rect(this, Ui.CARD, 12));
+        vh.image.setClipToOutline(true);
+        sq.addView(vh.image, new FrameLayout.LayoutParams(-1, -1));
+        vh.more = new ImageView(this);
+        vh.more.setImageResource(R.drawable.ic_more);
+        vh.more.setColorFilter(Color.WHITE);
+        vh.more.setBackground(Ui.rect(this, 0x66000000, 12));
+        vh.more.setPadding(dp(4), dp(4), dp(4), dp(4));
+        FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP | Gravity.END);
+        ml.setMargins(0, dp(4), dp(4), 0);
+        sq.addView(vh.more, ml);
+        tile.addView(sq, new LinearLayout.LayoutParams(-1, -2));
+        vh.name = new TextView(this);
+        vh.name.setTextColor(Ui.TEXT);
+        vh.name.setTextSize(albumCols >= 5 ? 12 : 14);
+        vh.name.setSingleLine(true);
+        vh.name.setEllipsize(TextUtils.TruncateAt.END);
+        vh.name.setPadding(dp(2), dp(4), dp(2), 0);
+        tile.addView(vh.name);
+        vh.count = new TextView(this);
+        vh.count.setTextColor(Ui.MUTED);
+        vh.count.setTextSize(11);
+        vh.count.setSingleLine(true);
+        vh.count.setEllipsize(TextUtils.TruncateAt.END);
+        vh.count.setPadding(dp(2), 0, dp(2), 0);
+        tile.addView(vh.count);
+        wireAlbum(vh, tile);
+        return vh;
+    }
+
+    private void wireAlbum(final AlbumVH vh, View clickable) {
+        clickable.setOnClickListener(v -> onAlbumClick(vh.getBindingAdapterPosition()));
+        clickable.setOnLongClickListener(v -> { onAlbumLong(vh.getBindingAdapterPosition()); return true; });
+        vh.more.setOnClickListener(v -> {
+            int p = vh.getBindingAdapterPosition();
+            if (p >= 0 && p < rows.size()) albumMenu(vh.more, rows.get(p).album);
+        });
+    }
+
+    private void bindAlbum(AlbumVH vh, Row r) {
+        boolean asel = selectingAlbums && selectedAlbums.contains(r.album.path);
+        String nm = Pins.is(this, r.album.path) ? "📌 " + r.album.name : r.album.name;
+        vh.name.setText(selectingAlbums ? (asel ? "☑  " : "☐  ") + nm : nm);
+        vh.itemView.setBackground(asel ? Ui.rect(this, Ui.accentA(0x33), 12) : null);
+        vh.more.setVisibility(selectingAlbums ? View.INVISIBLE : View.VISIBLE);
+        vh.count.setText(r.text);
+        if (r.cover != null) {
+            boolean grid = albumGrid;
+            vh.image.setScaleType(thumbsOriginal && !grid ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+            vh.image.clearColorFilter();
+            thumbs.load(r.cover, vh.image);
+        } else {
+            vh.image.setTag(null);
+            vh.image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            vh.image.setImageResource(R.drawable.ic_folder);
+            vh.image.setColorFilter(Ui.MUTED);
+        }
+    }
+
+    private MediaVH makeMediaTile() {
+        SquareFrame sq = new SquareFrame(this);
+        sq.setPadding(dp(2), dp(2), dp(2), dp(2));
+        sq.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        final MediaVH vh = new MediaVH(sq);
+        vh.image = new ImageView(this);
+        vh.image.setBackground(Ui.rect(this, Ui.CARD, 8));
+        vh.image.setClipToOutline(true);
+        sq.addView(vh.image, new FrameLayout.LayoutParams(-1, -1));
+        vh.dim = new View(this);
+        android.graphics.drawable.GradientDrawable dg = Ui.rect(this, Ui.accentA(0x66), 8);
+        dg.setStroke(dp(2), Ui.ACCENT);
+        vh.dim.setBackground(dg);
+        sq.addView(vh.dim, new FrameLayout.LayoutParams(-1, -1));
+        vh.badge = new TextView(this);
+        vh.badge.setTextColor(Color.WHITE);
+        vh.badge.setTextSize(11);
+        vh.badge.setBackground(Ui.rect(this, 0x99000000, 10));
+        vh.badge.setPadding(dp(6), dp(2), dp(7), dp(2));
+        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        bl.setMargins(0, 0, dp(6), dp(6));
+        sq.addView(vh.badge, bl);
+        vh.check = makeCheck();
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.START);
+        cl.setMargins(dp(6), dp(6), 0, 0);
+        sq.addView(vh.check, cl);
+        vh.fav = makeFav();
+        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.END);
+        fl.setMargins(0, dp(6), dp(6), 0);
+        sq.addView(vh.fav, fl);
+        wireMedia(vh, sq);
+        return vh;
+    }
+
+    /** Média en liste détaillée : case, miniature, nom, date · taille · durée. */
+    private MediaVH makeMediaRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(4), dp(8), dp(4));
+        row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        final MediaVH vh = new MediaVH(row);
+        vh.check = makeCheck();
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(24), dp(24));
+        cl.setMargins(dp(4), 0, dp(8), 0);
+        row.addView(vh.check, cl);
+        FrameLayout thumb = new FrameLayout(this);
+        vh.image = new ImageView(this);
+        vh.image.setBackground(Ui.rect(this, Ui.CARD, 8));
+        vh.image.setClipToOutline(true);
+        thumb.addView(vh.image, new FrameLayout.LayoutParams(-1, -1));
+        vh.dim = new View(this);
+        vh.dim.setBackground(Ui.rect(this, Ui.accentA(0x66), 8));
+        thumb.addView(vh.dim, new FrameLayout.LayoutParams(-1, -1));
+        row.addView(thumb, new LinearLayout.LayoutParams(dp(60), dp(60)));
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(12), 0, dp(6), 0);
+        vh.name = new TextView(this);
+        vh.name.setTextColor(Ui.TEXT);
+        vh.name.setTextSize(14);
+        vh.name.setSingleLine(true);
+        vh.name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        col.addView(vh.name);
+        vh.info = new TextView(this);
+        vh.info.setTextColor(Ui.MUTED);
+        vh.info.setTextSize(12);
+        vh.info.setSingleLine(true);
+        col.addView(vh.info);
+        row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        vh.badge = new TextView(this);   // non affiché en liste (la durée est dans la 2e ligne)
+        vh.fav = makeFav();
+        row.addView(vh.fav, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        wireMedia(vh, row);
+        return vh;
+    }
+
+    private TextView makeCheck() {
+        TextView t = new TextView(this);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(13);
+        return t;
+    }
+
+    private ImageView makeFav() {
+        ImageView f = new ImageView(this);
+        f.setImageResource(R.drawable.ic_heart_filled);
+        f.setColorFilter(0xFFFF5A6E);
+        f.setBackground(Ui.rect(this, 0x66000000, 10));
+        f.setPadding(dp(3), dp(3), dp(3), dp(3));
+        return f;
+    }
+
+    private void wireMedia(final MediaVH vh, View clickable) {
+        clickable.setOnClickListener(v -> onMediaClick(vh.getBindingAdapterPosition()));
+        clickable.setOnLongClickListener(v -> { onMediaLong(vh.getBindingAdapterPosition()); return true; });
+    }
+
+    private void bindMedia(MediaVH vh, Row r) {
+        MediaItem m = r.media;
+        boolean list = vh.name != null;
+        vh.image.setScaleType(thumbsOriginal && !list ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+        thumbs.load(m, vh.image);
+        if (list) {
+            vh.name.setText(m.name());
+            String info = fmtList.format(new java.util.Date(dateOf(m))) + "  ·  " + FileUtil.formatSize(m.size());
+            if (m.video) info += "  ·  ▶ " + (m.duration > 0 ? FileUtil.formatTime((int) m.duration) : "vidéo");
+            vh.info.setText(info);
+        } else if (m.video) {
+            vh.badge.setVisibility(View.VISIBLE);
+            vh.badge.setText(m.duration > 0 ? "▶ " + FileUtil.formatTime((int) m.duration) : "▶");
+        } else vh.badge.setVisibility(View.GONE);
+        vh.fav.setVisibility(Favorites.is(m.path) ? View.VISIBLE : list ? View.INVISIBLE : View.GONE);
+        boolean sel = selected.contains(m);
+        vh.dim.setVisibility(sel ? View.VISIBLE : View.GONE);
+        if (list) vh.itemView.setBackground(sel ? Ui.rect(this, Ui.accentA(0x22), 10) : null);
+        if (selecting) {
+            vh.check.setVisibility(View.VISIBLE);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            g.setColor(sel ? Ui.ACCENT : 0x55000000);
+            g.setStroke(dp(2), Color.WHITE);
+            vh.check.setBackground(g);
+            vh.check.setText(sel ? "✓" : "");
+        } else vh.check.setVisibility(list ? View.GONE : View.GONE);
     }
 }
