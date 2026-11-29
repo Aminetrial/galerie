@@ -2,51 +2,44 @@ package com.galerie.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.google.mlkit.vision.text.TextRecognition;
-import com.google.mlkit.vision.text.TextRecognizer;
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.Set;
 
-/** Tri des captures d'écran par pseudo : l'utilisateur associe des pseudos à des dossiers, puis lance l'analyse. */
+/** Tri automatique des captures d'écran par pseudo (le pseudo est deviné sur chaque image). */
 public class ScreenSortActivity extends Activity {
     private final Handler h = new Handler(Looper.getMainLooper());
-    private final ExecutorService bg = Executors.newSingleThreadExecutor();
 
-    private final List<ScreenSort.Rule> rules = new ArrayList<>();
-    private LinearLayout ruleBox, resultBox;
-    private TextView statusView;
+    private TextView sourceView, statusView;
     private ProgressBar progress;
-    private Button analyzeBtn, cancelBtn, moveBtn;
-    private volatile boolean cancel = false;
-    private TextView sourceView;
-    private String sourceDir; // null = automatique (dossiers « Screenshots » / « Capture »)
-    private boolean busy = false;
-    /** dossier -> captures à y ranger (résultat de la dernière analyse) */
-    private final Map<String, List<MediaItem>> plan = new LinkedHashMap<>();
+    private Button analyzeBtn, cancelBtn, moveBtn, singlesBtn;
+    private LinearLayout resultBox;
+    private String sourceDir;
+    private boolean moving = false;
+    private boolean includeSingles = false;
+    private final Set<String> unchecked = new HashSet<>();
+    private List<ScreenSort.Group> groups = new ArrayList<>();
+    private int shownForDone = -1;
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -66,7 +59,7 @@ public class ScreenSortActivity extends Activity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setBackgroundColor(Ui.BAR);
-        top.addView(Ui.iconButton(this, R.drawable.ic_back, v -> onBackPressed()), new LinearLayout.LayoutParams(dp(48), dp(56)));
+        top.addView(Ui.iconButton(this, R.drawable.ic_back, v -> finish()), new LinearLayout.LayoutParams(dp(48), dp(56)));
         TextView title = new TextView(this);
         title.setText("Trier les captures par pseudo");
         title.setTextColor(Ui.TEXT);
@@ -80,10 +73,9 @@ public class ScreenSortActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(dp(12), dp(12), dp(12), dp(24));
 
-        TextView info = card("L'appli lit le texte de chaque capture d'écran (sur le téléphone, sans Internet). "
-                + "Si un de vos pseudos y apparaît en entier, la capture est rangée dans le dossier associé, après votre confirmation. "
-                + "Seules les images du dossier à analyser sont concernées.");
-        col.addView(info, lp());
+        col.addView(card("L'appli lit chaque capture (sur le téléphone, sans Internet) et devine le pseudo affiché en haut "
+                + "(ou en bas pour les vidéos). Les pseudos identiques ou à une lettre près sont regroupés, un dossier par pseudo. "
+                + "Vous pouvez faire autre chose pendant l'analyse : elle continue, avec une notification. Rien ne bouge avant votre confirmation."), lp());
 
         col.addView(sectionTitle("Dossier à analyser"), lp());
         sourceDir = getSharedPreferences("galerie", MODE_PRIVATE).getString("ss_source", null);
@@ -96,19 +88,10 @@ public class ScreenSortActivity extends Activity {
         col.addView(sourceView, lp());
         updateSourceLabel();
 
-        col.addView(sectionTitle("Pseudos et dossiers"), lp());
-        ruleBox = new LinearLayout(this);
-        ruleBox.setOrientation(LinearLayout.VERTICAL);
-        col.addView(ruleBox, lp());
-        Button add = button("+ Ajouter un pseudo", false);
-        add.setOnClickListener(v -> askPseudo());
-        col.addView(add, lp(48));
-
         col.addView(sectionTitle("Analyse"), lp());
         analyzeBtn = button("Analyser les captures", true);
         analyzeBtn.setOnClickListener(v -> analyze());
         col.addView(analyzeBtn, lp(48));
-
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setVisibility(View.GONE);
         col.addView(progress, lp());
@@ -119,23 +102,44 @@ public class ScreenSortActivity extends Activity {
         col.addView(statusView, lp());
         cancelBtn = button("Arrêter", false);
         cancelBtn.setVisibility(View.GONE);
-        cancelBtn.setOnClickListener(v -> cancel = true);
+        cancelBtn.setOnClickListener(v -> {
+            ScreenSortService.State st = ScreenSortService.state;
+            if (st != null) st.cancelled = true;
+        });
         col.addView(cancelBtn, lp(44));
 
         resultBox = new LinearLayout(this);
         resultBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(resultBox, lp());
-        moveBtn = button("Déplacer", true);
+        singlesBtn = button("", false);
+        singlesBtn.setVisibility(View.GONE);
+        singlesBtn.setOnClickListener(v -> {
+            includeSingles = !includeSingles;
+            showResults();
+        });
+        col.addView(singlesBtn, lp(44));
+        moveBtn = button("Ranger", true);
         moveBtn.setVisibility(View.GONE);
-        moveBtn.setOnClickListener(v -> movePlan());
+        moveBtn.setOnClickListener(v -> confirmMove());
         col.addView(moveBtn, lp(48));
 
         sv.addView(col);
         root.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
+    }
 
-        rules.addAll(ScreenSort.loadRules(this));
-        refreshRules();
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ScreenSortService.listener = () -> h.post(this::render);
+        shownForDone = -1;
+        render();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        ScreenSortService.listener = null;
     }
 
     // ------------------------------------------------------------------ petits outils d'interface
@@ -184,9 +188,11 @@ public class ScreenSortActivity extends Activity {
         return b;
     }
 
+    // ------------------------------------------------------------------ dossier analysé
+
     private void updateSourceLabel() {
         if (sourceDir == null) {
-            sourceView.setText("Automatique : dossiers « Screenshots » / « Capture »\n(toucher pour choisir un autre dossier)");
+            sourceView.setText("Aucun dossier choisi\n(toucher pour choisir le dossier de vos captures)");
         } else {
             File d = new File(sourceDir);
             File pd = d.getParentFile();
@@ -194,298 +200,248 @@ public class ScreenSortActivity extends Activity {
         }
     }
 
-    private void saveSource(String dir) {
-        sourceDir = dir;
-        android.content.SharedPreferences.Editor e = getSharedPreferences("galerie", MODE_PRIVATE).edit();
-        if (dir == null) e.remove("ss_source"); else e.putString("ss_source", dir);
-        e.apply();
-        updateSourceLabel();
-        clearResults();
-    }
-
     private void chooseSource() {
-        if (busy) return;
-        new AlertDialog.Builder(this)
-                .setTitle("Dossier à analyser")
-                .setItems(new String[]{"Choisir un dossier…", "Automatique (Screenshots / Capture)"}, (d, which) -> {
-                    if (which == 1) { saveSource(null); return; }
-                    File start = sourceDir != null ? new File(sourceDir).getParentFile() : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
-                    FolderPicker.show(this, start, "Dossier à analyser", dest -> saveSource(dest.getAbsolutePath()));
-                })
-                .setNegativeButton("Annuler", null)
-                .show();
-    }
-
-    // ------------------------------------------------------------------ pseudos
-
-    private void refreshRules() {
-        ruleBox.removeAllViews();
-        if (rules.isEmpty()) {
-            ruleBox.addView(card("Aucun pseudo pour l'instant. Ajoutez-en un, puis choisissez le dossier où ranger ses captures."), lp());
-            return;
-        }
-        for (final ScreenSort.Rule r : rules) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(6), dp(4), dp(6));
-            row.setBackground(Ui.rect(this, Ui.CARD, 12));
-            LinearLayout txt = new LinearLayout(this);
-            txt.setOrientation(LinearLayout.VERTICAL);
-            TextView a = new TextView(this);
-            a.setText(r.pseudo);
-            a.setTextColor(Ui.TEXT);
-            a.setTextSize(16);
-            a.setTypeface(null, Typeface.BOLD);
-            txt.addView(a);
-            TextView b = new TextView(this);
-            File d = new File(r.dir);
-            File pd = d.getParentFile();
-            b.setText("→ " + (pd != null ? pd.getName() + "/" : "") + d.getName());
-            b.setTextColor(Ui.MUTED);
-            b.setTextSize(13);
-            txt.addView(b);
-            row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
-            row.addView(Ui.iconButton(this, R.drawable.ic_close, v -> {
-                rules.remove(r);
-                ScreenSort.saveRules(this, rules);
-                refreshRules();
-                clearResults();
-            }), new LinearLayout.LayoutParams(dp(48), dp(48)));
-            ruleBox.addView(row, lp());
-        }
-    }
-
-    private void askPseudo() {
-        final EditText et = new EditText(this);
-        et.setSingleLine(true);
-        et.setHint("Pseudo exact, tel qu'il s'affiche");
-        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        int pad = dp(20);
-        FrameLayoutHolder holder = new FrameLayoutHolder(et, pad);
-        new AlertDialog.Builder(this)
-                .setTitle("Nouveau pseudo")
-                .setView(holder.view)
-                .setPositiveButton("Choisir le dossier", (d, w) -> {
-                    final String p = et.getText().toString().trim();
-                    if (p.length() < 2) {
-                        Toast.makeText(this, "Pseudo trop court", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    for (ScreenSort.Rule r : rules) {
-                        if (r.folded.equals(ScreenSort.fold(p))) {
-                            Toast.makeText(this, "Ce pseudo existe déjà", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                    }
-                    File start = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
-                    FolderPicker.show(this, start, "Dossier pour « " + p + " »", dest -> {
-                        rules.add(new ScreenSort.Rule(p, dest.getAbsolutePath()));
-                        ScreenSort.saveRules(this, rules);
-                        refreshRules();
-                        clearResults();
-                    });
-                })
-                .setNegativeButton("Annuler", null)
-                .show();
-    }
-
-    /** Petit conteneur pour donner des marges au champ de texte d'une boîte de dialogue. */
-    private static final class FrameLayoutHolder {
-        final View view;
-
-        FrameLayoutHolder(EditText et, int pad) {
-            LinearLayout l = new LinearLayout(et.getContext());
-            l.setPadding(pad, pad / 2, pad, 0);
-            l.addView(et, new LinearLayout.LayoutParams(-1, -2));
-            view = l;
-        }
+        if (isRunning() || moving) return;
+        File start = sourceDir != null ? new File(sourceDir).getParentFile()
+                : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
+        FolderPicker.show(this, start, "Dossier à analyser", dest -> {
+            sourceDir = dest.getAbsolutePath();
+            getSharedPreferences("galerie", MODE_PRIVATE).edit().putString("ss_source", sourceDir).apply();
+            updateSourceLabel();
+            ScreenSortService.state = null;
+            render();
+        });
     }
 
     // ------------------------------------------------------------------ analyse
 
-    private void clearResults() {
-        plan.clear();
-        resultBox.removeAllViews();
-        moveBtn.setVisibility(View.GONE);
-        statusView.setText("");
-    }
-
-    private void setBusy(boolean b) {
-        busy = b;
-        analyzeBtn.setEnabled(!b);
-        cancelBtn.setVisibility(b ? View.VISIBLE : View.GONE);
-        progress.setVisibility(b ? View.VISIBLE : View.GONE);
+    private static boolean isRunning() {
+        ScreenSortService.State st = ScreenSortService.state;
+        return st != null && st.running;
     }
 
     private void analyze() {
-        if (busy) return;
-        if (rules.isEmpty()) {
-            Toast.makeText(this, "Ajoutez d'abord un pseudo", Toast.LENGTH_SHORT).show();
+        if (isRunning() || moving) return;
+        if (sourceDir == null) {
+            Toast.makeText(this, "Choisissez d'abord le dossier de vos captures", Toast.LENGTH_SHORT).show();
+            chooseSource();
             return;
         }
-        MediaRepo repo = MediaRepo.get();
-        if (!repo.loaded) {
+        if (!MediaRepo.get().loaded) {
             Toast.makeText(this, "La galerie n'est pas encore chargée, réessayez dans un instant", Toast.LENGTH_SHORT).show();
             return;
         }
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
+        }
         final List<MediaItem> items = new ArrayList<>();
-        final String src = sourceDir;
-        for (MediaItem m : new ArrayList<>(repo.all)) {
-            if (m.video) continue;
-            if (src == null ? ScreenSort.isScreenshot(m) : m.path.startsWith(src + "/")) items.add(m);
+        for (MediaItem m : MediaRepo.get().all) {
+            if (!m.video && m.path.startsWith(sourceDir + "/")) items.add(m);
         }
         if (items.isEmpty()) {
-            statusView.setText(src == null ? "Aucune capture d'écran trouvée (dossier « Screenshots » ou « Capture »). Choisissez le dossier à analyser ci-dessus." : "Aucune image dans ce dossier.");
+            statusView.setText("Aucune image dans ce dossier. Touchez le dossier ci-dessus pour en choisir un autre.");
             return;
         }
-        clearResults();
-        cancel = false;
-        setBusy(true);
-        progress.setMax(items.size());
-        progress.setProgress(0);
-        statusView.setText("Lecture des captures… 0 / " + items.size());
-        final List<ScreenSort.Rule> rs = new ArrayList<>(rules);
-
-        bg.execute(() -> {
-            final Map<String, String[]> cache = ScreenSort.loadCache(this);
-            final Map<String, List<MediaItem>> found = new LinkedHashMap<>();
-            final Map<String, Integer> perPseudo = new HashMap<>();
-            int unread = 0, none = 0, ambiguous = 0, already = 0;
-            TextRecognizer rec = null;
-            boolean cacheDirty = false;
-            try {
-                int done = 0;
-                for (MediaItem m : items) {
-                    if (cancel) break;
-                    done++;
-                    File f = new File(m.path);
-                    String mod = Long.toString(f.lastModified());
-                    String[] ce = cache.get(m.path);
-                    String text;
-                    if (ce != null && ce[0].equals(mod)) {
-                        text = ce[1];
-                    } else {
-                        text = null;
-                        try {
-                            if (rec == null) rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                            String raw = ScreenSort.ocr(rec, f);
-                            if (raw != null) {
-                                text = ScreenSort.fold(raw);
-                                cache.put(m.path, new String[]{mod, text});
-                                cacheDirty = true;
-                            }
-                        } catch (Throwable t) {
-                            text = null;
-                        }
-                    }
-                    if (text == null) {
-                        unread++;
-                    } else {
-                        boolean[] amb = {false};
-                        ScreenSort.Rule r = ScreenSort.match(text, rs, amb);
-                        if (r == null) {
-                            if (amb[0]) ambiguous++; else none++;
-                        } else {
-                            File parent = f.getParentFile();
-                            if (parent != null && parent.getAbsolutePath().equals(r.dir)) {
-                                already++;
-                            } else {
-                                List<MediaItem> l = found.get(r.dir);
-                                if (l == null) { l = new ArrayList<>(); found.put(r.dir, l); }
-                                l.add(m);
-                            }
-                        }
-                    }
-                    if (done % 5 == 0 || done == items.size()) {
-                        final int d = done;
-                        h.post(() -> {
-                            progress.setProgress(d);
-                            statusView.setText("Lecture des captures… " + d + " / " + items.size());
-                        });
-                    }
-                }
-            } finally {
-                if (rec != null) { try { rec.close(); } catch (Throwable ignored) { } }
-                if (cacheDirty) ScreenSort.saveCache(this, cache);
-            }
-            final boolean wasCancelled = cancel;
-            final int fUnread = unread, fNone = none, fAmb = ambiguous, fAlready = already;
-            h.post(() -> {
-                setBusy(false);
-                showResults(found, items.size(), fNone, fAmb, fUnread, fAlready, wasCancelled);
-            });
-        });
+        ScreenSortService.pendingItems = items;
+        unchecked.clear();
+        includeSingles = false;
+        groups = new ArrayList<>();
+        try {
+            ScreenSortService.start(this, sourceDir);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Impossible de lancer l'analyse", Toast.LENGTH_LONG).show();
+        }
+        h.postDelayed(this::render, 300);
     }
 
-    private void showResults(Map<String, List<MediaItem>> found, int total, int none, int amb, int unread, int already, boolean cancelled) {
-        plan.clear();
-        plan.putAll(found);
-        resultBox.removeAllViews();
-        int n = 0;
-        for (Map.Entry<String, List<MediaItem>> e : found.entrySet()) {
-            n += e.getValue().size();
-            File d = new File(e.getKey());
-            File pd = d.getParentFile();
-            TextView t = card(e.getValue().size() + (e.getValue().size() > 1 ? " captures" : " capture")
-                    + "  →  " + (pd != null ? pd.getName() + "/" : "") + d.getName());
-            t.setTextColor(Ui.TEXT);
-            t.setTextSize(15);
-            resultBox.addView(t, lp());
+    /** Met l'écran à jour d'après l'état de l'analyse (appelé souvent pendant la lecture). */
+    private void render() {
+        ScreenSortService.State st = ScreenSortService.state;
+        boolean running = st != null && st.running;
+        analyzeBtn.setEnabled(!running && !moving);
+        analyzeBtn.setAlpha(running || moving ? 0.5f : 1f);
+        cancelBtn.setVisibility(running ? View.VISIBLE : View.GONE);
+        progress.setVisibility(running ? View.VISIBLE : View.GONE);
+        if (moving) return;
+        if (st == null) {
+            statusView.setText("");
+            resultBox.removeAllViews();
+            moveBtn.setVisibility(View.GONE);
+            singlesBtn.setVisibility(View.GONE);
+            return;
         }
+        if (running) {
+            progress.setMax(Math.max(1, st.total));
+            progress.setProgress(st.done);
+            statusView.setText("Lecture des captures… " + st.done + " / " + st.total
+                    + "  ·  " + st.found.size() + " avec un pseudo\nVous pouvez quitter cet écran, l'analyse continue.");
+            resultBox.removeAllViews();
+            moveBtn.setVisibility(View.GONE);
+            singlesBtn.setVisibility(View.GONE);
+            return;
+        }
+        if (st.finished && shownForDone != st.done) {
+            shownForDone = st.done;
+            Map<MediaItem, String> copy;
+            synchronized (st.found) { copy = new HashMap<>(st.found); }
+            groups = ScreenSort.group(copy);
+            showResults();
+        }
+    }
+
+    private File destFor(ScreenSort.Group g) {
+        return new File(sourceDir, g.name);
+    }
+
+    private void showResults() {
+        ScreenSortService.State st = ScreenSortService.state;
+        if (st == null) return;
+        resultBox.removeAllViews();
+        int toMove = 0, singles = 0, already = 0, shownGroups = 0;
+        for (final ScreenSort.Group g : groups) {
+            if (g.items.size() < 2) { singles++; if (!includeSingles) continue; }
+            File dest = destFor(g);
+            int movable = 0;
+            for (MediaItem m : g.items) {
+                File p = new File(m.path).getParentFile();
+                if (p != null && p.equals(dest)) already++; else movable++;
+            }
+            if (movable == 0) continue;
+            shownGroups++;
+            final boolean on = !unchecked.contains(g.name);
+            if (on) toMove += movable;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(Ui.rect(this, Ui.CARD, 12));
+            TextView box = new TextView(this);
+            box.setText(on ? "☑" : "☐");
+            box.setTextSize(24);
+            box.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
+            box.setGravity(Gravity.CENTER);
+            box.setOnClickListener(v -> {
+                if (on) unchecked.add(g.name); else unchecked.remove(g.name);
+                showResults();
+            });
+            row.addView(box, new LinearLayout.LayoutParams(dp(52), dp(56)));
+            LinearLayout txt = new LinearLayout(this);
+            txt.setOrientation(LinearLayout.VERTICAL);
+            txt.setPadding(0, dp(8), dp(12), dp(8));
+            TextView a = new TextView(this);
+            a.setText(g.name + "  ·  " + movable + (movable > 1 ? " captures" : " capture"));
+            a.setTextColor(on ? Ui.TEXT : Ui.MUTED);
+            a.setTextSize(16);
+            a.setTypeface(null, Typeface.BOLD);
+            txt.addView(a);
+            TextView b = new TextView(this);
+            b.setText("Toucher pour voir les captures");
+            b.setTextColor(Ui.MUTED);
+            b.setTextSize(12);
+            txt.addView(b);
+            txt.setOnClickListener(v -> openViewer(g));
+            row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+            resultBox.addView(row, lp());
+        }
+
         StringBuilder sb = new StringBuilder();
-        sb.append(cancelled ? "Analyse arrêtée. " : "Analyse terminée. ");
-        sb.append(total).append(total > 1 ? " captures lues" : " capture lue");
-        if (already > 0) sb.append(" · ").append(already).append(" déjà bien rangées");
-        if (none > 0) sb.append(" · ").append(none).append(" sans pseudo connu");
-        if (amb > 0) sb.append(" · ").append(amb).append(" avec plusieurs pseudos de dossiers différents (laissées)");
-        if (unread > 0) sb.append(" · ").append(unread).append(" illisibles");
+        sb.append(st.cancelled ? "Analyse arrêtée. " : "Analyse terminée. ");
+        sb.append(st.done).append(" captures lues : ").append(st.found.size()).append(" avec un pseudo");
+        if (st.none > 0) sb.append(", ").append(st.none).append(" sans pseudo trouvé");
+        if (st.unread > 0) sb.append(", ").append(st.unread).append(" illisibles");
         sb.append('.');
+        if (already > 0) sb.append(" ").append(already).append(" déjà dans le bon dossier.");
+        if (shownGroups == 0) sb.append("\nRien à ranger.");
+        else sb.append("\nDécochez un pseudo pour le laisser en place.");
         statusView.setText(sb.toString());
-        if (n > 0) {
-            moveBtn.setText("Déplacer " + n + (n > 1 ? " captures" : " capture"));
+
+        if (singles > 0) {
+            singlesBtn.setText(includeSingles ? "Masquer les pseudos vus une seule fois (" + singles + ")"
+                    : "Afficher aussi les pseudos vus une seule fois (" + singles + ")");
+            singlesBtn.setVisibility(View.VISIBLE);
+        } else {
+            singlesBtn.setVisibility(View.GONE);
+        }
+        if (toMove > 0) {
+            moveBtn.setText("Ranger " + toMove + (toMove > 1 ? " captures" : " capture"));
             moveBtn.setVisibility(View.VISIBLE);
         } else {
             moveBtn.setVisibility(View.GONE);
         }
     }
 
-    // ------------------------------------------------------------------ déplacement
+    private void openViewer(ScreenSort.Group g) {
+        ArrayList<String> paths = new ArrayList<>();
+        for (MediaItem m : g.items) if (new File(m.path).exists()) paths.add(m.path);
+        if (paths.isEmpty()) return;
+        ViewerActivity.sPaths = paths;
+        Intent it = new Intent(this, ViewerActivity.class);
+        it.putExtra("index", 0);
+        it.putExtra("random", false);
+        startActivity(it);
+    }
 
-    private void movePlan() {
-        if (busy || plan.isEmpty()) return;
-        StringBuilder sb = new StringBuilder();
+    // ------------------------------------------------------------------ rangement
+
+    /** Groupes cochés -> {dossier, captures à déplacer} */
+    private List<Object[]> selectedWork() {
+        List<Object[]> work = new ArrayList<>();
+        for (ScreenSort.Group g : groups) {
+            if (g.items.size() < 2 && !includeSingles) continue;
+            if (unchecked.contains(g.name)) continue;
+            File dest = destFor(g);
+            List<MediaItem> l = new ArrayList<>();
+            for (MediaItem m : g.items) {
+                File p = new File(m.path).getParentFile();
+                if (p == null || !p.equals(dest)) l.add(m);
+            }
+            if (!l.isEmpty()) work.add(new Object[]{dest, l});
+        }
+        return work;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void confirmMove() {
+        final List<Object[]> work = selectedWork();
+        if (work.isEmpty()) return;
         int n = 0;
-        for (Map.Entry<String, List<MediaItem>> e : plan.entrySet()) {
-            n += e.getValue().size();
-            File d = new File(e.getKey());
-            sb.append("• ").append(e.getValue().size()).append("  →  ").append(d.getName()).append('\n');
+        StringBuilder sb = new StringBuilder();
+        for (Object[] w : work) {
+            List<MediaItem> l = (List<MediaItem>) w[1];
+            n += l.size();
+            if (sb.length() < 1500) sb.append("• ").append(l.size()).append("  →  ").append(((File) w[0]).getName()).append('\n');
         }
         new AlertDialog.Builder(this)
-                .setTitle("Déplacer " + n + (n > 1 ? " captures ?" : " capture ?"))
-                .setMessage(sb.toString())
-                .setPositiveButton("Déplacer", (d, w) -> doMove())
+                .setTitle("Ranger " + n + (n > 1 ? " captures ?" : " capture ?"))
+                .setMessage("Un dossier par pseudo, dans « " + new File(sourceDir).getName() + " » :\n\n" + sb)
+                .setPositiveButton("Ranger", (d, w) -> doMove(work))
                 .setNegativeButton("Annuler", null)
                 .show();
     }
 
-    private void doMove() {
-        if (busy || plan.isEmpty()) return;
-        setBusy(true);
+    @SuppressWarnings("unchecked")
+    private void doMove(final List<Object[]> work) {
+        if (moving) return;
+        moving = true;
+        progress.setVisibility(View.VISIBLE);
         progress.setIndeterminate(true);
-        statusView.setText("Déplacement…");
+        statusView.setText("Rangement…");
         moveBtn.setVisibility(View.GONE);
-        final Map<String, List<MediaItem>> work = new LinkedHashMap<>(plan);
-        bg.execute(() -> {
+        singlesBtn.setVisibility(View.GONE);
+        resultBox.removeAllViews();
+        new Thread(() -> {
             final List<MediaItem> moved = new ArrayList<>();
             final List<String> oldPaths = new ArrayList<>();
             final List<String> newPaths = new ArrayList<>();
             int failed = 0;
-            for (Map.Entry<String, List<MediaItem>> e : work.entrySet()) {
-                File dest = new File(e.getKey());
-                if (!dest.isDirectory() && !dest.mkdirs()) { failed += e.getValue().size(); continue; }
-                for (MediaItem m : e.getValue()) {
+            for (Object[] w : work) {
+                File dest = (File) w[0];
+                List<MediaItem> l = (List<MediaItem>) w[1];
+                if (!dest.isDirectory() && !dest.mkdirs()) { failed += l.size(); continue; }
+                for (MediaItem m : l) {
                     File src = new File(m.path);
+                    if (!src.exists()) { failed++; continue; }
                     File dst = FileUtil.uniqueFile(dest, src.getName());
                     if (src.renameTo(dst) || FileUtil.copyThenDelete(src, dst)) {
                         moved.add(m);
@@ -496,6 +452,7 @@ public class ScreenSortActivity extends Activity {
                     }
                 }
             }
+            ScreenSort.renameInCache(getApplicationContext(), oldPaths, newPaths);
             final int fFailed = failed;
             h.post(() -> {
                 MediaRepo repo = MediaRepo.get();
@@ -505,27 +462,21 @@ public class ScreenSortActivity extends Activity {
                 touched.addAll(newPaths);
                 MediaRepo.scan(this, touched);
                 repo.dirty = true;
+                moving = false;
                 progress.setIndeterminate(false);
-                setBusy(false);
-                plan.clear();
-                resultBox.removeAllViews();
-                statusView.setText(moved.size() + (moved.size() > 1 ? " captures déplacées" : " capture déplacée")
+                ScreenSortService.state = null;
+                groups = new ArrayList<>();
+                render();
+                statusView.setText(moved.size() + (moved.size() > 1 ? " captures rangées" : " capture rangée")
                         + (fFailed > 0 ? " · " + fFailed + " impossible(s) à déplacer" : "") + ".");
             });
-        });
+        }, "rangement").start();
     }
 
     @Override
-    protected void onDestroy() {
-        cancel = true;
-        super.onDestroy();
-        h.removeCallbacksAndMessages(null);
-        bg.shutdown();
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (busy) { cancel = true; return; }
-        super.onBackPressed();
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        shownForDone = -1;
+        render();
     }
 }

@@ -1281,7 +1281,7 @@ public class MainActivity extends Activity {
                 () -> MediaEdit.saveModeName(MediaEdit.saveMode(this)), this::chooseEditSave);
 
         section("Captures d'écran");
-        actionRow("Trier par pseudo", "Lit le texte des captures d'écran et range chacune dans le dossier du pseudo qu'elle contient. Vous enregistrez les pseudos et leur dossier, puis vous validez avant tout déplacement.",
+        actionRow("Trier par pseudo", "Devine le pseudo affiché sur chaque capture d'écran et range les captures dans un dossier par pseudo. Continue en arrière-plan ; vous validez avant tout déplacement.",
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
 
         section("Onglets");

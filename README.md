@@ -140,3 +140,10 @@ Réglages → Captures d'écran → **Trier par pseudo**.
 
 ## v44 — correctif de compilation
 La compilation de la v42/v43 échouait à l'étape `checkReleaseDuplicateClasses` (classes Kotlin en double, tirées par ML Kit). Correction : `kotlin-bom` dans `app/build.gradle` pour aligner les versions.
+
+## v45 — tri des captures automatique (sans liste de pseudos)
+- Plus besoin d'ajouter les pseudos : l'appli **devine** le pseudo de chaque capture (le mot qui ressemble à un pseudo — lettres, chiffres, « _ », « . » — tout en haut de l'image, sous la barre d'état, ou en bas pour les reels/vidéos ; les mots courants et les noms d'applis sont ignorés).
+- Les pseudos identiques, ou à une lettre près (lettre mal lue) pour les pseudos de 6 lettres et plus, sont regroupés ; le dossier prend l'écriture la plus fréquente et est créé **dans le dossier analysé** (ex. `Pictures/instagram/lucas_92`).
+- Résultat : une ligne par pseudo avec case à cocher et nombre de captures ; toucher la ligne ouvre ces captures dans le lecteur pour vérifier. Les pseudos vus une seule fois sont masqués par défaut (bouton pour les afficher). « Ranger N captures » → confirmation → déplacement.
+- Plus rapide : image réduite (1700 px max) et deux lectures en parallèle ; les lectures sont mémorisées (`pseudo_cache.tsv`) et suivent les fichiers déplacés.
+- **Continue en arrière-plan** (service avec notification et barre de progression) : on peut changer d'appli ; une notification « Analyse terminée » ramène à l'écran de tri. Nouvelles permissions : `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS` (demandée au 1er lancement d'analyse sur Android 13+).
