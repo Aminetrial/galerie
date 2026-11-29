@@ -1290,26 +1290,62 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** Fenêtre de progression réelle : « Suppression… 120 / 5235 » ; la tâche tourne hors du fil principal. */
+    private void runWithProgress(final String title, final int total,
+                                 final java.util.function.Consumer<java.util.function.IntConsumer> work,
+                                 final Runnable after) {
+        final TextView msg = new TextView(this);
+        msg.setTextColor(Ui.TEXT);
+        msg.setTextSize(15);
+        msg.setText(title + " 0 / " + total);
+        final ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(Math.max(1, total));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(16), dp(20), dp(8));
+        box.addView(msg);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+        bl.setMargins(0, dp(12), 0, 0);
+        box.addView(bar, bl);
+        final AlertDialog dlg = new AlertDialog.Builder(this).setView(box).setCancelable(false).show();
+        bg.execute(() -> {
+            try {
+                work.accept(done -> post(() -> {
+                    bar.setProgress(done);
+                    msg.setText(title + " " + done + " / " + total);
+                }));
+            } catch (Throwable t) {
+                post(() -> toast("Erreur : " + t));
+            }
+            post(() -> {
+                try { dlg.dismiss(); } catch (Throwable ignored) { }
+                if (after != null) after.run();
+            });
+        });
+    }
+
     private void deleteAlbumsWithFiles(final List<String> dirs) {
         final List<MediaItem> items = mediaIn(dirs);
         endSelection();
-        runBusy(() -> {
+        runWithProgress("Suppression…", items.size(), tick -> {
+            int i = 0;
             for (MediaItem m : items) {
                 File f = new File(m.path);
                 if (Trash.moveToTrash(f) || !f.exists()) MediaRepo.deleteFromMediaStore(this, m);
+                i++;
+                if (i % 10 == 0 || i == items.size()) tick.accept(i);
             }
             for (String d : dirs) FileUtil.deleteRecursive(new File(d));
-            post(() -> {
-                List<String> touched = new ArrayList<>();
-                for (String d : dirs) {
-                    Pins.moved(this, d, null);
-                    touched.addAll(repo.folderChanged(this, d, null));
-                    if (d.equals(openAlbum)) openAlbum = null;
-                }
-                MediaRepo.scan(this, touched);
-                rebuildRows();
-                toast(dirs.size() + (dirs.size() > 1 ? " dossiers supprimés" : " dossier supprimé") + " · photos et vidéos à la corbeille");
-            });
+        }, () -> {
+            List<String> touched = new ArrayList<>();
+            for (String d : dirs) {
+                Pins.moved(this, d, null);
+                touched.addAll(repo.folderChanged(this, d, null));
+                if (d.equals(openAlbum)) openAlbum = null;
+            }
+            MediaRepo.scan(this, touched);
+            rebuildRows();
+            toast(dirs.size() + (dirs.size() > 1 ? " dossiers supprimés" : " dossier supprimé") + " · photos et vidéos à la corbeille");
         });
     }
 
@@ -1331,11 +1367,14 @@ public class MainActivity extends Activity {
     private void deleteAlbumsKeepFiles(final List<String> dirs, final File dest) {
         final List<MediaItem> items = mediaIn(dirs);
         endSelection();
-        runBusy(() -> {
-            final List<MediaItem> moved = new ArrayList<>();
-            final List<String> newPaths = new ArrayList<>();
-            final List<String> oldPaths = new ArrayList<>();
-            int failed = 0;
+        final List<MediaItem> moved = new ArrayList<>();
+        final List<String> newPaths = new ArrayList<>();
+        final List<String> oldPaths = new ArrayList<>();
+        final List<String> removedDirs = new ArrayList<>();
+        final int[] failed = {0};
+        final int[] kept = {0};
+        runWithProgress("Déplacement…", items.size(), tick -> {
+            int i = 0;
             for (MediaItem m : items) {
                 File src = new File(m.path);
                 File dst = FileUtil.uniqueFile(dest, src.getName());
@@ -1343,35 +1382,33 @@ public class MainActivity extends Activity {
                     moved.add(m);
                     oldPaths.add(m.path);
                     newPaths.add(dst.getAbsolutePath());
-                } else failed++;
+                } else failed[0]++;
+                i++;
+                if (i % 10 == 0 || i == items.size()) tick.accept(i);
             }
-            int kept = 0;
-            final List<String> removedDirs = new ArrayList<>();
             for (String d : dirs) {
                 File f = new File(d);
-                if (deleteEmptyDirs(f) || !f.exists()) removedDirs.add(d); else kept++;
+                if (deleteEmptyDirs(f) || !f.exists()) removedDirs.add(d); else kept[0]++;
             }
-            final int fFailed = failed, fKept = kept;
-            post(() -> {
-                for (int i = 0; i < moved.size(); i++) {
-                    thumbs.forget(oldPaths.get(i));
-                    repo.moved(moved.get(i), newPaths.get(i));
-                }
-                for (String d : removedDirs) {
-                    Pins.moved(this, d, null);
-                    if (d.equals(openAlbum)) openAlbum = null;
-                }
-                repo.rebuildAlbums(this);
-                List<String> touched = new ArrayList<>(oldPaths);
-                touched.addAll(newPaths);
-                MediaRepo.scan(this, touched);
-                rebuildRows();
-                String msg = moved.size() + " photos et vidéos mises dans « " + dest.getName() + " »";
-                if (!removedDirs.isEmpty()) msg += " · " + removedDirs.size() + (removedDirs.size() > 1 ? " dossiers supprimés" : " dossier supprimé");
-                if (fKept > 0) msg += " · " + fKept + " gardé(s) : ils contiennent d'autres fichiers";
-                if (fFailed > 0) msg += " · " + fFailed + " impossible(s) à déplacer";
-                Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
-            });
+        }, () -> {
+            for (int i = 0; i < moved.size(); i++) {
+                thumbs.forget(oldPaths.get(i));
+                repo.moved(moved.get(i), newPaths.get(i));
+            }
+            for (String d : removedDirs) {
+                Pins.moved(this, d, null);
+                if (d.equals(openAlbum)) openAlbum = null;
+            }
+            repo.rebuildAlbums(this);
+            List<String> touched = new ArrayList<>(oldPaths);
+            touched.addAll(newPaths);
+            MediaRepo.scan(this, touched);
+            rebuildRows();
+            String msg = moved.size() + " photos et vidéos mises dans « " + dest.getName() + " »";
+            if (!removedDirs.isEmpty()) msg += " · " + removedDirs.size() + (removedDirs.size() > 1 ? " dossiers supprimés" : " dossier supprimé");
+            if (kept[0] > 0) msg += " · " + kept[0] + " gardé(s) : ils contiennent d'autres fichiers";
+            if (failed[0] > 0) msg += " · " + failed[0] + " impossible(s) à déplacer";
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
         });
     }
 

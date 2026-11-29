@@ -178,3 +178,6 @@ Si le pseudo d'une capture correspond à un dossier qui existe déjà dans la ga
 - **Corriger une ligne** (toucher le nom ✎) : Renommer le dossier, Choisir un dossier existant, **Fusionner avec un autre pseudo**, Revenir au dossier proposé. Ces choix sont mémorisés (`pseudo_dest.tsv`) et s'appliquent aux prochaines captures du même pseudo.
 - **Lecture automatique des nouvelles captures** (activée par défaut, case dans l'écran) : Android réveille l'appli quand une image arrive ; elle lit les nouvelles captures du dossier et envoie une notification « N nouvelles captures prêtes à ranger ». Rien ne bouge sans vous.
 - **Meilleure lecture** : seules les bandes du haut et du bas de l'image sont lues, agrandies (petits textes mieux reconnus) ; si le pseudo n'est pas sûr, 2e lecture en gris contrasté (captures pâles en plein jour, floues). Les durées (« 9 min », « 3 h », « 2 sem »…) et d'autres mots d'interface sont ignorés ; un très gros texte (titre) compte moins. Les anciennes lectures sont refaites une fois avec la nouvelle méthode (`pseudo_cache2.tsv`).
+
+## v53 — suppression de dossiers avec progression réelle
+« Supprimer » (un ou plusieurs dossiers, avec ou sans leurs photos) affiche maintenant **« Suppression… 120 / 5235 »** avec une barre qui avance, comme la corbeille. Même chose pour « Garder les photos » (« Déplacement… »).
