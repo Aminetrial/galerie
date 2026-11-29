@@ -37,16 +37,20 @@ public final class FolderMerge {
     public static List<Pair> suggestions(Context c, List<MediaRepo.Album> albums) {
         Set<String> ignored = c.getSharedPreferences("galerie", Context.MODE_PRIVATE).getStringSet("merge_ignore", new HashSet<>());
         List<Pair> out = new ArrayList<>();
-        for (int i = 0; i < albums.size(); i++) {
-            for (int j = i + 1; j < albums.size(); j++) {
+        int n = albums.size();
+        String[] keys = new String[n];
+        for (int i = 0; i < n; i++) keys[i] = key(albums.get(i).name);
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
                 MediaRepo.Album a = albums.get(i), b = albums.get(j);
-                if (a.path.startsWith(b.path + "/") || b.path.startsWith(a.path + "/")) continue;
-                String ka = key(a.name), kb = key(b.name);
+                String ka = keys[i], kb = keys[j];
                 if (ka.isEmpty() || kb.isEmpty()) continue;
+                // filtre rapide : longueurs trop différentes = pas de suggestion (évite la distance inutile)
+                if (Math.abs(ka.length() - kb.length()) > 1) continue;
                 boolean same = ka.equals(kb);
-                boolean near = !same && Math.min(ka.length(), kb.length()) >= 6
-                        && Math.abs(ka.length() - kb.length()) <= 1 && ScreenSort.distance(ka, kb) <= 1;
+                boolean near = !same && Math.min(ka.length(), kb.length()) >= 6 && ScreenSort.distance(ka, kb) <= 1;
                 if (!same && !near) continue;
+                if (a.path.startsWith(b.path + "/") || b.path.startsWith(a.path + "/")) continue;
                 if (ignored.contains(pairId(a.path, b.path))) continue;
                 out.add(new Pair(a, b));
             }

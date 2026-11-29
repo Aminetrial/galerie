@@ -57,6 +57,7 @@ public class ScreenSortActivity extends Activity {
         final List<Row> rows = new ArrayList<>();
         final List<MediaItem> toRead = new ArrayList<>();
         final List<MediaItem> unknown = new ArrayList<>();   // captures sans pseudo lisible
+        final List<FolderMerge.Pair> pairs = new ArrayList<>(); // suggestions de fusion (calculées hors fil principal)
         int total, withPseudo, none, ignored;
     }
 
@@ -353,12 +354,25 @@ public class ScreenSortActivity extends Activity {
             if (prev == null || (!prev.startsWith(src + "/") && a.path.startsWith(src + "/"))) existing.put(k, a.path);
         }
         final android.content.Context app = getApplicationContext();
+        final List<MediaRepo.Album> albumsCopy = new ArrayList<>(MediaRepo.get().albums);
         new Thread(() -> {
-            final Result r = build(app, src, items, existing);
+            Result r = null;
+            String err = null;
+            try {
+                r = build(app, src, items, existing, albumsCopy);
+            } catch (Throwable t) {
+                err = t.toString();
+            }
+            final Result fr = r;
+            final String ferr = err;
             h.post(() -> {
                 if (token != computeToken || isFinishing()) return;
                 computing = false;
-                result = r;
+                if (fr == null) {
+                    statusView.setText("La liste n'a pas pu être préparée (" + ferr + ").\nTouchez « Lire les captures » ou revenez à l'écran pour réessayer.");
+                    return;
+                }
+                result = fr;
                 showResults();
             });
         }, "tri-liste").start();
@@ -394,7 +408,8 @@ public class ScreenSortActivity extends Activity {
         return null;
     }
 
-    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing) {
+    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing,
+                                List<MediaRepo.Album> albums) {
         Result res = new Result();
         res.total = items.size();
         Map<String, String[]> cache = ScreenSort.loadCache(c);
@@ -450,6 +465,7 @@ public class ScreenSortActivity extends Activity {
             return b.items.size() - a.items.size();
         });
         res.rows.addAll(rows);
+        res.pairs.addAll(FolderMerge.suggestions(c, albums));
         return res;
     }
 
@@ -519,7 +535,7 @@ public class ScreenSortActivity extends Activity {
             int n = result.toRead.size();
             analyzeBtn.setText(n > 0 ? "Lire " + n + (n > 1 ? " captures pas encore lues" : " capture pas encore lue") : "Toutes les captures sont lues");
             analyzeBtn.setAlpha(n > 0 ? 1f : 0.5f);
-            List<FolderMerge.Pair> sug = FolderMerge.suggestions(this, MediaRepo.get().albums);
+            List<FolderMerge.Pair> sug = result.pairs;
             if (!sug.isEmpty()) {
                 TextView t = new TextView(this);
                 t.setText("DOSSIERS QUI SE RESSEMBLENT");
