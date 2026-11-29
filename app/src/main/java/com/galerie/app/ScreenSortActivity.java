@@ -108,6 +108,14 @@ public class ScreenSortActivity extends Activity {
         });
         col.addView(cancelBtn, lp(44));
 
+        TextView batt = new TextView(this);
+        batt.setText("L'analyse s'arrête quand vous quittez ? Touchez ici → batterie « Pas de restrictions »");
+        batt.setTextColor(Ui.ACCENT);
+        batt.setTextSize(13);
+        batt.setPadding(dp(4), dp(6), dp(4), dp(6));
+        batt.setOnClickListener(v -> openBatterySettings());
+        col.addView(batt, lp());
+
         resultBox = new LinearLayout(this);
         resultBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(resultBox, lp());
@@ -235,6 +243,7 @@ public class ScreenSortActivity extends Activity {
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
         }
+        if (askBatteryOnce()) return;
         final List<MediaItem> items = new ArrayList<>();
         for (MediaItem m : MediaRepo.get().all) {
             if (!m.video && m.path.startsWith(sourceDir + "/")) items.add(m);
@@ -253,6 +262,40 @@ public class ScreenSortActivity extends Activity {
             Toast.makeText(this, "Impossible de lancer l'analyse", Toast.LENGTH_LONG).show();
         }
         h.postDelayed(this::render, 300);
+    }
+
+    /**
+     * Les téléphones (Xiaomi surtout) gèlent les applis quittées pour économiser la batterie.
+     * Renvoie true si une fenêtre a été affichée (l'analyse sera lancée depuis la fenêtre).
+     */
+    private boolean askBatteryOnce() {
+        if (Build.VERSION.SDK_INT < 23) return false;
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return false;
+        final android.content.SharedPreferences sp = getSharedPreferences("galerie", MODE_PRIVATE);
+        if (sp.getBoolean("ss_battery_asked", false)) return false;
+        sp.edit().putBoolean("ss_battery_asked", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Continuer en arrière-plan")
+                .setMessage("Pour que l'analyse continue quand vous quittez l'appli, autorisez Galerie à fonctionner sans restriction de batterie.\n\n"
+                        + "Sur Xiaomi : Économiseur de batterie → « Pas de restrictions ».")
+                .setPositiveButton("Autoriser", (d, w) -> openBatterySettings())
+                .setNegativeButton("Lancer quand même", (d, w) -> analyze())
+                .show();
+        return true;
+    }
+
+    private void openBatterySettings() {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+            return;
+        } catch (Throwable ignored) { }
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getPackageName())));
+        } catch (Throwable ignored) { }
     }
 
     /** Met l'écran à jour d'après l'état de l'analyse (appelé souvent pendant la lecture). */

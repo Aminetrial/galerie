@@ -116,6 +116,15 @@ public class ScreenSortService extends Service {
     private void run(final State st) {
         final Context ctx = getApplicationContext();
         TextRecognizer[] recs = new TextRecognizer[2];
+        // garde le processeur éveillé même écran éteint / appli quittée
+        android.os.PowerManager.WakeLock wl = null;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null) {
+                wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "galerie:tri");
+                wl.acquire(3 * 60 * 60 * 1000L);
+            }
+        } catch (Throwable ignored) { }
         try {
             final List<MediaItem> items = new ArrayList<>();
             List<MediaItem> pre = pendingItems;
@@ -167,6 +176,12 @@ public class ScreenSortService extends Service {
                         st.none = none.get();
                         if (dn % 3 == 0 || dn == items.size()) fire();
                         if (dn % 10 == 0) notifyRun("Lecture… " + dn + " / " + items.size(), dn, items.size());
+                        // sauvegarde régulière : si Android coupe l'appli, rien n'est à relire au prochain lancement
+                        if (dn % 25 == 0) {
+                            boolean dirty;
+                            synchronized (cacheDirty) { dirty = cacheDirty[0]; cacheDirty[0] = false; }
+                            if (dirty) ScreenSort.saveCache(ctx, new java.util.HashMap<>(cache));
+                        }
                     }
                 }, "tri-captures-" + w);
                 ws[w].start();
@@ -177,6 +192,7 @@ public class ScreenSortService extends Service {
             st.unread = Math.max(st.unread, 1);
         } finally {
             for (TextRecognizer r : recs) if (r != null) { try { r.close(); } catch (Throwable ignored) { } }
+            if (wl != null) { try { if (wl.isHeld()) wl.release(); } catch (Throwable ignored) { } }
             st.running = false;
             st.finished = true;
             stopForeground(true);

@@ -147,3 +147,6 @@ La compilation de la v42/v43 échouait à l'étape `checkReleaseDuplicateClasses
 - Résultat : une ligne par pseudo avec case à cocher et nombre de captures ; toucher la ligne ouvre ces captures dans le lecteur pour vérifier. Les pseudos vus une seule fois sont masqués par défaut (bouton pour les afficher). « Ranger N captures » → confirmation → déplacement.
 - Plus rapide : image réduite (1700 px max) et deux lectures en parallèle ; les lectures sont mémorisées (`pseudo_cache.tsv`) et suivent les fichiers déplacés.
 - **Continue en arrière-plan** (service avec notification et barre de progression) : on peut changer d'appli ; une notification « Analyse terminée » ramène à l'écran de tri. Nouvelles permissions : `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `POST_NOTIFICATIONS` (demandée au 1er lancement d'analyse sur Android 13+).
+
+## v46 — l'analyse continue vraiment en arrière-plan
+L'analyse s'arrêtait quelques secondes après avoir quitté l'appli (le téléphone gelait l'appli pour la batterie). Maintenant : verrou de réveil pendant l'analyse, et au 1er lancement une fenêtre propose d'autoriser Galerie sans restriction de batterie (lien aussi sous le bouton « Analyser »). Les lectures sont sauvegardées toutes les 25 captures : si Android coupe quand même l'appli, relancer l'analyse reprend presque là où elle en était.
