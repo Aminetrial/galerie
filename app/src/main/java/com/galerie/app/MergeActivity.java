@@ -1,0 +1,436 @@
+package com.galerie.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Fusion de dossiers, au choix : on coche les dossiers que l'on veut (proposés ou non), on peut voir leur contenu,
+ * puis « Fusionner » réunit tout dans le dossier dont on garde le nom.
+ * En haut : les groupes aux noms proches trouvés automatiquement. En bas : tous les autres dossiers.
+ */
+public class MergeActivity extends Activity {
+    private final Handler h = new Handler(Looper.getMainLooper());
+
+    private static final int T_HEADER = 0, T_FOLDER = 1;
+
+    /** Une ligne de la liste : un titre de section, ou un dossier. */
+    private static final class Item {
+        final int type;
+        final String title;              // pour un titre
+        final FolderMerge.Group group;   // pour un titre de groupe (bouton « Ignorer »), sinon null
+        final MediaRepo.Album album;     // pour un dossier
+
+        Item(String title, FolderMerge.Group g) { type = T_HEADER; this.title = title; group = g; album = null; }
+        Item(MediaRepo.Album a) { type = T_FOLDER; title = null; group = null; album = a; }
+    }
+
+    private ThumbLoader thumbs;
+    private RecyclerView list;
+    private Adapter adapter;
+    private TextView statusView;
+    private ProgressBar progress;
+    private Button mergeBtn;
+    private EditText search;
+    private final List<Item> items = new ArrayList<>();
+    private final Set<String> checked = new LinkedHashSet<>();
+    private List<FolderMerge.Group> groups = new ArrayList<>();
+    private boolean busy = false;
+    private int token = 0;
+
+    private int dp(int v) { return Ui.dp(this, v); }
+
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        CrashLog.start(this);
+        getWindow().setStatusBarColor(Ui.BAR);
+        getWindow().setNavigationBarColor(Ui.BAR);
+        thumbs = new ThumbLoader(this);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        root.setFitsSystemWindows(true);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(Ui.BAR);
+        top.addView(Ui.iconButton(this, R.drawable.ic_back, v -> finish()), new LinearLayout.LayoutParams(dp(48), dp(56)));
+        TextView title = new TextView(this);
+        title.setText("Fusionner des dossiers");
+        title.setTextColor(Ui.TEXT);
+        title.setTextSize(19);
+        title.setTypeface(null, Typeface.BOLD);
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
+
+        search = new EditText(this);
+        search.setHint("Chercher un dossier…");
+        search.setHintTextColor(Ui.MUTED);
+        search.setTextColor(Ui.TEXT);
+        search.setTextSize(15);
+        search.setSingleLine(true);
+        search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setBackground(Ui.rect(this, Ui.CARD, 20));
+        search.setPadding(dp(16), dp(10), dp(16), dp(10));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) { buildItems(); }
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.setMargins(dp(12), dp(8), dp(12), dp(4));
+        root.addView(search, sp);
+
+        statusView = new TextView(this);
+        statusView.setTextColor(Ui.MUTED);
+        statusView.setTextSize(13);
+        statusView.setPadding(dp(16), dp(2), dp(16), dp(2));
+        statusView.setText("Cochez les dossiers à réunir. Touchez un dossier pour voir ce qu'il contient.");
+        root.addView(statusView, new LinearLayout.LayoutParams(-1, -2));
+
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setVisibility(View.GONE);
+        root.addView(progress, new LinearLayout.LayoutParams(-1, -2));
+
+        list = new RecyclerView(this);
+        list.setLayoutManager(new LinearLayoutManager(this));
+        list.setPadding(dp(12), 0, dp(12), dp(8));
+        list.setClipToPadding(false);
+        adapter = new Adapter();
+        list.setAdapter(adapter);
+        root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setBackgroundColor(Ui.BAR);
+        bottom.setPadding(dp(12), dp(8), dp(12), dp(8));
+        Button clear = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        clear.setText("Tout décocher");
+        clear.setAllCaps(false);
+        clear.setTextColor(Ui.MUTED);
+        clear.setOnClickListener(v -> { checked.clear(); refresh(); });
+        bottom.addView(clear, new LinearLayout.LayoutParams(-2, dp(48)));
+        mergeBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        mergeBtn.setAllCaps(false);
+        mergeBtn.setTextSize(15);
+        mergeBtn.setTypeface(null, Typeface.BOLD);
+        mergeBtn.setTextColor(0xFF0F1115);
+        mergeBtn.setBackground(Ui.rect(this, Ui.ACCENT, 24));
+        mergeBtn.setOnClickListener(v -> askTarget());
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, dp(48), 1);
+        mp.setMargins(dp(8), 0, 0, 0);
+        bottom.addView(mergeBtn, mp);
+        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+
+        setContentView(root);
+        updateMergeBtn();
+        analyze();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        h.removeCallbacksAndMessages(null);
+        thumbs.shutdown();
+    }
+
+    // ------------------------------------------------------------------ analyse
+
+    private void analyze() {
+        if (!MediaRepo.get().loaded) {
+            statusView.setText("La galerie se charge… revenez dans un instant.");
+            return;
+        }
+        final int t = ++token;
+        progress.setVisibility(View.VISIBLE);
+        final List<MediaRepo.Album> albums = new ArrayList<>(MediaRepo.get().albums);
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            List<FolderMerge.Group> gs;
+            try { gs = FolderMerge.groups(app, albums); } catch (Throwable e) { gs = new ArrayList<>(); }
+            final List<FolderMerge.Group> fgs = gs;
+            h.post(() -> {
+                if (t != token || isFinishing()) return;
+                progress.setVisibility(View.GONE);
+                groups = fgs;
+                // ne garder cochés que les dossiers qui existent encore
+                Set<String> alive = new HashSet<>();
+                for (MediaRepo.Album a : MediaRepo.get().albums) alive.add(a.path);
+                checked.retainAll(alive);
+                buildItems();
+            });
+        }, "fusion-analyse").start();
+    }
+
+    private void buildItems() {
+        items.clear();
+        String q = ScreenSort.fold(search.getText().toString().trim());
+        Set<String> inGroups = new HashSet<>();
+        if (q.isEmpty() && !groups.isEmpty()) {
+            items.add(new Item("NOMS PROCHES · " + groups.size() + (groups.size() > 1 ? " groupes" : " groupe"), null));
+            for (FolderMerge.Group g : groups) {
+                items.add(new Item(g.reason.isEmpty() ? "Groupe" : g.reason, g));
+                for (MediaRepo.Album a : g.albums) {
+                    items.add(new Item(a));
+                    inGroups.add(a.path);
+                }
+            }
+        }
+        List<MediaRepo.Album> rest = new ArrayList<>();
+        for (MediaRepo.Album a : MediaRepo.get().albums) {
+            if (inGroups.contains(a.path)) continue;
+            if (!q.isEmpty() && !ScreenSort.fold(a.name).contains(q)) continue;
+            rest.add(a);
+        }
+        Collections.sort(rest, (x, y) -> x.name.compareToIgnoreCase(y.name));
+        if (!rest.isEmpty()) {
+            items.add(new Item(q.isEmpty() ? "TOUS LES AUTRES DOSSIERS · " + rest.size() : "RÉSULTATS · " + rest.size(), null));
+            for (MediaRepo.Album a : rest) items.add(new Item(a));
+        }
+        adapter.notifyDataSetChanged();
+        updateMergeBtn();
+    }
+
+    private void refresh() {
+        adapter.notifyDataSetChanged();
+        updateMergeBtn();
+    }
+
+    private void updateMergeBtn() {
+        int n = checked.size();
+        mergeBtn.setText(n < 2 ? "Cochez au moins 2 dossiers" : "Fusionner " + n + " dossiers");
+        mergeBtn.setAlpha(n < 2 || busy ? 0.5f : 1f);
+    }
+
+    // ------------------------------------------------------------------ voir / fusionner
+
+    private void openFolder(MediaRepo.Album a) {
+        ArrayList<String> paths = new ArrayList<>();
+        for (MediaItem m : a.items) if (new File(m.path).exists()) paths.add(m.path);
+        if (paths.isEmpty()) { toast("Dossier vide"); return; }
+        ViewerActivity.sPaths = paths;
+        Intent it = new Intent(this, ViewerActivity.class);
+        it.putExtra("index", 0);
+        it.putExtra("random", false);
+        startActivity(it);
+    }
+
+    private void askTarget() {
+        if (busy || checked.size() < 2) return;
+        final List<MediaRepo.Album> sel = new ArrayList<>();
+        for (String p : checked) {
+            MediaRepo.Album a = MediaRepo.get().album(p);
+            if (a != null) sel.add(a);
+        }
+        if (sel.size() < 2) { toast("Cochez au moins 2 dossiers"); return; }
+        Collections.sort(sel, (x, y) -> y.items.size() - x.items.size());
+        final String[] names = new String[sel.size()];
+        for (int i = 0; i < names.length; i++) names[i] = sel.get(i).name + "  (" + sel.get(i).items.size() + ")";
+        final int[] pick = {0};
+        new AlertDialog.Builder(this)
+                .setTitle("Garder quel nom ?")
+                .setSingleChoiceItems(names, 0, (d, w) -> pick[0] = w)
+                .setPositiveButton("Fusionner", (d, w) -> {
+                    List<String> dirs = new ArrayList<>();
+                    for (MediaRepo.Album a : sel) dirs.add(a.path);
+                    doMerge(dirs, sel.get(pick[0]).path);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void doMerge(final List<String> dirs, final String target) {
+        busy = true;
+        updateMergeBtn();
+        progress.setVisibility(View.VISIBLE);
+        statusView.setText("Fusion en cours…");
+        new Thread(() -> {
+            final List<String[]> moved = FolderMerge.moveContents(dirs, target, null);
+            h.post(() -> {
+                FolderMerge.applyToRepo(this, MediaRepo.get(), moved, dirs, target);
+                busy = false;
+                checked.clear();
+                progress.setVisibility(View.GONE);
+                statusView.setText("Fusion faite : " + moved.size() + " éléments dans « " + new File(target).getName() + " ».");
+                toast("Fusion faite");
+                analyze();
+            });
+        }, "fusion").start();
+    }
+
+    // ------------------------------------------------------------------ liste
+
+    private final class Adapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        @Override public int getItemCount() { return items.size(); }
+
+        @Override public int getItemViewType(int pos) { return items.get(pos).type; }
+
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+            View v = type == T_HEADER ? makeHeader() : makeFolder();
+            v.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            return new RecyclerView.ViewHolder(v) { };
+        }
+
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder vh, int pos) {
+            Item it = items.get(pos);
+            if (it.type == T_HEADER) bindHeader((LinearLayout) vh.itemView, it);
+            else bindFolder((LinearLayout) vh.itemView, it.album);
+        }
+    }
+
+    private LinearLayout makeHeader() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(4), dp(12), 0, dp(2));
+        TextView t = new TextView(this);
+        t.setTextSize(12);
+        t.setTypeface(null, Typeface.BOLD);
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView ign = new TextView(this);
+        ign.setText("Ignorer ce groupe");
+        ign.setTextColor(Ui.MUTED);
+        ign.setTextSize(12);
+        ign.setPadding(dp(10), dp(4), dp(6), dp(4));
+        row.addView(ign);
+        return row;
+    }
+
+    private void bindHeader(LinearLayout row, final Item it) {
+        TextView t = (TextView) row.getChildAt(0);
+        TextView ign = (TextView) row.getChildAt(1);
+        t.setText(it.title);
+        t.setTextColor(it.group == null ? Ui.ACCENT : Ui.MUTED);
+        if (it.group == null) {
+            ign.setVisibility(View.GONE);
+        } else {
+            ign.setVisibility(View.VISIBLE);
+            ign.setOnClickListener(v -> {
+                FolderMerge.ignore(this, it.group);
+                groups.remove(it.group);
+                buildItems();
+            });
+        }
+    }
+
+    private LinearLayout makeFolder() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.rect(this, Ui.CARD, 12));
+        row.setPadding(0, dp(6), dp(8), dp(6));
+        TextView box = new TextView(this);
+        box.setTextSize(24);
+        box.setGravity(Gravity.CENTER);
+        row.addView(box, new LinearLayout.LayoutParams(dp(48), dp(56)));
+        LinearLayout txt = new LinearLayout(this);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        TextView name = new TextView(this);
+        name.setTextColor(Ui.TEXT);
+        name.setTextSize(15);
+        name.setTypeface(null, Typeface.BOLD);
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        txt.addView(name);
+        TextView sub = new TextView(this);
+        sub.setTextColor(Ui.MUTED);
+        sub.setTextSize(12);
+        sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        txt.addView(sub);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setOrientation(LinearLayout.HORIZONTAL);
+        strip.setPadding(0, dp(6), 0, 0);
+        for (int i = 0; i < 4; i++) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Ui.rect(this, Ui.BG, 6));
+            iv.setClipToOutline(true);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(48), dp(48));
+            ip.setMargins(0, 0, dp(5), 0);
+            strip.addView(iv, ip);
+        }
+        txt.addView(strip);
+        row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView see = new TextView(this);
+        see.setText("Voir");
+        see.setTextColor(Ui.ACCENT);
+        see.setTextSize(14);
+        see.setTypeface(null, Typeface.BOLD);
+        see.setPadding(dp(10), dp(10), dp(6), dp(10));
+        row.addView(see);
+        return row;
+    }
+
+    private void bindFolder(LinearLayout row, final MediaRepo.Album a) {
+        final boolean on = checked.contains(a.path);
+        RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) row.getLayoutParams();
+        lp.setMargins(0, dp(3), 0, dp(3));
+        row.setBackground(Ui.rect(this, on ? 0xFF22324D : Ui.CARD, 12));
+        TextView box = (TextView) row.getChildAt(0);
+        box.setText(on ? "☑" : "☐");
+        box.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
+        LinearLayout txt = (LinearLayout) row.getChildAt(1);
+        ((TextView) txt.getChildAt(0)).setText(a.name + "  ·  " + a.items.size());
+        File parent = new File(a.path).getParentFile();
+        ((TextView) txt.getChildAt(1)).setText(parent != null ? parent.getName() + "/" : "");
+        LinearLayout strip = (LinearLayout) txt.getChildAt(2);
+        for (int i = 0; i < 4; i++) {
+            ImageView iv = (ImageView) strip.getChildAt(i);
+            if (i < a.items.size()) {
+                iv.setVisibility(View.VISIBLE);
+                thumbs.load(a.items.get(i), iv);
+            } else {
+                iv.setImageDrawable(null);
+                iv.setVisibility(View.GONE);
+            }
+        }
+        View.OnClickListener toggle = v -> {
+            if (busy) return;
+            if (checked.contains(a.path)) checked.remove(a.path); else checked.add(a.path);
+            refresh();
+        };
+        box.setOnClickListener(toggle);
+        txt.getChildAt(0).setOnClickListener(toggle);
+        txt.getChildAt(1).setOnClickListener(toggle);
+        strip.setOnClickListener(v -> openFolder(a));
+        row.getChildAt(2).setOnClickListener(v -> openFolder(a));
+    }
+}

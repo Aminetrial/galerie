@@ -199,3 +199,9 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - **Réglages → Dossiers → « Trouver les dossiers aux noms proches »** (aussi dans le menu ⋮ de l'onglet Albums) : analyse tous les dossiers en arrière-plan.
 - Regroupe les dossiers qui ont le même début ou la même fin sur 5 lettres, ou dont les noms se ressemblent à 75 % et plus. Un groupe peut contenir plus de 2 dossiers.
 - **Fusionner…** : on décoche d'abord les dossiers qui n'ont rien à voir, puis on choisit le nom à garder. **Ignorer** : le groupe ne sera plus proposé.
+
+## v60 — écran « Fusionner des dossiers »
+- Réglages → Dossiers → **Fusionner des dossiers** (ou menu ⋮ de l'onglet Albums).
+- En haut, les groupes aux noms proches trouvés automatiquement (avec « Ignorer ce groupe ») ; en dessous, tous les autres dossiers, et une recherche par nom.
+- On coche **n'importe quels dossiers**, proposés ou non, puis « Fusionner N dossiers » et on choisit le nom à garder.
+- Chaque dossier montre 4 miniatures ; « Voir » (ou les miniatures) ouvre son contenu dans le lecteur.
