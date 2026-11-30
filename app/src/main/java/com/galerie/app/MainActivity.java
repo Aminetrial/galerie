@@ -170,6 +170,7 @@ public class MainActivity extends Activity {
     private final List<Setting> settings = new ArrayList<>();
     private String pendingQuery = "";
     private final Runnable applySearch = () -> {
+        if (searchBar == null || searchBar.getVisibility() != View.VISIBLE) return; // recherche déjà fermée
         query = pendingQuery;
         rebuildRows();
         glm.scrollToPosition(0);
@@ -694,8 +695,9 @@ public class MainActivity extends Activity {
     private void closeSearchQuiet() {
         InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(searchEdit.getWindowToken(), 0);
-        ui.removeCallbacks(applySearch);
         searchEdit.setText("");
+        // après le setText : vider le champ relance une recherche (qui remontait la liste tout en haut)
+        ui.removeCallbacks(applySearch);
         query = "";
         pendingQuery = "";
         showBar(selecting ? BAR_SELECT : BAR_NORMAL);

@@ -237,3 +237,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v66
 - Recherche pendant une sélection de dossiers : la pastille « N ✓ » est retirée ; la flèche retour ramène à la sélection.
+
+## v67
+- Correctif : en fermant la recherche, la liste remontait tout en haut (le champ vidé relançait une recherche 250 ms plus tard). Elle reste maintenant à sa place.
