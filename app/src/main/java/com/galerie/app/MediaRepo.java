@@ -205,6 +205,16 @@ public class MediaRepo {
         rebuildAlbums(c);
     }
 
+    /** Éléments réapparus (sortis du coffre-fort) : ajoutés tout de suite, sans tout relire. */
+    public void added(Context c, Collection<MediaItem> items) {
+        if (items.isEmpty()) return;
+        version++;
+        all.addAll(items);
+        Collections.sort(all, (a, b) -> Long.compare(b.date, a.date));
+        rebuildAlbums(c);
+        dirty = true;
+    }
+
     public void removePath(Context c, String path) {
         version++;
         for (Iterator<MediaItem> it = all.iterator(); it.hasNext(); ) {

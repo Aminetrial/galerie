@@ -214,3 +214,9 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - **Thèmes** : Réglages → Affichage → « Thème » (5 fonds, 8 couleurs).
 - **Affichage** : menu ⋮ → « Affichage… » : dossiers en liste ou grille 3/4/5 colonnes ; photos en grille 2 à 6 par ligne ou en liste détaillée (nom, date, taille, durée).
 - **Fond d'écran** : dans le lecteur, ⋮ → « Définir comme fond d'écran… » (accueil, verrouillage, les deux, ou recadrer avec l'outil du téléphone).
+
+## v62 — coffre-fort
+- **Masquer** : appui long sur des photos ou des dossiers → ⋮ → « Masquer (coffre-fort) », ou ⋮ d'un dossier → « Masquer (coffre-fort) ».
+- Les fichiers vont dans un dossier caché `.Galerie-coffre` (avec `.nomedia`) : invisibles dans cette galerie et dans les autres. Ils restent sur le téléphone, même si l'appli est désinstallée.
+- **Réglages → Coffre-fort** : demande le code, le schéma ou le mot de passe de déverrouillage du téléphone. Le coffre se referme dès qu'on quitte l'écran ; captures d'écran bloquées.
+- Dans le coffre : toucher pour voir, appui long pour sélectionner, toucher un nom de dossier pour tout le sélectionner ; « Remettre à sa place » (emplacement d'origine) ou « Corbeille ».

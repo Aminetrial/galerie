@@ -27,6 +27,7 @@ public final class Guide {
                     "Bouton aléatoire (en haut)|ouvre un média au hasard et active le mode aléatoire",
                     "♥ (en haut)|affiche tous vos favoris ; en sélection, ⋮ → Ajouter aux favoris",
                     "Réglages → Trier par pseudo|un dossier proposé par pseudo (miniatures, ✎ pour renommer, fusionner ou choisir un dossier existant) ; « Ranger » par ligne ; les nouvelles captures sont lues automatiquement",
+                    "Masquer (coffre-fort)|en sélection ⋮, ou ⋮ d'un dossier : les éléments disparaissent de la galerie ; Réglages → Coffre-fort les montre après le code de déverrouillage du téléphone",
                     "Corbeille (⋮ ou Réglages)|tout ce qui est supprimé reste 30 jours : restaurer ou supprimer définitivement"},
             {"Dans le lecteur",
                     "Toucher l'écran|affiche ou masque les boutons",

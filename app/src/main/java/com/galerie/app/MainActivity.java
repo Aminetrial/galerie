@@ -1148,7 +1148,9 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 4, 0, allFav ? "Retirer des favoris" : "Ajouter aux favoris");
         if (selected.size() == 1) pm.getMenu().add(0, 1, 0, "Renommer");
         pm.getMenu().add(0, 2, 0, "Tout sélectionner");
+        pm.getMenu().add(0, 6, 0, "Masquer (coffre-fort)");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 6) { hideMedia(new ArrayList<>(selected)); return true; }
             if (it.getItemId() == 3) {
                 List<String> ps = new ArrayList<>();
                 for (MediaItem m : selected) ps.add(m.path);
@@ -1321,8 +1323,15 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 2, 0, "Déplacer");
         pm.getMenu().add(0, 3, 0, "Supprimer");
         pm.getMenu().add(0, 5, 0, "Taille et infos");
+        pm.getMenu().add(0, 6, 0, "Masquer (coffre-fort)");
         pm.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 5) { showFolderInfo(a); return true; }
+            if (it.getItemId() == 6) {
+                List<String> one = new ArrayList<>();
+                one.add(a.path);
+                hideAlbums(one);
+                return true;
+            }
             if (it.getItemId() == 4) {
                 boolean now = Pins.toggle(this, a.path);
                 rebuildRows();
@@ -1339,6 +1348,68 @@ public class MainActivity extends Activity {
             return true;
         });
         pm.show();
+    }
+
+    // ================================================================== coffre-fort
+
+    /** Masque des photos / vidéos : elles partent dans le coffre-fort (Réglages → Coffre-fort). */
+    private void hideMedia(final List<MediaItem> items) {
+        if (items.isEmpty()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("Masquer " + items.size() + (items.size() > 1 ? " éléments ?" : " élément ?"))
+                .setMessage("Ils disparaissent de la galerie (et des autres galeries) et vont dans le coffre-fort : "
+                        + "Réglages → Coffre-fort, avec le code de déverrouillage du téléphone. Vous pourrez les remettre à leur place.")
+                .setPositiveButton("Masquer", (d, w) -> {
+                    endSelection();
+                    doHide(items, null);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    /** Masque des dossiers entiers (leurs photos et vidéos, sous-dossiers compris). */
+    private void hideAlbums(final List<String> dirs) {
+        final List<MediaItem> items = mediaIn(dirs);
+        if (items.isEmpty()) { toast("Aucune photo ni vidéo à masquer"); return; }
+        String what = dirs.size() == 1 ? "« " + new File(dirs.get(0)).getName() + " »" : dirs.size() + " dossiers";
+        new AlertDialog.Builder(this)
+                .setTitle("Masquer " + what + " ?")
+                .setMessage(items.size() + (items.size() > 1 ? " photos et vidéos vont" : " élément va") + " dans le coffre-fort "
+                        + "(Réglages → Coffre-fort, avec le code de déverrouillage du téléphone). Le dossier vidé est retiré de la galerie.")
+                .setPositiveButton("Masquer", (d, w) -> {
+                    endSelection();
+                    doHide(items, dirs);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void doHide(final List<MediaItem> items, final List<String> dirs) {
+        final int total = items.size();
+        final List<MediaItem> done = new ArrayList<>();
+        final List<String> paths = new ArrayList<>();
+        runWithProgress("Masquage…", total, tick -> {
+            int n = 0;
+            for (MediaItem m : items) {
+                File f = new File(m.path);
+                if (Vault.hide(f) != null) {
+                    MediaRepo.deleteFromMediaStore(this, m);
+                    done.add(m);
+                    paths.add(m.path);
+                }
+                n++;
+                if (n % 5 == 0) tick.accept(n);
+            }
+            tick.accept(n);
+            if (dirs != null) for (String d : dirs) FolderMerge.deleteIfEmpty(new File(d));
+        }, () -> {
+            repo.removed(this, done);
+            MediaRepo.scan(this, paths);
+            if (dirs != null) for (String d : dirs) if (!new File(d).exists()) Pins.moved(this, d, null);
+            rebuildRows();
+            toast(done.size() + (done.size() > 1 ? " éléments masqués" : " élément masqué")
+                    + (done.size() < total ? " · " + (total - done.size()) + " impossible(s)" : ""));
+        });
     }
 
     /** Taille complète d'un dossier (sous-dossiers compris), nombre de fichiers et espace libre. */
@@ -1443,8 +1514,10 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 1, 0, unpin ? "Désépingler" : "Épingler en haut");
         pm.getMenu().add(0, 2, 0, "Tout sélectionner");
         if (selectedAlbums.size() > 1) pm.getMenu().add(0, 3, 0, "Fusionner…");
+        pm.getMenu().add(0, 4, 0, "Masquer (coffre-fort)");
         pm.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 3) { mergeAlbums(); return true; }
+            if (it.getItemId() == 4) { hideAlbums(new ArrayList<>(selectedAlbums)); return true; }
             if (it.getItemId() == 1) {
                 for (String p : selectedAlbums) {
                     if (Pins.is(this, p) == unpin) Pins.toggle(this, p);
@@ -1931,6 +2004,10 @@ public class MainActivity extends Activity {
         section("Captures d'écran");
         actionRow("Trier par pseudo", "Devine le pseudo affiché sur chaque capture d'écran et range les captures dans un dossier par pseudo. Continue en arrière-plan ; vous validez avant tout déplacement.",
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
+
+        section("Coffre-fort");
+        actionRow("🔒 Coffre-fort", "Photos, vidéos et dossiers masqués. S'ouvre avec le code, le schéma ou le mot de passe de déverrouillage du téléphone. Pour masquer : appui long → ⋮ → « Masquer (coffre-fort) ».",
+                () -> startActivity(new Intent(this, VaultActivity.class)));
 
         section("Dossiers");
         actionRow("Trouver les doublons", "Cherche les photos et vidéos présentes en plusieurs exemplaires (même contenu, même si le nom change). Vous choisissez quoi garder ; le reste va dans la corbeille (30 jours).",
