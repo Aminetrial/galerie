@@ -203,6 +203,30 @@ public final class FolderMerge {
         return empty && d.delete();
     }
 
+    /** Renomme un dossier et met la galerie à jour (fil principal). Renvoie le nouveau chemin, ou null si impossible. */
+    public static String renameFolder(Context c, MediaRepo repo, String path, String newName) {
+        File src = new File(path);
+        File parent = src.getParentFile();
+        if (parent == null) return null;
+        File dst = new File(parent, newName);
+        boolean ok;
+        if (dst.getAbsolutePath().equalsIgnoreCase(src.getAbsolutePath())) {
+            // seule la casse change : passage par un nom temporaire
+            File tmp = new File(parent, newName + ".tmp-" + System.currentTimeMillis());
+            ok = src.renameTo(tmp) && tmp.renameTo(dst);
+            if (!ok && tmp.exists()) tmp.renameTo(src);
+        } else {
+            if (dst.exists()) return null;
+            ok = src.renameTo(dst);
+        }
+        if (!ok) return null;
+        Pins.moved(c, src.getAbsolutePath(), dst.getAbsolutePath());
+        List<String> touched = repo.folderChanged(c, src.getAbsolutePath(), dst.getAbsolutePath());
+        MediaRepo.scan(c, touched);
+        repo.dirty = true;
+        return dst.getAbsolutePath();
+    }
+
     /** Met la galerie à jour après une fusion (à appeler sur le fil principal). */
     public static void applyToRepo(Context c, MediaRepo repo, List<String[]> moved, List<String> sources, String target) {
         Map<String, MediaItem> byPath = new HashMap<>();

@@ -224,3 +224,9 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v63 — chercher un dossier pendant la sélection
 - En sélection de dossiers (appui long sur un dossier), une loupe apparaît en haut : on cherche un autre dossier par son nom et on le touche pour l'ajouter à la sélection.
 - Les dossiers déjà cochés restent affichés en haut des résultats ; le bouton « N ✓ » (ou retour) revient à la sélection, puis ⋮ → « Fusionner… ».
+
+## v64 — nouvelle fenêtre de fusion
+- Chaque dossier est affiché avec sa miniature, son nombre d'éléments et son emplacement ; on touche celui à garder (le plus rempli est choisi par défaut).
+- « Nom du dossier final » : modifiable ; si on change le nom, le dossier gardé est renommé après la fusion (même un simple changement de majuscules).
+- Résumé en direct (« 42 éléments réunis dans « … » ») et alerte si un autre dossier porte déjà ce nom.
+- Même fenêtre depuis la sélection de dossiers (⋮ → Fusionner…) et depuis l'écran « Fusionner des dossiers ».

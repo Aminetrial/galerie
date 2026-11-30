@@ -1658,22 +1658,18 @@ public class MainActivity extends Activity {
     private void mergeAlbums() {
         final List<String> dirs = new ArrayList<>(selectedAlbums);
         if (dirs.size() < 2) { toast("Sélectionnez au moins 2 dossiers"); return; }
-        final String[] names = new String[dirs.size()];
-        for (int i = 0; i < dirs.size(); i++) {
-            MediaRepo.Album a = repo.album(dirs.get(i));
-            names[i] = new File(dirs.get(i)).getName() + (a != null ? "  (" + a.items.size() + ")" : "");
+        List<MediaRepo.Album> albums = new ArrayList<>();
+        for (String d : dirs) {
+            MediaRepo.Album a = repo.album(d);
+            if (a != null) albums.add(a);
         }
-        final int[] pick = {0};
-        new AlertDialog.Builder(this)
-                .setTitle("Fusionner dans quel dossier ?")
-                .setMessage("Le contenu des autres dossiers y sera déplacé ; les dossiers vidés seront supprimés.")
-                .setSingleChoiceItems(names, 0, (d, w) -> pick[0] = w)
-                .setPositiveButton("Fusionner", (d, w) -> doMerge(dirs, dirs.get(pick[0])))
-                .setNegativeButton("Annuler", null)
-                .show();
+        if (albums.size() < 2) { toast("Sélectionnez au moins 2 dossiers"); return; }
+        MergeDialog.show(this, thumbs, albums, (target, newName) -> doMerge(dirs, target, newName));
     }
 
-    private void doMerge(final List<String> dirs, final String target) {
+    private void doMerge(final List<String> dirs, final String target) { doMerge(dirs, target, null); }
+
+    private void doMerge(final List<String> dirs, final String target, final String newName) {
         endSelection();
         int cnt = 0;
         for (String d : dirs) {
@@ -1684,9 +1680,16 @@ public class MainActivity extends Activity {
         final List<String[]> moved = new ArrayList<>();
         runWithProgress("Fusion…", cnt, tick -> moved.addAll(FolderMerge.moveContents(dirs, target, tick)), () -> {
             FolderMerge.applyToRepo(this, repo, moved, dirs, target);
-            if (openAlbum != null && dirs.contains(openAlbum)) openAlbum = target;
+            String finalPath = target;
+            boolean renameFailed = false;
+            if (newName != null) {
+                String np = FolderMerge.renameFolder(this, repo, target, newName);
+                if (np != null) finalPath = np; else renameFailed = true;
+            }
+            if (openAlbum != null && dirs.contains(openAlbum)) openAlbum = finalPath;
             rebuildRows();
-            toast("Fusion faite · " + moved.size() + " éléments dans « " + new File(target).getName() + " »");
+            toast("Fusion faite · " + moved.size() + " éléments dans « " + new File(finalPath).getName() + " »"
+                    + (renameFailed ? " (renommage impossible)" : ""));
         });
     }
 

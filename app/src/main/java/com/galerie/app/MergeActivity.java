@@ -258,23 +258,14 @@ public class MergeActivity extends Activity {
             if (a != null) sel.add(a);
         }
         if (sel.size() < 2) { toast("Cochez au moins 2 dossiers"); return; }
-        Collections.sort(sel, (x, y) -> y.items.size() - x.items.size());
-        final String[] names = new String[sel.size()];
-        for (int i = 0; i < names.length; i++) names[i] = sel.get(i).name + "  (" + sel.get(i).items.size() + ")";
-        final int[] pick = {0};
-        new AlertDialog.Builder(this)
-                .setTitle("Garder quel nom ?")
-                .setSingleChoiceItems(names, 0, (d, w) -> pick[0] = w)
-                .setPositiveButton("Fusionner", (d, w) -> {
-                    List<String> dirs = new ArrayList<>();
-                    for (MediaRepo.Album a : sel) dirs.add(a.path);
-                    doMerge(dirs, sel.get(pick[0]).path);
-                })
-                .setNegativeButton("Annuler", null)
-                .show();
+        MergeDialog.show(this, thumbs, sel, (target, newName) -> {
+            List<String> dirs = new ArrayList<>();
+            for (MediaRepo.Album a : sel) dirs.add(a.path);
+            doMerge(dirs, target, newName);
+        });
     }
 
-    private void doMerge(final List<String> dirs, final String target) {
+    private void doMerge(final List<String> dirs, final String target, final String newName) {
         busy = true;
         updateMergeBtn();
         progress.setVisibility(View.VISIBLE);
@@ -283,10 +274,15 @@ public class MergeActivity extends Activity {
             final List<String[]> moved = FolderMerge.moveContents(dirs, target, null);
             h.post(() -> {
                 FolderMerge.applyToRepo(this, MediaRepo.get(), moved, dirs, target);
+                String finalPath = target;
+                if (newName != null) {
+                    String np = FolderMerge.renameFolder(this, MediaRepo.get(), target, newName);
+                    if (np != null) finalPath = np; else toast("Renommage impossible");
+                }
                 busy = false;
                 checked.clear();
                 progress.setVisibility(View.GONE);
-                statusView.setText("Fusion faite : " + moved.size() + " éléments dans « " + new File(target).getName() + " ».");
+                statusView.setText("Fusion faite : " + moved.size() + " éléments dans « " + new File(finalPath).getName() + " ».");
                 toast("Fusion faite");
                 analyze();
             });
