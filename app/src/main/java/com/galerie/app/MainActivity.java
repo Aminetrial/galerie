@@ -1187,7 +1187,7 @@ public class MainActivity extends Activity {
 
     private void updateSelCount() {
         selSearchBtn.setVisibility(selectingAlbums ? View.VISIBLE : View.GONE);
-        searchSelCount.setVisibility(selectingAlbums ? View.VISIBLE : View.GONE);
+        searchSelCount.setVisibility(View.GONE); // pastille « N ✓ » retirée (retour = flèche)
         if (selectingAlbums) {
             int n = selectedAlbums.size();
             selCount.setText(n + (n > 1 ? " dossiers" : " dossier"));

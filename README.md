@@ -223,7 +223,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v63 — chercher un dossier pendant la sélection
 - En sélection de dossiers (appui long sur un dossier), une loupe apparaît en haut : on cherche un autre dossier par son nom et on le touche pour l'ajouter à la sélection.
-- Les dossiers déjà cochés restent affichés en haut des résultats ; le bouton « N ✓ » (ou retour) revient à la sélection, puis ⋮ → « Fusionner… ».
+- Les dossiers déjà cochés restent affichés en haut des résultats ; la flèche retour revient à la sélection, puis ⋮ → « Fusionner… ».
 
 ## v64 — nouvelle fenêtre de fusion
 - Chaque dossier est affiché avec sa miniature, son nombre d'éléments et son emplacement ; on touche celui à garder (le plus rempli est choisi par défaut).
@@ -234,3 +234,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v65 — retour de recherche au même endroit
 - En fermant la recherche (flèche retour ou touche retour), la liste des dossiers revient exactement où elle était avant de chercher.
 - Si on ouvre un dossier depuis les résultats, le retour ramène aussi à cet endroit.
+
+## v66
+- Recherche pendant une sélection de dossiers : la pastille « N ✓ » est retirée ; la flèche retour ramène à la sélection.
