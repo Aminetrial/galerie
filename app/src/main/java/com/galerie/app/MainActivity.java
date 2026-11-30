@@ -140,7 +140,8 @@ public class MainActivity extends Activity {
     private FrameLayout topFrame;
     private LinearLayout normalBar, searchBar, selectBar;
     private ImageButton backBtn, searchBtn, shuffleBtn, moreBtn, favTopBtn;
-    private TextView titleView, subtitleView, selCount;
+    private TextView titleView, subtitleView, selCount, searchSelCount;
+    private ImageButton selSearchBtn;
     private EditText searchEdit;
     private LinearLayout chipsRow;
     private final TextView[] chips = new TextView[3];
@@ -256,6 +257,7 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
+        if (selectingAlbums && searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
         if (selecting) { endSelection(); return; }
         if (searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
         if (openAlbum != null) { closeAlbum(); return; }
@@ -435,6 +437,19 @@ public class MainActivity extends Activity {
         searchBar.addView(searchEdit, new LinearLayout.LayoutParams(0, -2, 1));
         searchBar.addView(Ui.iconButton(this, R.drawable.ic_close, v -> searchEdit.setText("")),
                 new LinearLayout.LayoutParams(dp(48), dp(48)));
+        // en sélection de dossiers : nombre de dossiers cochés ; toucher = revenir à la sélection (fusionner…)
+        searchSelCount = new TextView(this);
+        searchSelCount.setTextColor(0xFF0F1115);
+        searchSelCount.setTextSize(14);
+        searchSelCount.setTypeface(null, Typeface.BOLD);
+        searchSelCount.setGravity(Gravity.CENTER);
+        searchSelCount.setPadding(dp(12), 0, dp(12), 0);
+        searchSelCount.setBackground(Ui.rect(this, Ui.ACCENT, 16));
+        searchSelCount.setOnClickListener(v -> closeSearch());
+        LinearLayout.LayoutParams sscl = new LinearLayout.LayoutParams(-2, dp(34));
+        sscl.setMargins(0, 0, dp(8), 0);
+        searchBar.addView(searchSelCount, sscl);
+        searchSelCount.setVisibility(View.GONE);
         topFrame.addView(searchBar, new FrameLayout.LayoutParams(-1, -1));
 
         selectBar = new LinearLayout(this);
@@ -449,6 +464,10 @@ public class MainActivity extends Activity {
         selCount.setTypeface(null, Typeface.BOLD);
         selCount.setPadding(dp(8), 0, 0, 0);
         selectBar.addView(selCount, new LinearLayout.LayoutParams(0, -2, 1));
+        selSearchBtn = Ui.iconButton(this, R.drawable.ic_search, v -> openSearch());
+        selSearchBtn.setContentDescription("Chercher un dossier à ajouter");
+        selSearchBtn.setVisibility(View.GONE);
+        selectBar.addView(selSearchBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
         selectBar.addView(Ui.iconButton(this, R.drawable.ic_delete, v -> { if (selectingAlbums) deleteAlbums(); else deleteSelected(); }),
                 new LinearLayout.LayoutParams(dp(48), dp(48)));
         selectBar.addView(Ui.iconButton(this, R.drawable.ic_move, v -> { if (selectingAlbums) moveAlbums(); else moveSelected(); }),
@@ -657,7 +676,9 @@ public class MainActivity extends Activity {
     // ================================================================== recherche
 
     private void openSearch() {
+        searchEdit.setHint(selectingAlbums ? "Chercher un dossier à ajouter" : "Rechercher un dossier ou un fichier");
         showBar(BAR_SEARCH);
+        updateSelCount();
         searchEdit.setText("");
         searchEdit.requestFocus();
         ui.postDelayed(() -> {
@@ -678,6 +699,8 @@ public class MainActivity extends Activity {
 
     private void closeSearch() {
         closeSearchQuiet();
+        if (selectingAlbums && selectedAlbums.isEmpty()) endSelection();
+        else updateSelCount();
         rebuildRows();
     }
 
@@ -786,6 +809,26 @@ public class MainActivity extends Activity {
             String q = query.trim().toLowerCase(Locale.ROOT);
             if (!q.isEmpty()) {
                 List<Row> found = albumRows(q);
+                if (selectingAlbums) {
+                    // les dossiers déjà cochés restent visibles en haut, même s'ils ne correspondent pas
+                    List<Row> chosen = new ArrayList<>();
+                    for (Row r : albumRows("")) if (selectedAlbums.contains(r.album.path)) chosen.add(r);
+                    if (!chosen.isEmpty()) {
+                        addHeader("Sélectionnés (" + chosen.size() + ")");
+                        rows.addAll(chosen);
+                    }
+                    List<Row> others = new ArrayList<>();
+                    for (Row r : found) if (!selectedAlbums.contains(r.album.path)) others.add(r);
+                    if (!others.isEmpty()) {
+                        addHeader("Dossiers trouvés (" + others.size() + ") · toucher pour ajouter");
+                        rows.addAll(others);
+                    }
+                    adapter.notifyDataSetChanged();
+                    emptyView.setText("Aucun dossier pour « " + query.trim() + " »");
+                    emptyView.setVisibility(rows.isEmpty() ? View.VISIBLE : View.GONE);
+                    updateChrome();
+                    return;
+                }
                 if (!found.isEmpty()) {
                     addHeader("Dossiers (" + found.size() + ")");
                     rows.addAll(found);
@@ -1131,9 +1174,12 @@ public class MainActivity extends Activity {
     }
 
     private void updateSelCount() {
+        selSearchBtn.setVisibility(selectingAlbums ? View.VISIBLE : View.GONE);
+        searchSelCount.setVisibility(selectingAlbums ? View.VISIBLE : View.GONE);
         if (selectingAlbums) {
             int n = selectedAlbums.size();
             selCount.setText(n + (n > 1 ? " dossiers" : " dossier"));
+            searchSelCount.setText(n + " ✓");
             return;
         }
         selCount.setText(selected.size() + (selected.size() > 1 ? " sélectionnés" : " sélectionné"));
@@ -1501,7 +1547,16 @@ public class MainActivity extends Activity {
 
     private void toggleAlbum(String path, int pos) {
         if (!selectedAlbums.remove(path)) selectedAlbums.add(path);
-        if (selectedAlbums.isEmpty()) { endSelection(); return; }
+        if (selectedAlbums.isEmpty()) {
+            // pendant une recherche, on garde la recherche ouverte
+            if (searchBar.getVisibility() == View.VISIBLE) {
+                updateSelCount();
+                adapter.notifyItemChanged(pos);
+                return;
+            }
+            endSelection();
+            return;
+        }
         updateSelCount();
         adapter.notifyItemChanged(pos);
     }

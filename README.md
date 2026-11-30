@@ -220,3 +220,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Les fichiers vont dans un dossier caché `.Galerie-coffre` (avec `.nomedia`) : invisibles dans cette galerie et dans les autres. Ils restent sur le téléphone, même si l'appli est désinstallée.
 - **Réglages → Coffre-fort** : demande le code, le schéma ou le mot de passe de déverrouillage du téléphone. Le coffre se referme dès qu'on quitte l'écran ; captures d'écran bloquées.
 - Dans le coffre : toucher pour voir, appui long pour sélectionner, toucher un nom de dossier pour tout le sélectionner ; « Remettre à sa place » (emplacement d'origine) ou « Corbeille ».
+
+## v63 — chercher un dossier pendant la sélection
+- En sélection de dossiers (appui long sur un dossier), une loupe apparaît en haut : on cherche un autre dossier par son nom et on le touche pour l'ajouter à la sélection.
+- Les dossiers déjà cochés restent affichés en haut des résultats ; le bouton « N ✓ » (ou retour) revient à la sélection, puis ⋮ → « Fusionner… ».
