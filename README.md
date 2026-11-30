@@ -240,3 +240,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v67
 - Correctif : en fermant la recherche, la liste remontait tout en haut (le champ vidé relançait une recherche 250 ms plus tard). Elle reste maintenant à sa place.
+
+## v68 — bouton ↓ à gauche de la loupe
+- « ↓25 » dans la barre du haut : un appui descend de 25 dossiers (ou éléments) ; maintenu, ça défile en continu ; tout en bas, un appui remonte en haut.
+- Choix du pas (10 / 25 / 50 / 100) : menu ⋮ → « Bouton ↓ », ou Réglages → Affichage.

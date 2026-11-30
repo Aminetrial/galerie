@@ -144,6 +144,10 @@ public class MainActivity extends Activity {
     private ImageButton backBtn, searchBtn, shuffleBtn, moreBtn, favTopBtn;
     private TextView titleView, subtitleView, selCount, searchSelCount;
     private ImageButton selSearchBtn;
+    /** Bouton « ↓N » (à gauche de la loupe) : descend de N dossiers / éléments ; maintenu = défile en continu. */
+    private TextView jumpBtn;
+    private int jumpStep = 25;
+    private static final int[] JUMP_STEPS = {10, 25, 50, 100};
     private EditText searchEdit;
     private LinearLayout chipsRow;
     private final TextView[] chips = new TextView[3];
@@ -188,6 +192,7 @@ public class MainActivity extends Activity {
         cols = p.getInt("cols", 4);
         if (cols < 2 || cols > 6 || SPAN % cols != 0) cols = 4;
         includeVideos = p.getBoolean("inc_video", false);
+        jumpStep = p.getInt("jump_step", 25);
         albumGrid = p.getBoolean("album_grid", false);
         albumCols = p.getInt("album_cols", 3);
         if (albumCols < 3 || albumCols > 5) albumCols = 3;
@@ -398,6 +403,16 @@ public class MainActivity extends Activity {
         subtitleView.setSingleLine(true);
         titleCol.addView(subtitleView);
         normalBar.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1));
+        jumpBtn = new TextView(this);
+        jumpBtn.setTextColor(Ui.TEXT);
+        jumpBtn.setTextSize(14);
+        jumpBtn.setTypeface(null, Typeface.BOLD);
+        jumpBtn.setGravity(Gravity.CENTER);
+        jumpBtn.setPadding(dp(8), 0, dp(8), 0);
+        jumpBtn.setBackground(Ui.ripple(this));
+        jumpBtn.setContentDescription("Descendre");
+        jumpBtn.setOnTouchListener(jumpTouch);
+        normalBar.addView(jumpBtn, new LinearLayout.LayoutParams(-2, dp(48)));
         searchBtn = Ui.iconButton(this, R.drawable.ic_search, v -> openSearch());
         searchBtn.setContentDescription("Rechercher");
         normalBar.addView(searchBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -633,6 +648,8 @@ public class MainActivity extends Activity {
         subtitleView.setVisibility(a != null ? View.VISIBLE : View.GONE);
         backBtn.setVisibility(a != null ? View.VISIBLE : View.GONE);
         searchBtn.setVisibility(inSettings ? View.GONE : View.VISIBLE);
+        jumpBtn.setText("↓" + jumpStep);
+        jumpBtn.setVisibility(inSettings || rows.size() < 8 ? View.GONE : View.VISIBLE);
         shuffleBtn.setVisibility(inSettings ? View.GONE : View.VISIBLE);
         moreBtn.setVisibility(View.VISIBLE);
         ((View) titleView.getParent()).setPadding(a != null ? dp(4) : dp(16), 0, dp(8), 0);
@@ -675,6 +692,79 @@ public class MainActivity extends Activity {
         filter = F_ALL;
         tab = t;
         rebuildRows();
+    }
+
+    // ================================================================== bouton ↓N
+
+    /** Descend de jumpStep dossiers (ou éléments), sans compter les titres. En bas de la liste : retour en haut. */
+    private boolean jumpDown(boolean wrap) {
+        if (rows.isEmpty()) return false;
+        if (!rv.canScrollVertically(1)) {
+            if (wrap) {
+                glm.scrollToPositionWithOffset(0, 0);
+                toast("Retour en haut");
+            }
+            return false;
+        }
+        int first = glm.findFirstVisibleItemPosition();
+        if (first < 0) first = 0;
+        int n = 0, target = first;
+        for (int i = first + 1; i < rows.size(); i++) {
+            if (rows.get(i).type == T_HEADER) continue;
+            target = i;
+            if (++n >= jumpStep) break;
+        }
+        glm.scrollToPositionWithOffset(target, 0);
+        return true;
+    }
+
+    private final Runnable jumpRepeat = new Runnable() {
+        @Override
+        public void run() {
+            if (jumpDown(false)) {
+                jumpBtn.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                ui.postDelayed(this, 220);
+            }
+        }
+    };
+
+    private final View.OnTouchListener jumpTouch = (v, e) -> {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                v.setPressed(true);
+                jumpDown(true);
+                v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                ui.removeCallbacks(jumpRepeat);
+                ui.postDelayed(jumpRepeat, 450); // maintenu : défile en continu
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                v.setPressed(false);
+                ui.removeCallbacks(jumpRepeat);
+                return true;
+            default:
+                return true;
+        }
+    };
+
+    private void chooseJumpStep() {
+        final String[] labels = new String[JUMP_STEPS.length];
+        int cur = 1;
+        for (int i = 0; i < JUMP_STEPS.length; i++) {
+            labels[i] = JUMP_STEPS[i] + " dossiers / éléments";
+            if (JUMP_STEPS[i] == jumpStep) cur = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Bouton ↓ : descendre de…")
+                .setSingleChoiceItems(labels, cur, (d, w) -> {
+                    jumpStep = JUMP_STEPS[w];
+                    prefs().edit().putInt("jump_step", jumpStep).apply();
+                    refreshSettings();
+                    updateChrome();
+                    d.dismiss();
+                })
+                .setNegativeButton("Fermer", null)
+                .show();
     }
 
     // ================================================================== recherche
@@ -1955,6 +2045,7 @@ public class MainActivity extends Activity {
         if (tab != TAB_SETTINGS) {
             if (!isFolderView()) pm.getMenu().add(0, 1, 0, "Sélectionner");
             pm.getMenu().add(0, 7, 0, "Affichage…");
+            pm.getMenu().add(0, 8, 0, "Bouton ↓ : " + jumpStep + "…");
             pm.getMenu().add(0, 2, 0, "Trier par…");
             pm.getMenu().add(0, 3, 0, "Nouvel album");
         }
@@ -1965,6 +2056,7 @@ public class MainActivity extends Activity {
             switch (it.getItemId()) {
                 case 6: showSimilarFolders(); break;
                 case 7: chooseDisplay(); break;
+                case 8: chooseJumpStep(); break;
                 case 1:
                     if (!visibleMedia.isEmpty()) {
                         int p = 0;
@@ -2045,6 +2137,8 @@ public class MainActivity extends Activity {
         choice("Thème", "Couleur du fond et couleur des boutons.",
                 () -> Ui.BG_NAMES[Math.max(0, Math.min(Ui.BG_NAMES.length - 1, Ui.themeBg(this)))] + " · "
                         + Ui.ACCENT_NAMES[Math.max(0, Math.min(Ui.ACCENT_NAMES.length - 1, Ui.themeAccent(this)))], this::chooseTheme);
+        choice("Bouton ↓ (à gauche de la loupe)", "Un appui descend de ce nombre de dossiers ou d'éléments ; maintenu, ça défile en continu ; tout en bas, un appui remonte en haut.",
+                () -> jumpStep + " dossiers / éléments", this::chooseJumpStep);
         choice("Affichage des dossiers", "Liste, ou grille de 3, 4 ou 5 colonnes. Aussi dans le menu ⋮ → Affichage.",
                 () -> albumDisplayName(albumGrid, albumCols), this::chooseAlbumDisplay);
         switchRow("Photos et vidéos en liste", "Liste détaillée (nom, date, taille) au lieu de la grille de miniatures.",
