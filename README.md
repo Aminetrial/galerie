@@ -230,3 +230,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - « Nom du dossier final » : modifiable ; si on change le nom, le dossier gardé est renommé après la fusion (même un simple changement de majuscules).
 - Résumé en direct (« 42 éléments réunis dans « … » ») et alerte si un autre dossier porte déjà ce nom.
 - Même fenêtre depuis la sélection de dossiers (⋮ → Fusionner…) et depuis l'écran « Fusionner des dossiers ».
+
+## v65 — retour de recherche au même endroit
+- En fermant la recherche (flèche retour ou touche retour), la liste des dossiers revient exactement où elle était avant de chercher.
+- Si on ouvre un dossier depuis les résultats, le retour ramène aussi à cet endroit.

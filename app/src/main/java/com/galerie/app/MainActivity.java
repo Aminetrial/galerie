@@ -91,6 +91,8 @@ public class MainActivity extends Activity {
     private String openAlbum = null;
     /** Position de la liste des dossiers avant d'en ouvrir un (retour au même endroit). */
     private android.os.Parcelable listStateBeforeAlbum;
+    /** Position de la liste avant d'ouvrir la recherche (retour au même endroit en la fermant). */
+    private android.os.Parcelable listStateBeforeSearch;
     private String query = "";
     private int filter = F_ALL;
     private int cols = 4;
@@ -663,6 +665,7 @@ public class MainActivity extends Activity {
     private void setTab(int t) {
         if (selecting) endSelection();
         if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
+        listStateBeforeSearch = null;
         if (t == tab && openAlbum == null) {
             glm.scrollToPosition(0);
             return;
@@ -676,6 +679,7 @@ public class MainActivity extends Activity {
     // ================================================================== recherche
 
     private void openSearch() {
+        if (searchBar.getVisibility() != View.VISIBLE) listStateBeforeSearch = glm.onSaveInstanceState();
         searchEdit.setHint(selectingAlbums ? "Chercher un dossier à ajouter" : "Rechercher un dossier ou un fichier");
         showBar(BAR_SEARCH);
         updateSelCount();
@@ -702,6 +706,14 @@ public class MainActivity extends Activity {
         if (selectingAlbums && selectedAlbums.isEmpty()) endSelection();
         else updateSelCount();
         rebuildRows();
+        restoreSearchPosition();
+    }
+
+    /** Revient à l'endroit de la liste où l'on était avant la recherche. */
+    private void restoreSearchPosition() {
+        final android.os.Parcelable st = listStateBeforeSearch;
+        listStateBeforeSearch = null;
+        if (st != null) rv.post(() -> glm.onRestoreInstanceState(st));
     }
 
     // ================================================================== contenu
@@ -2358,7 +2370,9 @@ public class MainActivity extends Activity {
     private void onAlbumClick(int p) {
         if (p < 0 || p >= rows.size()) return;
         if (selectingAlbums) { toggleAlbum(rows.get(p).album.path, p); return; }
-        listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? null : glm.onSaveInstanceState();
+        // depuis une recherche : le retour ramènera là où l'on était avant de chercher
+        listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? listStateBeforeSearch : glm.onSaveInstanceState();
+        listStateBeforeSearch = null;
         openAlbum = rows.get(p).album.path;
         filter = F_ALL;
         if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
