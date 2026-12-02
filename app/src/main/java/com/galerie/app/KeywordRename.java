@@ -43,10 +43,22 @@ public final class KeywordRename {
         String s = c.getSharedPreferences("galerie", Context.MODE_PRIVATE).getString(PREF, "");
         List<String> out = new ArrayList<>();
         for (String w : s.split("\n")) if (!w.trim().isEmpty() && !out.contains(w.trim())) out.add(w.trim());
+        sort(out);
         return out;
     }
 
+    /** Ordre alphabétique, sans tenir compte des majuscules ni des accents. */
+    static void sort(List<String> l) {
+        final java.text.Collator col = java.text.Collator.getInstance(Locale.FRENCH);
+        col.setStrength(java.text.Collator.PRIMARY);
+        Collections.sort(l, (a, b) -> {
+            int c = col.compare(a, b);
+            return c != 0 ? c : a.compareTo(b);
+        });
+    }
+
     static void saveWords(Context c, List<String> w) {
+        sort(w); // la liste passée est rangée elle aussi (les grilles restent dans l'ordre)
         StringBuilder sb = new StringBuilder();
         for (String x : w) sb.append(x).append('\n');
         c.getSharedPreferences("galerie", Context.MODE_PRIVATE).edit().putString(PREF, sb.toString()).apply();

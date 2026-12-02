@@ -261,3 +261,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v71 — recherche dans les réglages
 - Champ « Rechercher un réglage » tout en haut des Réglages : filtre en direct sur le titre, la description et le nom de la section (sans tenir compte des accents ni des majuscules).
+
+## v73
+- Mots-clés rangés par ordre alphabétique (sans tenir compte des majuscules ni des accents) : grille du lecteur, fenêtre de renommage, Réglages.
