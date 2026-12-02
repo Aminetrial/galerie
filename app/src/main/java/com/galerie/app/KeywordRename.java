@@ -34,6 +34,7 @@ public final class KeywordRename {
     public interface Callback { void onPlan(List<String[]> plan); }
 
     private static final String PREF = "rename_words";
+    public static final int MAX_WORDS = 16;
     private static final Pattern TRAILING_DIGITS = Pattern.compile("^(.*?)[_\\- .]?\\d+$");
 
     // ------------------------------------------------------------------ mots enregistrés
@@ -45,7 +46,7 @@ public final class KeywordRename {
         return out;
     }
 
-    private static void saveWords(Context c, List<String> w) {
+    static void saveWords(Context c, List<String> w) {
         StringBuilder sb = new StringBuilder();
         for (String x : w) sb.append(x).append('\n');
         c.getSharedPreferences("galerie", Context.MODE_PRIVATE).edit().putString(PREF, sb.toString()).apply();
@@ -84,9 +85,34 @@ public final class KeywordRename {
         return p;
     }
 
+    /** Mots-clés déjà présents à la fin du nom, dans l'ordre (amine_plage_soiree_1 → [plage, soiree]). */
+    public static List<String> wordsIn(String fileName, List<String> known) {
+        int dot = fileName.lastIndexOf('.');
+        String p = dot > 0 ? fileName.substring(0, dot) : fileName;
+        List<String> found = new ArrayList<>();
+        boolean changed = true;
+        while (changed && !p.isEmpty()) {
+            changed = false;
+            Matcher m = TRAILING_DIGITS.matcher(p);
+            if (m.matches()) { p = m.group(1); changed = true; continue; }
+            for (String k : known) {
+                if (k.isEmpty()) continue;
+                int cut = p.length() - k.length() - 1;
+                if (cut > 0 && p.regionMatches(true, cut + 1, k, 0, k.length()) && "_- .".indexOf(p.charAt(cut)) >= 0) {
+                    found.add(0, k);
+                    p = p.substring(0, cut);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        return found;
+    }
+
     /** Nouveau nom de base (sans extension), avant numérotation. */
     static String newBase(String base, List<String> chosen, List<String> known) {
         String p = prefix(base, known);
+        if (chosen.isEmpty()) return p.isEmpty() ? base : p;   // plus aucun mot : on garde juste le pseudo
         String words = android.text.TextUtils.join("_", chosen);
         return p.isEmpty() ? words : p + "_" + words;
     }
@@ -236,6 +262,7 @@ public final class KeywordRename {
         add.setOnClickListener(v -> {
             String w = clean(input.getText().toString());
             if (w.isEmpty()) return;
+            if (!all.contains(w) && all.size() >= MAX_WORDS) { Toast.makeText(a, MAX_WORDS + " mots-clés au maximum", Toast.LENGTH_SHORT).show(); return; }
             if (!all.contains(w)) { all.add(w); saveWords(a, all); }
             if (!chosen.contains(w)) chosen.add(w);
             input.setText("");
@@ -291,7 +318,10 @@ public final class KeywordRename {
                             .setView(pad)
                             .setPositiveButton("Ajouter", (d2, w2) -> {
                                 String x = clean(et.getText().toString());
-                                if (!x.isEmpty() && !all.contains(x)) { all.add(x); saveWords(a, all); }
+                                if (!x.isEmpty() && !all.contains(x)) {
+                                    if (all.size() >= MAX_WORDS) Toast.makeText(a, MAX_WORDS + " mots-clés au maximum", Toast.LENGTH_SHORT).show();
+                                    else { all.add(x); saveWords(a, all); }
+                                }
                                 manage(a);
                             })
                             .setNegativeButton("Annuler", (d2, w2) -> manage(a))

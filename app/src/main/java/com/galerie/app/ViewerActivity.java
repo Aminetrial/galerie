@@ -34,6 +34,7 @@ import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -604,6 +605,232 @@ public class ViewerActivity extends Activity {
         folderView.setText(p.isEmpty() ? "Stockage" : p.replace("/", " / "));
     }
 
+    // ------------------------------------------------------------------ mots-clés (appui long)
+
+    private FrameLayout kwPanel;
+    private final List<String> kwChosen = new ArrayList<>();
+    private List<String> kwAll = new ArrayList<>();
+    private String kwPath;
+    private boolean kwWasPlaying;
+
+    /** Grille de 16 mots-clés : toucher = ajouter au nom (la case passe en gris), retoucher = retirer. */
+    private void openKeywordPanel() {
+        if (paths == null || index < 0 || index >= paths.size()) return;
+        kwPath = paths.get(index);
+        if (kwPath.contains("/.Galerie-coffre/")) { Toast.makeText(this, "Renommage indisponible dans le coffre-fort", Toast.LENGTH_SHORT).show(); return; }
+        commitPending();
+        kwWasPlaying = isVideo && videoView.isPlaying();
+        if (kwWasPlaying) videoView.pause();
+        h.removeCallbacks(slideNext);
+        updatePlayButton();
+        root.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        kwAll = KeywordRename.words(this);
+        kwChosen.clear();
+        kwChosen.addAll(KeywordRename.wordsIn(new File(kwPath).getName(), kwAll));
+
+        kwPanel = new FrameLayout(this);
+        kwPanel.setBackgroundColor(0xB3000000);
+        kwPanel.setClickable(true);
+        kwPanel.setOnClickListener(v -> closeKeywordPanel(true)); // toucher à côté = valider
+        root.addView(kwPanel, new FrameLayout.LayoutParams(-1, -1));
+        drawKeywordPanel();
+    }
+
+    private void drawKeywordPanel() {
+        if (kwPanel == null) return;
+        kwPanel.removeAllViews();
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setClickable(true); // ne ferme pas quand on touche la carte
+        card.setBackground(Ui.rect(this, 0xF21B1F27, 22));
+        card.setPadding(dp(14), dp(14), dp(14), dp(12));
+
+        TextView t = new TextView(this);
+        t.setText("Mots-clés");
+        t.setTextColor(Ui.MUTED);
+        t.setTextSize(12);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        card.addView(t);
+        TextView name = new TextView(this);
+        name.setText(kwNewName());
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(16);
+        name.setTypeface(null, android.graphics.Typeface.BOLD);
+        name.setPadding(0, dp(2), 0, dp(10));
+        card.addView(name);
+
+        for (int r = 0; r < 4; r++) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < 4; c++) {
+                final int slot = r * 4 + c;
+                TextView b = new TextView(this);
+                b.setGravity(Gravity.CENTER);
+                b.setTextSize(13);
+                b.setSingleLine(true);
+                b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                b.setPadding(dp(4), 0, dp(4), 0);
+                if (slot < kwAll.size()) {
+                    final String w = kwAll.get(slot);
+                    int pos = kwChosen.indexOf(w);
+                    if (pos >= 0) {            // déjà ajouté : gris, avec son rang
+                        b.setText((pos + 1) + "·" + w);
+                        b.setTextColor(0xFF7A7F88);
+                        b.setBackground(Ui.rect(this, 0xFF2A2D33, 12));
+                    } else {
+                        b.setText(w);
+                        b.setTextColor(0xFF0F1115);
+                        b.setTypeface(null, android.graphics.Typeface.BOLD);
+                        b.setBackground(Ui.rect(this, Ui.ACCENT, 12));
+                    }
+                    b.setOnClickListener(v -> {
+                        if (!kwChosen.remove(w)) kwChosen.add(w);
+                        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                        drawKeywordPanel();
+                    });
+                    b.setOnLongClickListener(v -> { editKeyword(slot); return true; });
+                } else {
+                    b.setText("+");
+                    b.setTextSize(20);
+                    b.setTextColor(Ui.MUTED);
+                    GradientDrawable g = Ui.rect(this, 0x00000000, 12);
+                    g.setStroke(dp(1), 0xFF3A3F49);
+                    b.setBackground(g);
+                    b.setOnClickListener(v -> editKeyword(-1));
+                }
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
+                lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                line.addView(b, lp);
+            }
+            card.addView(line);
+        }
+
+        TextView help = new TextView(this);
+        help.setText("Toucher = ajouter · gris = déjà ajouté (retoucher pour retirer) · appui long = modifier / supprimer");
+        help.setTextColor(Ui.MUTED);
+        help.setTextSize(11);
+        help.setPadding(0, dp(8), 0, dp(6));
+        card.addView(help);
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.END);
+        TextView cancel = new TextView(this);
+        cancel.setText("Annuler");
+        cancel.setTextColor(Ui.MUTED);
+        cancel.setTextSize(15);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        cancel.setOnClickListener(v -> closeKeywordPanel(false));
+        btns.addView(cancel);
+        TextView ok = new TextView(this);
+        ok.setText("OK");
+        ok.setTextColor(0xFF0F1115);
+        ok.setTextSize(15);
+        ok.setTypeface(null, android.graphics.Typeface.BOLD);
+        ok.setBackground(Ui.rect(this, Ui.ACCENT, 18));
+        ok.setPadding(dp(22), dp(10), dp(22), dp(10));
+        ok.setOnClickListener(v -> closeKeywordPanel(true));
+        btns.addView(ok);
+        card.addView(btns);
+
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        cl.setMargins(dp(10), 0, dp(10), dp(24));
+        kwPanel.addView(card, cl);
+    }
+
+    /** Nom que le fichier aura avec les mots choisis (aperçu en direct). */
+    private String kwNewName() {
+        List<String[]> plan = KeywordRename.plan(java.util.Collections.singletonList(kwItem()), kwChosen, kwAll);
+        return new File(plan.isEmpty() ? kwPath : plan.get(0)[1]).getName();
+    }
+
+    private MediaItem kwItem() {
+        for (MediaItem m : MediaRepo.get().all) if (m.path.equals(kwPath)) return m;
+        File f = new File(kwPath);
+        return new MediaItem(-1, kwPath, f.lastModified(), FileUtil.isVideo(f), 0);
+    }
+
+    /** Créer (slot = -1) ou modifier / supprimer un mot-clé. */
+    private void editKeyword(final int slot) {
+        if (slot < 0 && kwAll.size() >= KeywordRename.MAX_WORDS) {
+            Toast.makeText(this, KeywordRename.MAX_WORDS + " mots-clés au maximum", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String old = slot >= 0 ? kwAll.get(slot) : null;
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setSingleLine(true);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        if (old != null) { et.setText(old); et.setSelection(old.length()); }
+        LinearLayout pad = new LinearLayout(this);
+        pad.setPadding(dp(20), dp(8), dp(20), 0);
+        pad.addView(et, new LinearLayout.LayoutParams(-1, -2));
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(old == null ? "Nouveau mot-clé" : "Modifier le mot-clé")
+                .setView(pad)
+                .setPositiveButton("OK", (d, w) -> {
+                    String x = KeywordRename.clean(et.getText().toString());
+                    if (x.isEmpty()) return;
+                    if (old == null) {
+                        if (!kwAll.contains(x)) kwAll.add(x);
+                    } else if (!x.equals(old)) {
+                        if (kwAll.contains(x)) kwAll.remove(slot); else kwAll.set(slot, x);
+                        int at = kwChosen.indexOf(old);
+                        if (at >= 0) kwChosen.set(at, x);
+                    }
+                    KeywordRename.saveWords(this, kwAll);
+                    drawKeywordPanel();
+                })
+                .setNegativeButton("Annuler", null);
+        if (old != null) b.setNeutralButton("Supprimer", (d, w) -> {
+            kwAll.remove(old);
+            kwChosen.remove(old);
+            KeywordRename.saveWords(this, kwAll);
+            drawKeywordPanel();
+        });
+        b.show();
+    }
+
+    /** Ferme le panneau ; apply = renommer le fichier avec les mots choisis. */
+    private void closeKeywordPanel(boolean apply) {
+        if (kwPanel == null) return;
+        root.removeView(kwPanel);
+        kwPanel = null;
+        if (apply) {
+            List<String[]> plan = KeywordRename.plan(java.util.Collections.singletonList(kwItem()), kwChosen, kwAll);
+            if (!plan.isEmpty()) {
+                File src = new File(plan.get(0)[0]), dst = new File(plan.get(0)[1]);
+                if (!dst.exists() && src.renameTo(dst)) {
+                    String np = dst.getAbsolutePath();
+                    MediaRepo repo = MediaRepo.get();
+                    for (MediaItem m : repo.all) if (m.path.equals(kwPath)) { repo.moved(m, np); break; }
+                    Favorites.rename(kwPath, np);
+                    List<String> o = new ArrayList<>(), n = new ArrayList<>();
+                    o.add(kwPath);
+                    n.add(np);
+                    ScreenSort.renameInCache(this, o, n);
+                    List<String> touched = new ArrayList<>(o);
+                    touched.add(np);
+                    MediaRepo.scan(this, touched);
+                    repo.dirty = true;
+                    int at = paths.indexOf(kwPath);
+                    if (at >= 0) paths.set(at, np);
+                    if (at == index) title.setText(dst.getName());
+                    Toast.makeText(this, "Renommé : " + dst.getName(), Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(this, "Impossible de renommer", Toast.LENGTH_SHORT).show();
+                }
+            }
+        }
+        if (kwWasPlaying) videoView.start();
+        if (!isVideo) scheduleSlide();
+        updatePlayButton();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (kwPanel != null) { closeKeywordPanel(false); return; }
+        super.onBackPressed();
+    }
+
     private MediaItem currentItem() {
         String p = paths.get(index);
         for (MediaItem m : MediaRepo.get().all) if (m.path.equals(p)) return m;
@@ -910,6 +1137,14 @@ public class ViewerActivity extends Activity {
             }
 
             @Override
+            public void onLongPress(MotionEvent e) {
+                // appui long sur l'image : panneau des mots-clés pour renommer ce fichier
+                if (onControls(e) || kwPanel != null) return;
+                if (zoom > 1.01f || (scaler != null && scaler.isInProgress()) || System.currentTimeMillis() - lastScaleTime < 400) return;
+                openKeywordPanel();
+            }
+
+            @Override
             public boolean onDoubleTap(MotionEvent e) {
                 if (onControls(e)) return false;
                 if (zoom > 1.01f) { resetZoom(); return true; } // photo zoomée : double-tap = taille normale
@@ -940,6 +1175,7 @@ public class ViewerActivity extends Activity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (kwPanel != null) return super.dispatchTouchEvent(ev); // panneau des mots-clés : pas de glisser / zoom / double-tap
         if (!isVideo && scaler != null) {
             scaler.onTouchEvent(ev);
             if (scaler.isInProgress()) lastScaleTime = System.currentTimeMillis();

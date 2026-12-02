@@ -251,3 +251,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Renommer à nouveau un fichier déjà renommé remplace les anciens mots (le pseudo est gardé).
 - Aperçu avant de valider ; mots ajoutés au vol ; appui long sur un mot pour le supprimer.
 - Réglages → Renommer → « Mots-clés de renommage » pour gérer la liste.
+
+## v70 — mots-clés par appui long dans le lecteur
+- Appui long sur la photo / vidéo : grille de 16 mots-clés (la vidéo se met en pause).
+- Toucher un mot l'ajoute au nom (la case devient grise avec son rang) ; retoucher le retire. Le nouveau nom s'affiche en direct.
+- « + » pour créer un mot (16 au maximum) ; appui long sur un mot pour le modifier ou le supprimer.
+- « OK » ou toucher à côté = renommer ; « Annuler » ou retour = ne rien changer.
+- Les mots déjà présents dans le nom sont reconnus (déjà en gris à l'ouverture).
