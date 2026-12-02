@@ -258,3 +258,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - « + » pour créer un mot (16 au maximum) ; appui long sur un mot pour le modifier ou le supprimer.
 - « OK » ou toucher à côté = renommer ; « Annuler » ou retour = ne rien changer.
 - Les mots déjà présents dans le nom sont reconnus (déjà en gris à l'ouverture).
+
+## v71 — recherche dans les réglages
+- Champ « Rechercher un réglage » tout en haut des Réglages : filtre en direct sur le titre, la description et le nom de la section (sans tenir compte des accents ni des majuscules).

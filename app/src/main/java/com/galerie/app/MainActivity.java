@@ -169,7 +169,11 @@ public class MainActivity extends Activity {
         Runnable action;
         TextView valueView;
         Switch sw;
+        View view;          // ligne affichée (pour la recherche)
+        Setting section;    // titre de section auquel appartient la ligne
     }
+
+    private TextView settingsNoResult;
 
     private final List<Setting> settings = new ArrayList<>();
     private String pendingQuery = "";
@@ -2259,8 +2263,37 @@ public class MainActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, dp(4), 0, dp(24));
+
+        // recherche dans les réglages
+        final EditText ss = new EditText(this);
+        ss.setHint("🔍  Rechercher un réglage");
+        ss.setHintTextColor(Ui.MUTED);
+        ss.setTextColor(Ui.TEXT);
+        ss.setTextSize(15);
+        ss.setSingleLine(true);
+        ss.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        ss.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        ss.setBackground(Ui.rect(this, Ui.CARD, 22));
+        ss.setPadding(dp(18), dp(12), dp(18), dp(12));
+        ss.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence x, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) { filterSettings(e.toString()); }
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.setMargins(dp(12), dp(10), dp(12), dp(2));
+        list.addView(ss, sp);
+        settingsNoResult = new TextView(this);
+        settingsNoResult.setTextColor(Ui.MUTED);
+        settingsNoResult.setTextSize(14);
+        settingsNoResult.setPadding(dp(24), dp(20), dp(24), 0);
+        settingsNoResult.setVisibility(View.GONE);
+        list.addView(settingsNoResult);
+
+        Setting curSection = null;
         for (final Setting s : settings) {
             if (s.header != null) {
+                curSection = s;
                 TextView h = new TextView(this);
                 h.setText(s.header.toUpperCase(Locale.ROOT));
                 h.setTextColor(Ui.ACCENT);
@@ -2269,6 +2302,7 @@ public class MainActivity extends Activity {
                 h.setLetterSpacing(0.08f);
                 h.setPadding(dp(24), dp(22), dp(24), dp(8));
                 list.addView(h);
+                s.view = h;
                 continue;
             }
             LinearLayout row = new LinearLayout(this);
@@ -2319,9 +2353,31 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.setMargins(dp(12), dp(4), dp(12), dp(4));
             list.addView(row, lp);
+            s.view = row;
+            s.section = curSection;
         }
         settingsView.addView(list);
         refreshSettings();
+    }
+
+    /** Filtre les réglages (titre, description, nom de section ; sans accents ni majuscules). */
+    private void filterSettings(String q) {
+        String f = ScreenSort.fold(q.trim());
+        java.util.Set<Setting> shownSections = new java.util.HashSet<>();
+        int shown = 0;
+        for (Setting s : settings) {
+            if (s.header != null || s.view == null) continue;
+            boolean secMatch = s.section != null && ScreenSort.fold(s.section.header).contains(f);
+            boolean ok = f.isEmpty() || secMatch
+                    || ScreenSort.fold(s.title + " " + (s.desc != null ? s.desc : "")).contains(f);
+            s.view.setVisibility(ok ? View.VISIBLE : View.GONE);
+            if (ok) { shown++; if (s.section != null) shownSections.add(s.section); }
+        }
+        for (Setting s : settings) {
+            if (s.header != null && s.view != null) s.view.setVisibility(f.isEmpty() || shownSections.contains(s) ? View.VISIBLE : View.GONE);
+        }
+        settingsNoResult.setText("Aucun réglage pour « " + q.trim() + " »");
+        settingsNoResult.setVisibility(!f.isEmpty() && shown == 0 ? View.VISIBLE : View.GONE);
     }
 
     private void refreshSettings() {
