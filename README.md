@@ -270,3 +270,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v75
 - Jusqu'à 20 mots-clés (5 lignes de 4) ; panneau encore plus grand (cases de 76 dp, texte 19 sp), dans une zone qui défile si l'écran est petit.
+
+## v76
+- Sélection de dossiers (appui long dans Albums) → ⋮ → « Renommer avec des mots-clés… » : toutes les photos et vidéos de ces dossiers (sous-dossiers compris) sont renommées avec les mots choisis ; numérotation _1, _2… dossier par dossier.

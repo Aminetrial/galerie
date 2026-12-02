@@ -260,12 +260,13 @@ public final class KeywordRename {
                 preview.setText("");
             } else {
                 order.setText("Mots choisis : " + android.text.TextUtils.join(" → ", chosen));
-                List<String[]> p = plan(items, chosen, all);
+                // aperçu calculé sur quelques fichiers seulement (rapide même avec des milliers)
+                List<String[]> p = plan(items.size() > 30 ? items.subList(0, 30) : items, chosen, all);
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < Math.min(3, p.size()); i++) {
                     sb.append(new File(p.get(i)[0]).getName()).append("\n   → ").append(new File(p.get(i)[1]).getName()).append('\n');
                 }
-                if (p.size() > 3) sb.append("… et ").append(p.size() - 3).append(" autre(s)");
+                if (items.size() > 3) sb.append("… ").append(items.size()).append(" fichiers au total");
                 if (p.isEmpty()) sb.append("Ces fichiers ont déjà ce nom.");
                 preview.setText(sb.toString().trim());
                 preview.setTextColor(0xFF6FD08C);

@@ -1719,7 +1719,14 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 2, 0, "Tout sélectionner");
         if (selectedAlbums.size() > 1) pm.getMenu().add(0, 3, 0, "Fusionner…");
         pm.getMenu().add(0, 4, 0, "Masquer (coffre-fort)");
+        pm.getMenu().add(0, 5, 0, "Renommer avec des mots-clés…");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 5) {
+                List<MediaItem> items = mediaIn(new ArrayList<>(selectedAlbums));
+                if (items.isEmpty()) { toast("Aucune photo ni vidéo dans ces dossiers"); return true; }
+                KeywordRename.show(this, items, this::doBatchRename);
+                return true;
+            }
             if (it.getItemId() == 3) { mergeAlbums(); return true; }
             if (it.getItemId() == 4) { hideAlbums(new ArrayList<>(selectedAlbums)); return true; }
             if (it.getItemId() == 1) {
