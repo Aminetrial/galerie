@@ -31,7 +31,7 @@ public final class Guide {
                     "Corbeille (⋮ ou Réglages)|tout ce qui est supprimé reste 30 jours : restaurer ou supprimer définitivement"},
             {"Dans le lecteur",
                     "Toucher l'écran|affiche ou masque les boutons",
-                    "Appui long sur l'image|mots-clés (16 max) : toucher un mot l'ajoute au nom du fichier (il passe en gris), retoucher le retire ; OK pour renommer",
+                    "Appui long sur l'image|mots-clés (20 max) : toucher un mot l'ajoute au nom du fichier (il passe en gris), retoucher le retire ; OK pour renommer",
                     "♥ (en haut)|ajoute ou retire le média des favoris",
                     "Glisser vers la gauche|média suivant",
                     "Glisser vers la droite|média précédent",

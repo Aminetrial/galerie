@@ -34,7 +34,7 @@ public final class KeywordRename {
     public interface Callback { void onPlan(List<String[]> plan); }
 
     private static final String PREF = "rename_words";
-    public static final int MAX_WORDS = 16;
+    public static final int MAX_WORDS = 20;
     private static final Pattern TRAILING_DIGITS = Pattern.compile("^(.*?)[_\\- .]?\\d+$");
 
     // ------------------------------------------------------------------ mots enregistrés

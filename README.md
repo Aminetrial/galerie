@@ -267,3 +267,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v74
 - Panneau des mots-clés (appui long dans le lecteur) plus grand et plus lisible : cases de 64 dp, texte blanc en gras 17 sp, nom du fichier en grand, mots ajoutés en gris clair avec ✓ et leur rang.
+
+## v75
+- Jusqu'à 20 mots-clés (5 lignes de 4) ; panneau encore plus grand (cases de 76 dp, texte 19 sp), dans une zone qui défile si l'écran est petit.

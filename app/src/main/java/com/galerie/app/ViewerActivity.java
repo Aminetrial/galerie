@@ -655,7 +655,7 @@ public class ViewerActivity extends Activity {
         TextView name = new TextView(this);
         name.setText(kwNewName());
         name.setTextColor(Color.WHITE);
-        name.setTextSize(20);
+        name.setTextSize(22);
         name.setTypeface(null, android.graphics.Typeface.BOLD);
         name.setBackground(Ui.rect(this, 0xFF22262E, 12));
         name.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -664,14 +664,15 @@ public class ViewerActivity extends Activity {
         name.setLayoutParams(nl);
         card.addView(name);
 
-        for (int r = 0; r < 4; r++) {
+        int rowsN = (KeywordRename.MAX_WORDS + 3) / 4;
+        for (int r = 0; r < rowsN; r++) {
             LinearLayout line = new LinearLayout(this);
             line.setOrientation(LinearLayout.HORIZONTAL);
             for (int c = 0; c < 4; c++) {
                 final int slot = r * 4 + c;
                 TextView b = new TextView(this);
                 b.setGravity(Gravity.CENTER);
-                b.setTextSize(17);
+                b.setTextSize(19);
                 b.setMaxLines(2);
                 b.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 b.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -705,7 +706,7 @@ public class ViewerActivity extends Activity {
                     b.setBackground(g);
                     b.setOnClickListener(v -> editKeyword(-1));
                 }
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(64), 1);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(76), 1);
                 lp.setMargins(dp(4), dp(4), dp(4), dp(4));
                 line.addView(b, lp);
             }
@@ -739,9 +740,13 @@ public class ViewerActivity extends Activity {
         btns.addView(ok);
         card.addView(btns);
 
+        // dans une zone qui défile : jamais coupé, même sur un petit écran
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.setFillViewport(false);
+        sv.addView(card, new FrameLayout.LayoutParams(-1, -2));
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        cl.setMargins(dp(6), 0, dp(6), dp(16));
-        kwPanel.addView(card, cl);
+        cl.setMargins(dp(4), dp(40), dp(4), dp(12));
+        kwPanel.addView(sv, cl);
     }
 
     /** Nom que le fichier aura avec les mots choisis (aperçu en direct). */
