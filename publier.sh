@@ -32,19 +32,35 @@ else
 fi
 
 echo "== 4/5 Compilation sur GitHub (3 à 6 minutes) =="
-sleep 10
-RUN_ID=$(gh run list --limit 1 --json databaseId -q '.[0].databaseId')
-if [ -n "$RUN_ID" ]; then
-  gh run watch "$RUN_ID" --exit-status || { echo "La compilation a échoué. Détails : gh run view $RUN_ID --log-failed"; exit 1; }
+# on suit la compilation de CE code (et pas simplement la dernière), sinon on la lance
+SHA=$(git rev-parse HEAD)
+RUN_ID=""
+for i in 1 2 3 4 5 6; do
+  sleep 5
+  RUN_ID=$(gh run list --commit "$SHA" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+  [ -n "$RUN_ID" ] && break
+done
+if [ -z "$RUN_ID" ]; then
+  echo "(aucune compilation pour ce code : lancement)"
+  gh workflow run build.yml --ref main
+  for i in $(seq 1 24); do
+    sleep 5
+    RUN_ID=$(gh run list --commit "$SHA" --limit 1 --json databaseId -q '.[0].databaseId' 2>/dev/null)
+    [ -n "$RUN_ID" ] && break
+  done
 fi
+[ -n "$RUN_ID" ] || { echo "Impossible de trouver la compilation sur GitHub. Réessayez : bash publier.sh"; exit 1; }
+gh run watch "$RUN_ID" --exit-status || { echo "La compilation a échoué. Détails : gh run view $RUN_ID --log-failed"; exit 1; }
+NUM=$(gh run view "$RUN_ID" --json number -q .number)
 
 echo "== 5/5 Téléchargement de l'APK =="
 DEST="$HOME/storage/downloads"
 [ -d "$DEST" ] || { termux-setup-storage; sleep 3; }
 [ -d "$DEST" ] || DEST="$HOME"
-TAG=$(gh release list --limit 1 --json tagName -q '.[0].tagName')
+TAG="v1.0.$NUM"
 gh release download "$TAG" --pattern '*.apk' --dir "$DEST" --clobber
-APK=$(ls -t "$DEST"/Galerie-*.apk | head -1)
+APK="$DEST/Galerie-v1.0.$NUM.apk"
+[ -f "$APK" ] || APK=$(ls -t "$DEST"/Galerie-*.apk | head -1)
 echo "APK prêt : $APK"
 echo "Release : $(gh repo view --json url -q .url)/releases/tag/$TAG"
 command -v termux-open >/dev/null && termux-open "$APK" || true
