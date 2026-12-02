@@ -629,7 +629,7 @@ public class ViewerActivity extends Activity {
         kwChosen.addAll(KeywordRename.wordsIn(new File(kwPath).getName(), kwAll));
 
         kwPanel = new FrameLayout(this);
-        kwPanel.setBackgroundColor(0xB3000000);
+        kwPanel.setBackgroundColor(0xE0000000);
         kwPanel.setClickable(true);
         kwPanel.setOnClickListener(v -> closeKeywordPanel(true)); // toucher à côté = valider
         root.addView(kwPanel, new FrameLayout.LayoutParams(-1, -1));
@@ -642,21 +642,26 @@ public class ViewerActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setClickable(true); // ne ferme pas quand on touche la carte
-        card.setBackground(Ui.rect(this, 0xF21B1F27, 22));
-        card.setPadding(dp(14), dp(14), dp(14), dp(12));
+        card.setBackground(Ui.rect(this, 0xFF14171D, 24));
+        card.setPadding(dp(12), dp(18), dp(12), dp(14));
 
         TextView t = new TextView(this);
-        t.setText("Mots-clés");
-        t.setTextColor(Ui.MUTED);
-        t.setTextSize(12);
+        t.setText("MOTS-CLÉS");
+        t.setTextColor(0xFFCFD3DA);
+        t.setTextSize(13);
+        t.setLetterSpacing(0.08f);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(t);
         TextView name = new TextView(this);
         name.setText(kwNewName());
         name.setTextColor(Color.WHITE);
-        name.setTextSize(16);
+        name.setTextSize(20);
         name.setTypeface(null, android.graphics.Typeface.BOLD);
-        name.setPadding(0, dp(2), 0, dp(10));
+        name.setBackground(Ui.rect(this, 0xFF22262E, 12));
+        name.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2);
+        nl.setMargins(dp(3), dp(6), dp(3), dp(12));
+        name.setLayoutParams(nl);
         card.addView(name);
 
         for (int r = 0; r < 4; r++) {
@@ -666,22 +671,24 @@ public class ViewerActivity extends Activity {
                 final int slot = r * 4 + c;
                 TextView b = new TextView(this);
                 b.setGravity(Gravity.CENTER);
-                b.setTextSize(13);
-                b.setSingleLine(true);
+                b.setTextSize(17);
+                b.setMaxLines(2);
                 b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                b.setTypeface(null, android.graphics.Typeface.BOLD);
                 b.setPadding(dp(4), 0, dp(4), 0);
                 if (slot < kwAll.size()) {
                     final String w = kwAll.get(slot);
                     int pos = kwChosen.indexOf(w);
-                    if (pos >= 0) {            // déjà ajouté : gris, avec son rang
-                        b.setText((pos + 1) + "·" + w);
-                        b.setTextColor(0xFF7A7F88);
-                        b.setBackground(Ui.rect(this, 0xFF2A2D33, 12));
-                    } else {
+                    if (pos >= 0) {            // déjà ajouté : gris, avec ✓ et son rang
+                        b.setText("✓" + (pos + 1) + " " + w);
+                        b.setTextColor(0xFFB8BCC4);
+                        b.setBackground(Ui.rect(this, 0xFF3A3E46, 14));
+                    } else {                   // pas encore ajouté : blanc bien visible
                         b.setText(w);
-                        b.setTextColor(0xFF0F1115);
-                        b.setTypeface(null, android.graphics.Typeface.BOLD);
-                        b.setBackground(Ui.rect(this, Ui.ACCENT, 12));
+                        b.setTextColor(Color.WHITE);
+                        GradientDrawable g = Ui.rect(this, 0xFF262B36, 14);
+                        g.setStroke(dp(2), Ui.ACCENT);
+                        b.setBackground(g);
                     }
                     b.setOnClickListener(v -> {
                         if (!kwChosen.remove(w)) kwChosen.add(w);
@@ -691,15 +698,15 @@ public class ViewerActivity extends Activity {
                     b.setOnLongClickListener(v -> { editKeyword(slot); return true; });
                 } else {
                     b.setText("+");
-                    b.setTextSize(20);
-                    b.setTextColor(Ui.MUTED);
-                    GradientDrawable g = Ui.rect(this, 0x00000000, 12);
-                    g.setStroke(dp(1), 0xFF3A3F49);
+                    b.setTextSize(26);
+                    b.setTextColor(0xFFCFD3DA);
+                    GradientDrawable g = Ui.rect(this, 0x00000000, 14);
+                    g.setStroke(dp(1), 0xFF5A5F69);
                     b.setBackground(g);
                     b.setOnClickListener(v -> editKeyword(-1));
                 }
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1);
-                lp.setMargins(dp(3), dp(3), dp(3), dp(3));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(64), 1);
+                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
                 line.addView(b, lp);
             }
             card.addView(line);
@@ -707,33 +714,33 @@ public class ViewerActivity extends Activity {
 
         TextView help = new TextView(this);
         help.setText("Toucher = ajouter · gris = déjà ajouté (retoucher pour retirer) · appui long = modifier / supprimer");
-        help.setTextColor(Ui.MUTED);
-        help.setTextSize(11);
-        help.setPadding(0, dp(8), 0, dp(6));
+        help.setTextColor(0xFFCFD3DA);
+        help.setTextSize(13);
+        help.setPadding(dp(4), dp(10), dp(4), dp(8));
         card.addView(help);
 
         LinearLayout btns = new LinearLayout(this);
         btns.setGravity(Gravity.END);
         TextView cancel = new TextView(this);
         cancel.setText("Annuler");
-        cancel.setTextColor(Ui.MUTED);
-        cancel.setTextSize(15);
-        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+        cancel.setTextColor(Color.WHITE);
+        cancel.setTextSize(17);
+        cancel.setPadding(dp(20), dp(14), dp(20), dp(14));
         cancel.setOnClickListener(v -> closeKeywordPanel(false));
         btns.addView(cancel);
         TextView ok = new TextView(this);
         ok.setText("OK");
         ok.setTextColor(0xFF0F1115);
-        ok.setTextSize(15);
+        ok.setTextSize(17);
         ok.setTypeface(null, android.graphics.Typeface.BOLD);
-        ok.setBackground(Ui.rect(this, Ui.ACCENT, 18));
-        ok.setPadding(dp(22), dp(10), dp(22), dp(10));
+        ok.setBackground(Ui.rect(this, Ui.ACCENT, 22));
+        ok.setPadding(dp(34), dp(14), dp(34), dp(14));
         ok.setOnClickListener(v -> closeKeywordPanel(true));
         btns.addView(ok);
         card.addView(btns);
 
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        cl.setMargins(dp(10), 0, dp(10), dp(24));
+        cl.setMargins(dp(6), 0, dp(6), dp(16));
         kwPanel.addView(card, cl);
     }
 

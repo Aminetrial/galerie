@@ -264,3 +264,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v73
 - Mots-clés rangés par ordre alphabétique (sans tenir compte des majuscules ni des accents) : grille du lecteur, fenêtre de renommage, Réglages.
+
+## v74
+- Panneau des mots-clés (appui long dans le lecteur) plus grand et plus lisible : cases de 64 dp, texte blanc en gras 17 sp, nom du fichier en grand, mots ajoutés en gris clair avec ✓ et leur rang.
