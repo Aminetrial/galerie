@@ -244,3 +244,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v68 — bouton ↓ à gauche de la loupe
 - « ↓25 » dans la barre du haut : un appui descend de 25 dossiers (ou éléments) ; maintenu, ça défile en continu ; tout en bas, un appui remonte en haut.
 - Choix du pas (10 / 25 / 50 / 100) : menu ⋮ → « Bouton ↓ », ou Réglages → Affichage.
+
+## v69 — renommer avec des mots-clés
+- Sélection → ⋮ → « Renommer avec des mots-clés… » : les chiffres de fin sont remplacés par vos mots, dans l'ordre touché.
+  `amine_72847282.mp4` + plage, soiree → `amine_plage_soiree.mp4` ; nom déjà pris → `amine_plage_soiree_1.mp4`, `_2`…
+- Renommer à nouveau un fichier déjà renommé remplace les anciens mots (le pseudo est gardé).
+- Aperçu avant de valider ; mots ajoutés au vol ; appui long sur un mot pour le supprimer.
+- Réglages → Renommer → « Mots-clés de renommage » pour gérer la liste.

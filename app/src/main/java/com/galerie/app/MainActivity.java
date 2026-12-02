@@ -1297,10 +1297,15 @@ public class MainActivity extends Activity {
         final boolean removeFav = allFav;
         pm.getMenu().add(0, 4, 0, allFav ? "Retirer des favoris" : "Ajouter aux favoris");
         if (selected.size() == 1) pm.getMenu().add(0, 1, 0, "Renommer");
+        pm.getMenu().add(0, 7, 0, "Renommer avec des mots-clés…");
         pm.getMenu().add(0, 2, 0, "Tout sélectionner");
         pm.getMenu().add(0, 6, 0, "Masquer (coffre-fort)");
         pm.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 6) { hideMedia(new ArrayList<>(selected)); return true; }
+            if (it.getItemId() == 7) {
+                KeywordRename.show(this, new ArrayList<>(selected), this::doBatchRename);
+                return true;
+            }
             if (it.getItemId() == 3) {
                 List<String> ps = new ArrayList<>();
                 for (MediaItem m : selected) ps.add(m.path);
@@ -1448,6 +1453,42 @@ public class MainActivity extends Activity {
             MediaRepo.scan(this, l);
             endSelection();
             rebuildRows();
+        });
+    }
+
+    /** Renommage groupé (mots-clés) : [ancien chemin, nouveau chemin]. */
+    private void doBatchRename(final List<String[]> plan) {
+        endSelection();
+        final List<String[]> done = new ArrayList<>();
+        runWithProgress("Renommage…", plan.size(), tick -> {
+            int i = 0;
+            for (String[] p : plan) {
+                File src = new File(p[0]), dst = new File(p[1]);
+                if (!dst.exists() && src.renameTo(dst)) done.add(p);
+                i++;
+                if (i % 10 == 0) tick.accept(i);
+            }
+            tick.accept(i);
+        }, () -> {
+            java.util.Map<String, MediaItem> byPath = new java.util.HashMap<>();
+            for (MediaItem m : repo.all) byPath.put(m.path, m);
+            List<String> olds = new ArrayList<>(), news = new ArrayList<>(), touched = new ArrayList<>();
+            for (String[] p : done) {
+                MediaItem m = byPath.get(p[0]);
+                thumbs.forget(p[0]);
+                if (m != null) repo.moved(m, p[1]);
+                Favorites.rename(p[0], p[1]);
+                olds.add(p[0]);
+                news.add(p[1]);
+                touched.add(p[0]);
+                touched.add(p[1]);
+            }
+            ScreenSort.renameInCache(this, olds, news);
+            MediaRepo.scan(this, touched);
+            rebuildRows();
+            int fail = plan.size() - done.size();
+            toast(done.size() + (done.size() > 1 ? " fichiers renommés" : " fichier renommé")
+                    + (fail > 0 ? " · " + fail + " impossible(s)" : ""));
         });
     }
 
@@ -2170,6 +2211,10 @@ public class MainActivity extends Activity {
         section("Captures d'écran");
         actionRow("Trier par pseudo", "Devine le pseudo affiché sur chaque capture d'écran et range les captures dans un dossier par pseudo. Continue en arrière-plan ; vous validez avant tout déplacement.",
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
+
+        section("Renommer");
+        actionRow("Mots-clés de renommage", "Vos mots pour renommer : amine_72847282.mp4 → amine_plage_soiree.mp4 (si le nom est pris : _1, _2…). En sélection : ⋮ → « Renommer avec des mots-clés… ».",
+                () -> KeywordRename.manage(this));
 
         section("Coffre-fort");
         actionRow("🔒 Coffre-fort", "Photos, vidéos et dossiers masqués. S'ouvre avec le code, le schéma ou le mot de passe de déverrouillage du téléphone. Pour masquer : appui long → ⋮ → « Masquer (coffre-fort) ».",

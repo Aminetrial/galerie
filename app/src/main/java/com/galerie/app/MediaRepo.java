@@ -143,7 +143,7 @@ public class MediaRepo {
         l.remove(dir);
         l.add(0, dir);
         while (l.size() > 6) l.remove(l.size() - 1);
-        prefs(c).edit().putString("recent_dests", String.join("\n", l)).apply();
+        prefs(c).edit().putString("recent_dests", android.text.TextUtils.join("\n", l)).apply();
     }
 
     public static List<String> recentDests(Context c) {
