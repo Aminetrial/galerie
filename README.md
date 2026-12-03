@@ -288,3 +288,9 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v80 — sélection mixte dossiers + photos
 - En sélection de dossiers, ouvrir un dossier par sa miniature permet aussi d'y cocher des photos / vidéos (toucher, appui long + glisser, « Sélectionner » d'une date, ⋮ → Tout sélectionner).
 - Retour garde tout ; la barre indique « 2 dossiers + 7 éléments ». ⋮ → « Renommer avec des mots-clés… » et « Masquer » s'appliquent à l'ensemble (contenu des dossiers cochés + photos cochées). Épingler / Fusionner ne concernent que les dossiers.
+
+## v81 — retirer des mots-clés en masse
+- Fenêtre « Renommer avec des mots-clés » : deux modes en haut, « Ajouter des mots » et « Retirer des mots ».
+- Retirer : toucher les mots à enlever (ou « Tout retirer ») ; les autres mots sont gardés ; les fichiers sans ces mots ne changent pas.
+  amine_plage_soiree → (retirer plage) → amine_soiree ; (tout retirer) → amine.
+- Marche sur une sélection de photos, sur des dossiers entiers, ou les deux.

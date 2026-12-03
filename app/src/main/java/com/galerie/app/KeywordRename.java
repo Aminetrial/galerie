@@ -6,6 +6,7 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -134,6 +135,30 @@ public final class KeywordRename {
      * l'ordre des dates). Les fichiers déjà au bon nom sont laissés tels quels.
      */
     public static List<String[]> plan(List<MediaItem> items, List<String> chosen, List<String> known) {
+        return planWith(items, base -> newBase(base, chosen, known));
+    }
+
+    /** Retire des mots déjà présents ; les autres mots sont gardés. Fichiers sans ces mots : inchangés. */
+    public static List<String[]> planRemove(List<MediaItem> items, List<String> toRemove, List<String> known) {
+        return planWith(items, base -> removeBase(base, toRemove, known));
+    }
+
+    static String removeBase(String base, List<String> toRemove, List<String> known) {
+        List<String> existing = wordsIn(base, known);
+        List<String> keep = new ArrayList<>();
+        for (String w : existing) {
+            boolean drop = false;
+            for (String r : toRemove) if (r.equalsIgnoreCase(w)) { drop = true; break; }
+            if (!drop) keep.add(w);
+        }
+        if (keep.size() == existing.size()) return base;          // aucun de ces mots : on ne touche pas
+        String p = prefix(base, known);
+        if (keep.isEmpty()) return p.isEmpty() ? base : p;
+        String words = android.text.TextUtils.join("_", keep);
+        return p.isEmpty() ? words : p + "_" + words;
+    }
+
+    private static List<String[]> planWith(List<MediaItem> items, java.util.function.Function<String, String> rule) {
         List<MediaItem> sorted = new ArrayList<>(items);
         Collections.sort(sorted, (a, b) -> Long.compare(a.date, b.date));
         Set<String> taken = new HashSet<>();   // noms (minuscules) déjà attribués dans ce lot
@@ -146,7 +171,8 @@ public final class KeywordRename {
             int dot = name.lastIndexOf('.');
             String base = dot > 0 ? name.substring(0, dot) : name;
             String ext = dot > 0 ? name.substring(dot) : "";
-            String nb = newBase(base, chosen, known);
+            String nb = rule.apply(base);
+            if (nb.equals(base)) continue;                         // rien à changer pour ce fichier
             String cand = nb + ext;
             int n = 0;
             while (true) {
@@ -171,16 +197,40 @@ public final class KeywordRename {
     public static void show(final Activity a, final List<MediaItem> items, final Callback cb) {
         final List<String> chosen = new ArrayList<>();
         final List<String> all = words(a);
+        final boolean[] removeMode = {false};
 
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(Ui.dp(a, 16), Ui.dp(a, 4), Ui.dp(a, 16), Ui.dp(a, 4));
 
-        TextView hint = new TextView(a);
-        hint.setText("Touchez vos mots-clés dans l'ordre voulu. Ils remplacent les chiffres à la fin du nom.");
+        // deux modes : ajouter (remplace les chiffres) / retirer des mots déjà dans les noms
+        LinearLayout modes = new LinearLayout(a);
+        modes.setOrientation(LinearLayout.HORIZONTAL);
+        final TextView mAdd = new TextView(a), mDel = new TextView(a);
+        for (TextView mv : new TextView[]{mAdd, mDel}) {
+            mv.setGravity(Gravity.CENTER);
+            mv.setTextSize(15);
+            mv.setTypeface(null, Typeface.BOLD);
+            mv.setPadding(0, Ui.dp(a, 10), 0, Ui.dp(a, 10));
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
+            ml.setMargins(Ui.dp(a, 2), 0, Ui.dp(a, 2), Ui.dp(a, 8));
+            modes.addView(mv, ml);
+        }
+        mAdd.setText("Ajouter des mots");
+        mDel.setText("Retirer des mots");
+        box.addView(modes);
+
+        final TextView hint = new TextView(a);
         hint.setTextColor(Ui.MUTED);
         hint.setTextSize(13);
         box.addView(hint);
+        final TextView removeAll = new TextView(a);
+        removeAll.setText("Tout retirer (tous les mots-clés)");
+        removeAll.setTextColor(0xFFFF8A8A);
+        removeAll.setTextSize(14);
+        removeAll.setTypeface(null, Typeface.BOLD);
+        removeAll.setPadding(0, Ui.dp(a, 8), 0, 0);
+        box.addView(removeAll);
 
         final LinearLayout list = new LinearLayout(a);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -203,6 +253,7 @@ public final class KeywordRename {
         add.setTextColor(Ui.ACCENT);
         addRow.addView(add, new LinearLayout.LayoutParams(-2, -2));
         box.addView(addRow);
+        final View addRowView = addRow;
 
         final TextView order = new TextView(a);
         order.setTextColor(Ui.TEXT);
@@ -217,6 +268,15 @@ public final class KeywordRename {
 
         final Runnable[] redraw = new Runnable[1];
         redraw[0] = () -> {
+            boolean rm = removeMode[0];
+            mAdd.setBackground(Ui.rect(a, rm ? Ui.CARD : Ui.ACCENT, 12));
+            mAdd.setTextColor(rm ? Ui.TEXT : 0xFF0F1115);
+            mDel.setBackground(Ui.rect(a, rm ? 0xFFFF6B6B : Ui.CARD, 12));
+            mDel.setTextColor(rm ? 0xFF0F1115 : Ui.TEXT);
+            hint.setText(rm ? "Touchez les mots à retirer des noms. Les autres mots sont gardés ; les fichiers sans ces mots ne changent pas."
+                    : "Touchez vos mots-clés dans l'ordre voulu. Ils remplacent les chiffres à la fin du nom.");
+            removeAll.setVisibility(rm ? View.VISIBLE : View.GONE);
+            addRowView.setVisibility(rm ? View.GONE : View.VISIBLE);
             list.removeAllViews();
             if (all.isEmpty()) {
                 TextView e = new TextView(a);
@@ -228,12 +288,13 @@ public final class KeywordRename {
             for (final String w : all) {
                 final int pos = chosen.indexOf(w);
                 TextView row = new TextView(a);
-                row.setText((pos >= 0 ? (pos + 1) + "   " : "○   ") + w);
+                int on = rm ? 0xFFFF6B6B : Ui.ACCENT;
+                row.setText((pos >= 0 ? (rm ? "✕   " : (pos + 1) + "   ") : "○   ") + w);
                 row.setTextSize(16);
-                row.setTextColor(pos >= 0 ? Ui.ACCENT : Ui.TEXT);
+                row.setTextColor(pos >= 0 ? on : Ui.TEXT);
                 row.setTypeface(null, pos >= 0 ? Typeface.BOLD : Typeface.NORMAL);
                 row.setPadding(Ui.dp(a, 12), Ui.dp(a, 10), Ui.dp(a, 12), Ui.dp(a, 10));
-                row.setBackground(Ui.rect(a, pos >= 0 ? Ui.accentA(0x33) : Ui.CARD, 10));
+                row.setBackground(Ui.rect(a, pos >= 0 ? (on & 0x00FFFFFF) | 0x33000000 : Ui.CARD, 10));
                 row.setOnClickListener(v -> {
                     if (!chosen.remove(w)) chosen.add(w);
                     redraw[0].run();
@@ -256,22 +317,31 @@ public final class KeywordRename {
                 list.addView(row, lp);
             }
             if (chosen.isEmpty()) {
-                order.setText("Mots choisis : aucun");
+                order.setText(rm ? "À retirer : aucun" : "Mots choisis : aucun");
                 preview.setText("");
             } else {
-                order.setText("Mots choisis : " + android.text.TextUtils.join(" → ", chosen));
+                order.setText(rm ? "À retirer : " + android.text.TextUtils.join(", ", chosen)
+                        : "Mots choisis : " + android.text.TextUtils.join(" → ", chosen));
                 // aperçu calculé sur quelques fichiers seulement (rapide même avec des milliers)
-                List<String[]> p = plan(items.size() > 30 ? items.subList(0, 30) : items, chosen, all);
+                List<MediaItem> sample = items.size() > 200 ? items.subList(0, 200) : items;
+                List<String[]> p = rm ? planRemove(sample, chosen, all) : plan(sample, chosen, all);
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < Math.min(3, p.size()); i++) {
                     sb.append(new File(p.get(i)[0]).getName()).append("\n   → ").append(new File(p.get(i)[1]).getName()).append('\n');
                 }
                 if (items.size() > 3) sb.append("… ").append(items.size()).append(" fichiers au total");
-                if (p.isEmpty()) sb.append("Ces fichiers ont déjà ce nom.");
+                if (p.isEmpty()) sb.append(rm ? "Ces fichiers ne contiennent pas ces mots." : "Ces fichiers ont déjà ce nom.");
                 preview.setText(sb.toString().trim());
                 preview.setTextColor(0xFF6FD08C);
             }
         };
+        mAdd.setOnClickListener(v -> { removeMode[0] = false; chosen.clear(); redraw[0].run(); });
+        mDel.setOnClickListener(v -> { removeMode[0] = true; chosen.clear(); redraw[0].run(); });
+        removeAll.setOnClickListener(v -> {
+            chosen.clear();
+            chosen.addAll(all);
+            redraw[0].run();
+        });
         add.setOnClickListener(v -> {
             String w = clean(input.getText().toString());
             if (w.isEmpty()) return;
@@ -293,13 +363,13 @@ public final class KeywordRename {
                 .create();
         dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             // un mot tapé mais pas encore « Ajouté » compte aussi
-            String typed = clean(input.getText().toString());
+            String typed = removeMode[0] ? "" : clean(input.getText().toString());
             if (!typed.isEmpty()) {
                 if (!all.contains(typed)) { all.add(typed); saveWords(a, all); }
                 if (!chosen.contains(typed)) chosen.add(typed);
             }
             if (chosen.isEmpty()) { Toast.makeText(a, "Choisissez au moins un mot-clé", Toast.LENGTH_SHORT).show(); return; }
-            List<String[]> p = plan(items, chosen, all);
+            List<String[]> p = removeMode[0] ? planRemove(items, chosen, all) : plan(items, chosen, all);
             for (String[] x : p) {
                 if (new File(x[1]).getName().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 250) {
                     Toast.makeText(a, "Nom trop long : retirez un mot", Toast.LENGTH_SHORT).show();
@@ -307,7 +377,7 @@ public final class KeywordRename {
                 }
             }
             dlg.dismiss();
-            if (p.isEmpty()) { Toast.makeText(a, "Rien à renommer", Toast.LENGTH_SHORT).show(); return; }
+            if (p.isEmpty()) { Toast.makeText(a, removeMode[0] ? "Aucun fichier ne contient ces mots" : "Rien à renommer", Toast.LENGTH_SHORT).show(); return; }
             cb.onPlan(p);
         }));
         dlg.show();
