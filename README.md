@@ -348,3 +348,8 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v91
 - Correctif de compilation (variable « rec » déjà utilisée dans l'analyse Mode IA).
+
+## v92 — écran de recherche compact
+- Recherche + bouton 🖼 (chercher avec une image) sur une seule ligne ; boutons Rapide / Mode plus fins ; analyse résumée en une ligne (« 10 658 / 51 903 analysées · ▶ Analyser · 📁 Dossiers »).
+- Les résultats prennent le reste de l'écran.
+- Barre de sélection : 4 boutons de même largeur, entièrement visibles : « N ✓ · Tout », « 👍 Bon », « 👎 Pas ça », « 🏷 Mots ».

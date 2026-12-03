@@ -102,10 +102,14 @@ public class SearchActivity extends Activity {
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
-        head.setPadding(dp(12), dp(8), dp(12), dp(4));
+        head.setPadding(dp(10), dp(6), dp(10), dp(2));
 
+        // ligne 1 : recherche + bouton « chercher avec une image »
+        LinearLayout qrow = new LinearLayout(this);
+        qrow.setOrientation(LinearLayout.HORIZONTAL);
+        qrow.setGravity(Gravity.CENTER_VERTICAL);
         query = new EditText(this);
-        query.setHint("🔍  Un mot : plage, rouge, chien, un pseudo, un texte écrit…");
+        query.setHint("🔍  robe, blanc, plage, un pseudo…");
         query.setHintTextColor(Ui.MUTED);
         query.setTextColor(Ui.TEXT);
         query.setTextSize(16);
@@ -113,7 +117,7 @@ public class SearchActivity extends Activity {
         query.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         query.setBackground(Ui.rect(this, Ui.CARD, 22));
-        query.setPadding(dp(18), dp(12), dp(18), dp(12));
+        query.setPadding(dp(16), dp(10), dp(16), dp(10));
         query.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
@@ -122,66 +126,76 @@ public class SearchActivity extends Activity {
                 h.postDelayed(runSearch, 300);
             }
         });
-        head.addView(query, new LinearLayout.LayoutParams(-1, -2));
+        qrow.addView(query, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView pick = new TextView(this);
+        pick.setText("🖼");
+        pick.setTextSize(20);
+        pick.setGravity(Gravity.CENTER);
+        pick.setBackground(Ui.rect(this, Ui.CARD, 22));
+        pick.setContentDescription("Chercher avec une image");
+        pick.setOnClickListener(v -> pickImage());
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(46), dp(46));
+        pl.setMargins(dp(8), 0, 0, 0);
+        qrow.addView(pick, pl);
+        head.addView(qrow, new LinearLayout.LayoutParams(-1, -2));
+
+        // ligne 2 : moteur
         LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-1, -2);
-        el.setMargins(0, dp(8), 0, 0);
+        el.setMargins(0, dp(6), 0, 0);
         head.addView(engineSwitch(), el);
 
-        Button pick = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        pick.setText("🖼  Chercher avec une image…");
-        pick.setAllCaps(false);
-        pick.setTextSize(15);
-        pick.setTypeface(null, Typeface.BOLD);
-        pick.setTextColor(0xFF0F1115);
-        pick.setBackground(Ui.rect(this, Ui.ACCENT, 22));
-        pick.setOnClickListener(v -> pickImage());
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(46));
-        pl.setMargins(0, dp(8), 0, 0);
-        head.addView(pick, pl);
-
-        // état de l'analyse
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rect(this, Ui.CARD, 14));
-        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        // ligne 3 : état de l'analyse, en une ligne
+        LinearLayout irow = new LinearLayout(this);
+        irow.setOrientation(LinearLayout.HORIZONTAL);
+        irow.setGravity(Gravity.CENTER_VERTICAL);
         indexText = new TextView(this);
-        indexText.setTextColor(Ui.TEXT);
-        indexText.setTextSize(13);
-        card.addView(indexText);
-        indexBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        indexBar.setVisibility(View.GONE);
-        card.addView(indexBar, new LinearLayout.LayoutParams(-1, -2));
+        indexText.setTextColor(Ui.MUTED);
+        indexText.setTextSize(12);
+        indexText.setSingleLine(true);
+        indexText.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        irow.addView(indexText, new LinearLayout.LayoutParams(0, -2, 1));
         indexBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
         indexBtn.setAllCaps(false);
-        indexBtn.setTextSize(14);
+        indexBtn.setTextSize(13);
+        indexBtn.setTypeface(null, Typeface.BOLD);
         indexBtn.setTextColor(Ui.ACCENT);
-        indexBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        indexBtn.setPadding(0, 0, 0, 0);
+        indexBtn.setMinWidth(0);
+        indexBtn.setMinimumWidth(0);
+        indexBtn.setPadding(dp(8), 0, dp(8), 0);
         indexBtn.setOnClickListener(v -> toggleIndex());
-        card.addView(indexBtn, new LinearLayout.LayoutParams(-1, dp(40)));
+        irow.addView(indexBtn, new LinearLayout.LayoutParams(-2, dp(36)));
         folderBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
         folderBtn.setAllCaps(false);
-        folderBtn.setTextSize(14);
+        folderBtn.setTextSize(13);
         folderBtn.setTextColor(Ui.TEXT);
-        folderBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        folderBtn.setPadding(0, 0, 0, 0);
-        folderBtn.setText("📁 Analyser seulement des dossiers…");
+        folderBtn.setMinWidth(0);
+        folderBtn.setMinimumWidth(0);
+        folderBtn.setPadding(dp(8), 0, dp(4), 0);
+        folderBtn.setText("📁 Dossiers");
         folderBtn.setOnClickListener(v -> chooseFolders());
-        card.addView(folderBtn, new LinearLayout.LayoutParams(-1, dp(40)));
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
-        cl.setMargins(0, dp(8), 0, 0);
-        head.addView(card, cl);
+        irow.addView(folderBtn, new LinearLayout.LayoutParams(-2, dp(36)));
+        LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, -2);
+        il.setMargins(dp(4), dp(2), 0, 0);
+        head.addView(irow, il);
+        indexBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        indexBar.setVisibility(View.GONE);
+        head.addView(indexBar, new LinearLayout.LayoutParams(-1, dp(6)));
 
+        // ligne 4 : titre des résultats + exemples (une ligne chacun)
         resultTitle = new TextView(this);
         resultTitle.setTextColor(Ui.ACCENT);
         resultTitle.setTextSize(13);
         resultTitle.setTypeface(null, Typeface.BOLD);
-        resultTitle.setPadding(dp(4), dp(12), dp(4), dp(2));
+        resultTitle.setSingleLine(true);
+        resultTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        resultTitle.setPadding(dp(4), dp(4), dp(4), 0);
         head.addView(resultTitle);
         fbView = new TextView(this);
         fbView.setTextColor(Ui.ACCENT);
-        fbView.setTextSize(13);
-        fbView.setPadding(dp(4), dp(2), dp(4), dp(2));
+        fbView.setTextSize(12);
+        fbView.setSingleLine(true);
+        fbView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        fbView.setPadding(dp(4), dp(1), dp(4), dp(1));
         fbView.setVisibility(View.GONE);
         fbView.setOnClickListener(v -> {
             if (lastQuery == null) return;
@@ -194,53 +208,52 @@ public class SearchActivity extends Activity {
         head.addView(fbView);
         statusView = new TextView(this);
         statusView.setTextColor(Ui.MUTED);
-        statusView.setTextSize(13);
-        statusView.setPadding(dp(4), 0, dp(4), dp(4));
+        statusView.setTextSize(12);
+        statusView.setMaxLines(2);
+        statusView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        statusView.setPadding(dp(4), 0, dp(4), dp(2));
         head.addView(statusView);
         root.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
         RecyclerView rv = new RecyclerView(this);
         rv.setLayoutManager(new GridLayoutManager(this, COLS));
-        rv.setPadding(dp(8), 0, dp(8), dp(8));
+        rv.setPadding(dp(6), dp(2), dp(6), dp(8));
         rv.setClipToPadding(false);
         rv.setItemAnimator(null);
         rv.setAdapter(adapter);
         root.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        // barre de sélection : 4 boutons de même largeur, toujours visibles en entier
         selBar = new LinearLayout(this);
         selBar.setOrientation(LinearLayout.HORIZONTAL);
         selBar.setGravity(Gravity.CENTER_VERTICAL);
         selBar.setBackgroundColor(Ui.BAR);
-        selBar.setPadding(dp(12), dp(8), dp(12), dp(8));
-        selCount = new TextView(this);
+        selBar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        selCount = new TextView(this);   // « 3 ✓ · Tout » : toucher = tout sélectionner
         selCount.setTextColor(Ui.TEXT);
-        selCount.setTextSize(14);
+        selCount.setTextSize(13);
         selCount.setTypeface(null, Typeface.BOLD);
-        selBar.addView(selCount, new LinearLayout.LayoutParams(0, -2, 1));
-        Button allB = smallButton("Tout", false);
-        allB.setOnClickListener(v -> {
+        selCount.setGravity(Gravity.CENTER);
+        selCount.setBackground(Ui.rect(this, Ui.CARD, 20));
+        selCount.setOnClickListener(v -> {
             for (SearchIndex.Hit x : hits) sel.add(x.item);
             refreshSel();
         });
-        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, dp(42));
-        ap.setMargins(0, 0, dp(8), 0);
-        selBar.addView(allB, ap);
-        upB = smallButton("👍", false);
+        upB = smallButton("👍 Bon", false);
         upB.setOnClickListener(v -> markSelected(true));
-        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-2, dp(42));
-        up.setMargins(0, 0, dp(6), 0);
-        selBar.addView(upB, up);
-        downB = smallButton("👎", false);
+        downB = smallButton("👎 Pas ça", false);
         downB.setOnClickListener(v -> markSelected(false));
-        LinearLayout.LayoutParams dn = new LinearLayout.LayoutParams(-2, dp(42));
-        dn.setMargins(0, 0, dp(8), 0);
-        selBar.addView(downB, dn);
-        Button words = smallButton("Mots…", true);
+        Button words = smallButton("🏷 Mots", true);
         words.setOnClickListener(v -> {
             if (sel.isEmpty()) return;
             KeywordRename.show(this, new ArrayList<>(sel), this::applyRename);
         });
-        selBar.addView(words, new LinearLayout.LayoutParams(-2, dp(42)));
+        for (View b : new View[]{selCount, upB, downB, words}) {
+            if (b instanceof Button) { ((Button) b).setMinWidth(0); ((Button) b).setMinimumWidth(0); ((Button) b).setPadding(dp(4), 0, dp(4), 0); ((Button) b).setTextSize(13); }
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(44), 1);
+            bp.setMargins(dp(3), 0, dp(3), 0);
+            selBar.addView(b, bp);
+        }
         selBar.setVisibility(View.GONE);
         root.addView(selBar, new LinearLayout.LayoutParams(-1, -2));
 
@@ -281,7 +294,7 @@ public class SearchActivity extends Activity {
         if (lastQuery == null) { fbView.setVisibility(View.GONE); return; }
         ClipFeedback.Ex ex = ClipFeedback.get(this, lastQuery);
         if (ex.pos.isEmpty() && ex.neg.isEmpty()) {
-            fbView.setText("Astuce : appui long sur des images → 👍 bons exemples / 👎 pas ça, pour affiner « " + lastQuery + " ».");
+            fbView.setText("Appui long sur une image → 👍 Bon / 👎 Pas ça pour affiner");
             fbView.setTextColor(Ui.MUTED);
         } else {
             fbView.setText("Exemples pour « " + lastQuery + " » : " + ex.pos.size() + " 👍 · " + ex.neg.size() + " 👎   (toucher pour oublier)");
@@ -295,7 +308,7 @@ public class SearchActivity extends Activity {
         selBar.setVisibility(sel.isEmpty() ? View.GONE : View.VISIBLE);
         upB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
         downB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
-        selCount.setText(sel.size() + (sel.size() > 1 ? " sélectionnés" : " sélectionné"));
+        selCount.setText(sel.size() + " ✓ · Tout");
     }
 
     @Override
@@ -402,9 +415,9 @@ public class SearchActivity extends Activity {
         engMode = new TextView(this);
         for (TextView t : new TextView[]{engFast, engMode}) {
             t.setGravity(Gravity.CENTER);
-            t.setTextSize(14);
+            t.setTextSize(13);
             t.setTypeface(null, Typeface.BOLD);
-            t.setPadding(0, dp(9), 0, dp(9));
+            t.setPadding(0, dp(6), 0, dp(6));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
             lp.setMargins(dp(2), 0, dp(2), 0);
             row.addView(t, lp);
@@ -446,12 +459,11 @@ public class SearchActivity extends Activity {
         if (isFinishing()) return;
         SearchIndexService.State st = SearchIndexService.state;
         if (st != null && st.running) {
-            indexText.setText("Analyse en cours… " + st.done + " / " + st.total
-                    + "\nVous pouvez quitter : elle continue (notification). Les résultats s'enrichissent au fur et à mesure.");
+            indexText.setText("Analyse… " + st.done + " / " + st.total + " (continue en arrière-plan)");
             indexBar.setVisibility(View.VISIBLE);
             indexBar.setMax(Math.max(1, st.total));
             indexBar.setProgress(st.done);
-            indexBtn.setText("Arrêter l'analyse");
+            indexBtn.setText("■ Stop");
             return;
         }
         indexBar.setVisibility(View.GONE);
@@ -462,15 +474,12 @@ public class SearchActivity extends Activity {
             final int todo = toAnalyze(idx).size(), total = MediaRepo.get().all.size();
             h.post(() -> {
                 if (isFinishing() || SearchIndexService.isRunning()) return;
-                String mode = clip() ? "\n👗 Modèle mode actif : tapez une phrase (« robe rouge en cuir », « baskets blanches », « ongles french »)."
-                        : "\n⚡ Moteur rapide : nom des fichiers, texte lu, contenu et couleurs.";
                 if (todo == 0) {
-                    indexText.setText("✓ Toutes vos images sont analysées (" + total + ")." + mode);
+                    indexText.setText("✓ " + total + " images analysées" + (clip() ? " (mode)" : ""));
                     indexBtn.setText("");
                 } else {
-                    indexText.setText((total - todo) + " / " + total + " images analysées. "
-                            + "L'analyse lit le texte et reconnaît le contenu de chaque image, sur le téléphone (sans Internet)." + mode);
-                    indexBtn.setText("▶ Analyser " + todo + (todo > 1 ? " images" : " image") + (total - todo == 0 ? " (la première fois, ça peut prendre un moment)" : ""));
+                    indexText.setText((total - todo) + " / " + total + " analysées" + (clip() ? " (mode)" : ""));
+                    indexBtn.setText("▶ Analyser");
                 }
             });
         }, "index-compte").start();
@@ -529,6 +538,7 @@ public class SearchActivity extends Activity {
         final int t = ++token;
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche…");
+        statusView.setVisibility(View.VISIBLE);
         new Thread(() -> {
             final List<SearchIndex.Hit> r;
             if (clip()) {
@@ -558,7 +568,8 @@ public class SearchActivity extends Activity {
                 showFeedbackLine();
                 statusView.setText(r.isEmpty()
                         ? "Rien trouvé. Essayez un autre mot, ou en anglais. Les images pas encore analysées ne sont pas cherchées."
-                        : "Toucher = ouvrir · appui long = sélectionner (puis « Ajouter des mots… »).");
+                        : "");
+                statusView.setVisibility(r.isEmpty() ? View.VISIBLE : View.GONE);
             });
         }, "recherche").start();
     }
@@ -592,6 +603,7 @@ public class SearchActivity extends Activity {
         h.removeCallbacks(runSearch);
         resultTitle.setText("IMAGES QUI RESSEMBLENT À « " + new File(path).getName() + " »");
         statusView.setText("Comparaison…");
+        statusView.setVisibility(View.VISIBLE);
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         new Thread(() -> {
             SearchIndex.Entry e = SearchIndex.load(getApplicationContext()).get(path);
@@ -631,6 +643,7 @@ public class SearchActivity extends Activity {
         h.removeCallbacks(runSearch);
         resultTitle.setText("IMAGES QUI RESSEMBLENT À L'IMAGE CHOISIE");
         statusView.setText("Comparaison…");
+        statusView.setVisibility(View.VISIBLE);
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         new Thread(() -> {
             Bitmap b = null;
@@ -686,7 +699,8 @@ public class SearchActivity extends Activity {
             similarLabel = "ressemble";
             statusView.setText(r.isEmpty()
                     ? "Aucune image ressemblante parmi les images analysées."
-                    : r.size() + (r.size() > 1 ? " images" : " image") + " : d'abord les très ressemblantes, puis celles au même contenu. Appui long = sélectionner.");
+                    : r.size() + (r.size() > 1 ? " images qui ressemblent" : " image qui ressemble"));
+            statusView.setVisibility(View.VISIBLE);
         });
     }
 
