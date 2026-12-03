@@ -270,8 +270,10 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (selectingAlbums && searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
+        // aperçu d'un dossier pendant une sélection de dossiers : retour = liste, sélection gardée
+        if (selectingAlbums && openAlbum != null) { closeAlbum(); return; }
         // sélection de photos / vidéos : retour = fermer le dossier en GARDANT la sélection (on peut en ouvrir un autre)
-        if (selecting && !selectingAlbums && openAlbum != null && searchBar.getVisibility() != View.VISIBLE) { closeAlbum(); return; }
+        if (selecting && openAlbum != null && searchBar.getVisibility() != View.VISIBLE) { closeAlbum(); return; }
         if (selecting) { endSelection(); return; }
         if (searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
         if (openAlbum != null) { closeAlbum(); return; }
@@ -1176,6 +1178,7 @@ public class MainActivity extends Activity {
 
     /** « Sélectionner » d'un en-tête : coche toute la date (ou la décoche si tout y est déjà coché). */
     private void toggleSection(int headerPos) {
+        if (selectingAlbums) return;
         List<MediaItem> sec = sectionItems(headerPos);
         if (sec.isEmpty()) return;
         if (!selecting) {
@@ -2592,6 +2595,22 @@ public class MainActivity extends Activity {
         glm.scrollToPosition(0);
     }
 
+    /** Sélection de dossiers : ouvre la grille complète du dossier, les dossiers restent cochés (retour = liste). */
+    private void peekAlbum(int p) {
+        if (p < 0 || p >= rows.size()) return;
+        MediaRepo.Album a = rows.get(p).album;
+        if (a.items.isEmpty()) { toast("Dossier vide"); return; }
+        listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? stateBeforeSearch : glm.onSaveInstanceState();
+        stateBeforeSearch = null;
+        if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
+        showBar(BAR_SELECT);
+        openAlbum = a.path;
+        filter = F_ALL;
+        rebuildRows();
+        glm.scrollToPosition(0);
+        updateSelCount();
+    }
+
     private void onAlbumLong(int p) {
         if (p < 0 || p >= rows.size()) return;
         if (selecting && !selectingAlbums) { onAlbumClick(p); return; } // photos en cours de sélection : on ouvre le dossier
@@ -2602,13 +2621,15 @@ public class MainActivity extends Activity {
     private void onMediaClick(int p) {
         if (p < 0 || p >= rows.size()) return;
         MediaItem m = rows.get(p).media;
-        if (selecting) toggle(m, p);
+        if (selecting && !selectingAlbums) toggle(m, p);
         else openViewer(visibleMedia, Math.max(0, visibleMedia.indexOf(m)));
     }
 
     /** Appui long : sélectionne, puis on peut glisser le doigt pour cocher (ou décocher) d'autres éléments. */
     private void onMediaLong(int p) {
         if (p < 0 || p >= rows.size()) return;
+        if (selectingAlbums) { onMediaClick(p); return; } // on regarde un dossier pendant une sélection de dossiers
+        if (selectingAlbums) { toast("Revenez à la liste pour continuer la sélection de dossiers"); return; }
         MediaItem m = rows.get(p).media;
         if (!selecting) {
             startSelection(m, p);
@@ -2677,6 +2698,7 @@ public class MainActivity extends Activity {
         vh.text.setText(r.text);
         if (!r.selectable) { vh.act.setVisibility(View.GONE); return; }
         vh.act.setVisibility(View.VISIBLE);
+        if (selectingAlbums) { vh.act.setVisibility(View.GONE); return; }
         boolean all = selecting && !sectionItems(position).isEmpty() && selected.containsAll(sectionItems(position));
         vh.act.setText(all ? "✓ Tout coché" : "Sélectionner");
         vh.act.setTextColor(all ? Ui.ACCENT : Ui.MUTED);
@@ -2763,11 +2785,7 @@ public class MainActivity extends Activity {
         vh.image.setOnClickListener(v -> {
             int p = vh.getBindingAdapterPosition();
             if (p < 0 || p >= rows.size()) return;
-            if (selectingAlbums) {
-                MediaRepo.Album a = rows.get(p).album;
-                if (a.items.isEmpty()) { toast("Dossier vide"); return; }
-                openViewer(new ArrayList<>(a.items), 0);
-            } else onAlbumClick(p);
+            if (selectingAlbums) peekAlbum(p); else onAlbumClick(p);
         });
         vh.image.setOnLongClickListener(v -> { onAlbumLong(vh.getBindingAdapterPosition()); return true; });
         vh.more.setOnClickListener(v -> {
@@ -2925,7 +2943,7 @@ public class MainActivity extends Activity {
         boolean sel = selected.contains(m);
         vh.dim.setVisibility(sel ? View.VISIBLE : View.GONE);
         if (list) vh.itemView.setBackground(sel ? Ui.rect(this, Ui.accentA(0x22), 10) : null);
-        if (selecting) {
+        if (selecting && !selectingAlbums) {
             vh.check.setVisibility(View.VISIBLE);
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setShape(android.graphics.drawable.GradientDrawable.OVAL);

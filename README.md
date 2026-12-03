@@ -278,3 +278,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Pendant une sélection de photos / vidéos : retour = fermer le dossier en gardant la sélection ; ouvrir un autre dossier et continuer à cocher. La barre indique « 12 sélectionnés · 3 dossiers » ; dans la liste, chaque dossier affiche « ✓ N cochés ».
 - Les actions (supprimer, déplacer, renommer avec des mots-clés, masquer…) s'appliquent à toute la sélection. Le ✕ en haut annule la sélection.
 - Pendant une sélection de dossiers : toucher la miniature d'un dossier ouvre son contenu dans le lecteur ; au retour, la sélection est intacte.
+
+## v78
+- Sélection de dossiers : toucher la miniature d'un dossier l'ouvre normalement (grille de photos et vidéos) ; toucher une photo l'ouvre dans le lecteur ; retour = revenir à la liste avec les dossiers toujours cochés.
