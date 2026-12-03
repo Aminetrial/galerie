@@ -298,3 +298,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v82
 - Retirer des mots : le mot est enlevé où qu'il soit dans le nom (pas seulement à la fin), sans tenir compte des majuscules ; le premier morceau (pseudo) n'est jamais retiré.
 - En mode « Retirer », on peut taper un mot qui n'est pas dans la liste.
+
+## v83 — rechercher dans les images
+- ⋮ → « Rechercher dans les images… » (ou Réglages → Recherche). Tout se fait sur le téléphone, sans Internet.
+- **Analyse** (une fois, puis seulement les nouvelles) : lit le texte de chaque image, reconnaît son contenu (modèle ML Kit intégré) et calcule une empreinte visuelle. Tourne en arrière-plan avec notification ; les plus récentes d'abord.
+- **Par mot** : texte écrit sur l'image (messages, panneaux, captures) ou contenu (plage, mer, chien, chat, voiture, nourriture, fête, neige… en français ou en anglais).
+- **Par image** : « Chercher avec une image… » (n'importe quelle image ou capture), ou dans le lecteur ⋮ → « Images qui ressemblent » : d'abord les très ressemblantes (copies, recadrages), puis celles au même contenu.
+- Vidéos : une image vers 1 seconde est analysée.

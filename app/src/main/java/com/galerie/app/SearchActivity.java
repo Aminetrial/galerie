@@ -1,0 +1,466 @@
+package com.galerie.app;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.label.ImageLabel;
+import com.google.mlkit.vision.label.ImageLabeler;
+import com.google.mlkit.vision.label.ImageLabeling;
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
+
+import java.io.File;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Recherche dans les images : par mot (texte écrit dessus, ou contenu : plage, chien…), ou à partir d'une image
+ * (images qui se ressemblent). Fonctionne sur l'analyse faite par SearchIndexService.
+ */
+public class SearchActivity extends Activity {
+    private static final int REQ_PICK = 81, COLS = 3;
+    private final Handler h = new Handler(Looper.getMainLooper());
+
+    private ThumbLoader thumbs;
+    private EditText query;
+    private TextView statusView, resultTitle, indexText;
+    private Button indexBtn;
+    private ProgressBar indexBar;
+    private final List<SearchIndex.Hit> hits = new ArrayList<>();
+    private final Adapter adapter = new Adapter();
+    private int token = 0;
+    private String similarLabel;   // titre en mode « images qui ressemblent »
+
+    private int dp(int v) { return Ui.dp(this, v); }
+
+    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        CrashLog.start(this);
+        getWindow().setStatusBarColor(Ui.BAR);
+        getWindow().setNavigationBarColor(Ui.BG);
+        thumbs = new ThumbLoader(this);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        root.setFitsSystemWindows(true);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(Ui.BAR);
+        top.addView(Ui.iconButton(this, R.drawable.ic_back, v -> finish()), new LinearLayout.LayoutParams(dp(48), dp(56)));
+        TextView title = new TextView(this);
+        title.setText("Rechercher dans les images");
+        title.setTextColor(Ui.TEXT);
+        title.setTextSize(19);
+        title.setTypeface(null, Typeface.BOLD);
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.VERTICAL);
+        head.setPadding(dp(12), dp(8), dp(12), dp(4));
+
+        query = new EditText(this);
+        query.setHint("🔍  Un mot : plage, chien, voiture, ou un texte écrit…");
+        query.setHintTextColor(Ui.MUTED);
+        query.setTextColor(Ui.TEXT);
+        query.setTextSize(16);
+        query.setSingleLine(true);
+        query.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        query.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        query.setBackground(Ui.rect(this, Ui.CARD, 22));
+        query.setPadding(dp(18), dp(12), dp(18), dp(12));
+        query.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) {
+                h.removeCallbacks(runSearch);
+                h.postDelayed(runSearch, 300);
+            }
+        });
+        head.addView(query, new LinearLayout.LayoutParams(-1, -2));
+
+        Button pick = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        pick.setText("🖼  Chercher avec une image…");
+        pick.setAllCaps(false);
+        pick.setTextSize(15);
+        pick.setTypeface(null, Typeface.BOLD);
+        pick.setTextColor(0xFF0F1115);
+        pick.setBackground(Ui.rect(this, Ui.ACCENT, 22));
+        pick.setOnClickListener(v -> pickImage());
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(46));
+        pl.setMargins(0, dp(8), 0, 0);
+        head.addView(pick, pl);
+
+        // état de l'analyse
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rect(this, Ui.CARD, 14));
+        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        indexText = new TextView(this);
+        indexText.setTextColor(Ui.TEXT);
+        indexText.setTextSize(13);
+        card.addView(indexText);
+        indexBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        indexBar.setVisibility(View.GONE);
+        card.addView(indexBar, new LinearLayout.LayoutParams(-1, -2));
+        indexBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        indexBtn.setAllCaps(false);
+        indexBtn.setTextSize(14);
+        indexBtn.setTextColor(Ui.ACCENT);
+        indexBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        indexBtn.setPadding(0, 0, 0, 0);
+        indexBtn.setOnClickListener(v -> toggleIndex());
+        card.addView(indexBtn, new LinearLayout.LayoutParams(-1, dp(40)));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
+        cl.setMargins(0, dp(8), 0, 0);
+        head.addView(card, cl);
+
+        resultTitle = new TextView(this);
+        resultTitle.setTextColor(Ui.ACCENT);
+        resultTitle.setTextSize(13);
+        resultTitle.setTypeface(null, Typeface.BOLD);
+        resultTitle.setPadding(dp(4), dp(12), dp(4), dp(2));
+        head.addView(resultTitle);
+        statusView = new TextView(this);
+        statusView.setTextColor(Ui.MUTED);
+        statusView.setTextSize(13);
+        statusView.setPadding(dp(4), 0, dp(4), dp(4));
+        head.addView(statusView);
+        root.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+        RecyclerView rv = new RecyclerView(this);
+        rv.setLayoutManager(new GridLayoutManager(this, COLS));
+        rv.setPadding(dp(8), 0, dp(8), dp(8));
+        rv.setClipToPadding(false);
+        rv.setItemAnimator(null);
+        rv.setAdapter(adapter);
+        root.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        setContentView(root);
+
+        String q = getIntent().getStringExtra("query");
+        String sim = getIntent().getStringExtra("similar_path");
+        if (q != null) query.setText(q);
+        if (sim != null) similarTo(sim);
+        else statusView.setText("Tapez un mot (français ou anglais), ou choisissez une image.");
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        SearchIndexService.listener = () -> h.post(this::updateIndexCard);
+        updateIndexCard();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        SearchIndexService.listener = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        h.removeCallbacksAndMessages(null);
+        thumbs.shutdown();
+    }
+
+    // ------------------------------------------------------------------ analyse
+
+    private List<MediaItem> toAnalyze(Map<String, SearchIndex.Entry> idx) {
+        List<MediaItem> out = new ArrayList<>();
+        for (MediaItem m : MediaRepo.get().all) if (!SearchIndex.isFresh(idx, m)) out.add(m);
+        return out;
+    }
+
+    private void updateIndexCard() {
+        if (isFinishing()) return;
+        SearchIndexService.State st = SearchIndexService.state;
+        if (st != null && st.running) {
+            indexText.setText("Analyse en cours… " + st.done + " / " + st.total
+                    + "\nVous pouvez quitter : elle continue (notification). Les résultats s'enrichissent au fur et à mesure.");
+            indexBar.setVisibility(View.VISIBLE);
+            indexBar.setMax(Math.max(1, st.total));
+            indexBar.setProgress(st.done);
+            indexBtn.setText("Arrêter l'analyse");
+            return;
+        }
+        indexBar.setVisibility(View.GONE);
+        if (!MediaRepo.get().loaded) { indexText.setText("La galerie se charge…"); indexBtn.setText(""); return; }
+        new Thread(() -> {
+            Map<String, SearchIndex.Entry> idx = SearchIndex.load(getApplicationContext());
+            final int todo = toAnalyze(idx).size(), total = MediaRepo.get().all.size();
+            h.post(() -> {
+                if (isFinishing() || SearchIndexService.isRunning()) return;
+                if (todo == 0) {
+                    indexText.setText("✓ Toutes vos images sont analysées (" + total + ").");
+                    indexBtn.setText("");
+                } else {
+                    indexText.setText((total - todo) + " / " + total + " images analysées. "
+                            + "L'analyse lit le texte et reconnaît le contenu de chaque image, sur le téléphone (sans Internet).");
+                    indexBtn.setText("▶ Analyser " + todo + (todo > 1 ? " images" : " image") + (total - todo == 0 ? " (la première fois, ça peut prendre un moment)" : ""));
+                }
+            });
+        }, "index-compte").start();
+    }
+
+    private void toggleIndex() {
+        SearchIndexService.State st = SearchIndexService.state;
+        if (st != null && st.running) { st.cancelled = true; return; }
+        if (!MediaRepo.get().loaded) return;
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 78);
+        }
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {
+            Map<String, SearchIndex.Entry> idx = SearchIndex.load(getApplicationContext());
+            List<MediaItem> todo = new ArrayList<>();
+            for (MediaItem m : all) if (!SearchIndex.isFresh(idx, m)) todo.add(m);
+            // les plus récentes d'abord : ce sont souvent celles qu'on cherche
+            java.util.Collections.sort(todo, (a, b) -> Long.compare(b.date, a.date));
+            h.post(() -> {
+                if (todo.isEmpty()) { updateIndexCard(); return; }
+                try {
+                    SearchIndexService.start(this, todo);
+                } catch (Throwable t) {
+                    toast("Impossible de lancer l'analyse");
+                }
+                h.postDelayed(this::updateIndexCard, 400);
+            });
+        }, "index-lancer").start();
+    }
+
+    // ------------------------------------------------------------------ recherche par mot
+
+    private final Runnable runSearch = this::search;
+
+    private void search() {
+        final String q = query.getText().toString().trim();
+        similarLabel = null;
+        if (q.isEmpty()) {
+            hits.clear();
+            adapter.notifyDataSetChanged();
+            resultTitle.setText("");
+            statusView.setText("Tapez un mot (français ou anglais), ou choisissez une image.");
+            return;
+        }
+        final int t = ++token;
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        statusView.setText("Recherche…");
+        new Thread(() -> {
+            final List<SearchIndex.Hit> r = SearchIndex.search(getApplicationContext(), q, all);
+            h.post(() -> {
+                if (t != token || isFinishing()) return;
+                hits.clear();
+                hits.addAll(r);
+                adapter.notifyDataSetChanged();
+                resultTitle.setText(r.size() + (r.size() > 1 ? " RÉSULTATS" : " RÉSULTAT") + " POUR « " + q.toUpperCase() + " »");
+                statusView.setText(r.isEmpty()
+                        ? "Rien trouvé. Essayez un autre mot, ou en anglais. Les images pas encore analysées ne sont pas cherchées."
+                        : "Toucher une image pour l'ouvrir.");
+            });
+        }, "recherche").start();
+    }
+
+    // ------------------------------------------------------------------ images qui ressemblent
+
+    private void pickImage() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("image/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(Intent.createChooser(i, "Choisir une image ou une capture"), REQ_PICK);
+        } catch (Throwable t) {
+            toast("Aucune appli pour choisir une image");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_PICK && res == RESULT_OK && data != null && data.getData() != null) similarToUri(data.getData());
+    }
+
+    /** Depuis une image de la galerie (lecteur → ⋮ → Images qui ressemblent). */
+    private void similarTo(final String path) {
+        final int t = ++token;
+        query.setText("");
+        h.removeCallbacks(runSearch);
+        resultTitle.setText("IMAGES QUI RESSEMBLENT À « " + new File(path).getName() + " »");
+        statusView.setText("Comparaison…");
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {
+            SearchIndex.Entry e = SearchIndex.load(getApplicationContext()).get(path);
+            long hash = 0;
+            boolean has = false;
+            String labels = "";
+            if (e != null && e.mtime == new File(path).lastModified()) {
+                hash = e.hash; has = e.hasHash; labels = e.labels;
+            } else {
+                MediaItem m = null;
+                for (MediaItem x : all) if (x.path.equals(path)) { m = x; break; }
+                if (m == null) { File f = new File(path); m = new MediaItem(-1, path, f.lastModified(), FileUtil.isVideo(f), 0); }
+                Bitmap b = SearchIndexService.loadBitmap(m, 640);
+                if (b != null) {
+                    hash = SearchIndex.dhash(b); has = true;
+                    labels = labelBitmap(b);
+                    b.recycle();
+                }
+            }
+            showSimilar(t, hash, has, labels, path, all);
+        }, "ressemblance").start();
+    }
+
+    /** Depuis n'importe quelle image choisie (capture, photo d'une autre appli…). */
+    private void similarToUri(final Uri uri) {
+        final int t = ++token;
+        query.setText("");
+        h.removeCallbacks(runSearch);
+        resultTitle.setText("IMAGES QUI RESSEMBLENT À L'IMAGE CHOISIE");
+        statusView.setText("Comparaison…");
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {
+            Bitmap b = null;
+            try {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                try (InputStream in = getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(in, null, o); }
+                int s = 1;
+                while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= 640) s *= 2;
+                BitmapFactory.Options o2 = new BitmapFactory.Options();
+                o2.inSampleSize = s;
+                try (InputStream in = getContentResolver().openInputStream(uri)) { b = BitmapFactory.decodeStream(in, null, o2); }
+            } catch (Throwable ignored) { }
+            if (b == null) {
+                h.post(() -> statusView.setText("Impossible d'ouvrir cette image."));
+                return;
+            }
+            long hash = SearchIndex.dhash(b);
+            String labels = labelBitmap(b);
+            b.recycle();
+            showSimilar(t, hash, true, labels, null, all);
+        }, "ressemblance-choix").start();
+    }
+
+    private String labelBitmap(Bitmap b) {
+        ImageLabeler l = null;
+        try {
+            l = ImageLabeling.getClient(new ImageLabelerOptions.Builder().setConfidenceThreshold(0.6f).build());
+            List<ImageLabel> r = Tasks.await(l.process(InputImage.fromBitmap(b, 0)), 30, TimeUnit.SECONDS);
+            return SearchIndexService.labelsToString(r);
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            if (l != null) { try { l.close(); } catch (Throwable ignored) { } }
+        }
+    }
+
+    private void showSimilar(final int t, long hash, boolean has, String labels, String exclude, List<MediaItem> all) {
+        final List<SearchIndex.Hit> r = SearchIndex.similar(getApplicationContext(), hash, has, labels, exclude, all);
+        h.post(() -> {
+            if (t != token || isFinishing()) return;
+            hits.clear();
+            hits.addAll(r);
+            adapter.notifyDataSetChanged();
+            similarLabel = "ressemble";
+            statusView.setText(r.isEmpty()
+                    ? "Aucune image ressemblante parmi les images analysées."
+                    : r.size() + (r.size() > 1 ? " images" : " image") + " : d'abord les très ressemblantes (même photo, recadrée…), puis celles au même contenu.");
+        });
+    }
+
+    // ------------------------------------------------------------------ grille
+
+    private void open(int pos) {
+        ArrayList<String> paths = new ArrayList<>();
+        for (SearchIndex.Hit x : hits) paths.add(x.item.path);
+        ViewerActivity.sPaths = paths;
+        Intent i = new Intent(this, ViewerActivity.class);
+        i.putExtra("index", pos);
+        i.putExtra("random", false);
+        startActivity(i);
+    }
+
+    private final class Adapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        @Override public int getItemCount() { return hits.size(); }
+
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+            FrameLayout sq = new FrameLayout(SearchActivity.this) {
+                @Override protected void onMeasure(int w, int hh) { super.onMeasure(w, w); }
+            };
+            sq.setPadding(dp(2), dp(2), dp(2), dp(2));
+            sq.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            ImageView iv = new ImageView(SearchActivity.this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Ui.rect(SearchActivity.this, Ui.CARD, 8));
+            iv.setClipToOutline(true);
+            sq.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            TextView why = new TextView(SearchActivity.this);
+            why.setTextColor(Color.WHITE);
+            why.setTextSize(10);
+            why.setBackground(Ui.rect(SearchActivity.this, 0x99000000, 8));
+            why.setPadding(dp(5), dp(1), dp(5), dp(1));
+            why.setSingleLine(true);
+            FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+            wl.setMargins(dp(5), 0, 0, dp(5));
+            sq.addView(why, wl);
+            final RecyclerView.ViewHolder vh = new RecyclerView.ViewHolder(sq) { };
+            sq.setOnClickListener(v -> {
+                int p = vh.getBindingAdapterPosition();
+                if (p >= 0 && p < hits.size()) open(p);
+            });
+            return vh;
+        }
+
+        @Override
+        public void onBindViewHolder(RecyclerView.ViewHolder vh, int pos) {
+            FrameLayout sq = (FrameLayout) vh.itemView;
+            SearchIndex.Hit x = hits.get(pos);
+            thumbs.load(x.item, (ImageView) sq.getChildAt(0));
+            TextView why = (TextView) sq.getChildAt(1);
+            String w = x.why == null ? "" : x.why;
+            if (x.item.video) w = "▶ " + w;
+            why.setText(w);
+            why.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+    }
+}

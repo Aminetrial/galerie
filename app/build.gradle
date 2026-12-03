@@ -48,5 +48,7 @@ dependencies {
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     // lecture du texte des captures d'écran : modèle intégré à l'appli, fonctionne sans Internet
     implementation 'com.google.mlkit:text-recognition:16.0.1'
+    // reconnaissance du contenu des photos (plage, chien, voiture…) : modèle intégré, sans Internet
+    implementation 'com.google.mlkit:image-labeling:17.0.9'
     implementation 'com.google.android.gms:play-services-tasks:18.2.0'
 }

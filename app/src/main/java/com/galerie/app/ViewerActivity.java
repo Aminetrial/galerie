@@ -905,6 +905,7 @@ public class ViewerActivity extends Activity {
         if (isVideo) pm.getMenu().add(0, 8, 0, "Couper la vidéo…");
         else if (!"gif".equals(FileUtil.ext(new File(paths.get(index))))) pm.getMenu().add(0, 7, 0, "Rogner la photo…");
         if (!isVideo) pm.getMenu().add(0, 9, 0, "Définir comme fond d'écran…");
+        pm.getMenu().add(0, 10, 0, "Images qui ressemblent");
         if (isVideo || photoDelay > 0) pm.getMenu().add(0, 6, 0, isVideo ? "Relancer la vidéo" : "Relancer le compte à rebours");
         pm.getMenu().add(0, 5, 0, "Boutons et gestes");
         pm.setOnMenuItemClickListener(it -> {
@@ -912,6 +913,11 @@ public class ViewerActivity extends Activity {
             if (it.getItemId() == 6) { resume.run(); restart(); }
             else if (it.getItemId() == 7 || it.getItemId() == 8) editCurrent();
             else if (it.getItemId() == 9) { resume.run(); chooseWallpaper(); }
+            else if (it.getItemId() == 10) {
+                Intent si = new Intent(this, SearchActivity.class);
+                si.putExtra("similar_path", paths.get(index));
+                startActivity(si);
+            }
             else if (it.getItemId() == 5) Guide.show(this);
             else if (it.getItemId() == 4) Share.send(this, Collections.singletonList(paths.get(index)));
             else if (it.getItemId() == 1) moveCurrent();

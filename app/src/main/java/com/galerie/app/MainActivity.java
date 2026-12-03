@@ -1500,6 +1500,9 @@ public class MainActivity extends Activity {
                 touched.add(p[1]);
             }
             ScreenSort.renameInCache(this, olds, news);
+            for (String[] p : done) SearchIndex.moved(this, p[0], p[1]); // l'analyse suit le fichier renommé
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> SearchIndex.save(app), "index-sauver").start();
             MediaRepo.scan(this, touched);
             rebuildRows();
             int fail = plan.size() - done.size();
@@ -2129,12 +2132,14 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 3, 0, "Nouvel album");
         }
         if (tab == TAB_ALBUMS && !isFolderView()) pm.getMenu().add(0, 6, 0, "Fusionner des dossiers…");
+        if (tab != TAB_SETTINGS) pm.getMenu().add(0, 9, 0, "Rechercher dans les images…");
         pm.getMenu().add(0, 5, 0, "Corbeille");
         pm.getMenu().add(0, 4, 0, "Actualiser");
         pm.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
                 case 6: showSimilarFolders(); break;
                 case 7: chooseDisplay(); break;
+                case 9: startActivity(new Intent(this, SearchActivity.class)); break;
                 case 8: chooseJumpStep(); break;
                 case 1:
                     if (!visibleMedia.isEmpty()) {
@@ -2249,6 +2254,10 @@ public class MainActivity extends Activity {
         section("Captures d'écran");
         actionRow("Trier par pseudo", "Devine le pseudo affiché sur chaque capture d'écran et range les captures dans un dossier par pseudo. Continue en arrière-plan ; vous validez avant tout déplacement.",
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
+
+        section("Recherche");
+        actionRow("🔎 Rechercher dans les images", "Retrouvez une image par un mot écrit dessus, par son contenu (plage, chien, voiture…) ou à partir d'une autre image. Analyse faite sur le téléphone, sans Internet.",
+                () -> startActivity(new Intent(this, SearchActivity.class)));
 
         section("Renommer");
         actionRow("Mots-clés de renommage", "Vos mots pour renommer : amine_72847282.mp4 → amine_plage_soiree.mp4 (si le nom est pris : _1, _2…). En sélection : ⋮ → « Renommer avec des mots-clés… ».",
