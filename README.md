@@ -281,3 +281,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v78
 - Sélection de dossiers : toucher la miniature d'un dossier l'ouvre normalement (grille de photos et vidéos) ; toucher une photo l'ouvre dans le lecteur ; retour = revenir à la liste avec les dossiers toujours cochés.
+
+## v79
+- Correctif de compilation (nom de variable dans l'ouverture d'un dossier pendant une sélection de dossiers).

@@ -2600,8 +2600,8 @@ public class MainActivity extends Activity {
         if (p < 0 || p >= rows.size()) return;
         MediaRepo.Album a = rows.get(p).album;
         if (a.items.isEmpty()) { toast("Dossier vide"); return; }
-        listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? stateBeforeSearch : glm.onSaveInstanceState();
-        stateBeforeSearch = null;
+        listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? listStateBeforeSearch : glm.onSaveInstanceState();
+        listStateBeforeSearch = null;
         if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
         showBar(BAR_SELECT);
         openAlbum = a.path;
