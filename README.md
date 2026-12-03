@@ -326,3 +326,8 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v87 — couleur des vêtements, pas de l'ambiance
 - Modèle mode : une couleur seule devient « personne portant des vêtements rouges » ; « pull rouge » devient « personne portant un pull rouge » — le modèle regarde ce qui est porté, pas le décor.
 - La couleur « de toute l'image » (ancienne méthode) ne se mélange plus aux résultats du modèle mode ; sans le modèle, elle est mesurée au centre de l'image (là où est la tenue).
+
+## v88 — deux moteurs de recherche
+- En haut de « Rechercher dans les images » : **⚡ Rapide** (par défaut : nom, texte lu, contenu, couleurs ; analyse rapide sans le modèle mode) ou **👗 Mode (IA)** (phrases précises sur les tenues ; analyse plus lente).
+- Aussi dans Réglages → Recherche → « Moteur de recherche ».
+- En passant en Mode (IA), les images déjà analysées en Rapide doivent être réanalysées pour le modèle mode (bouton « Analyser »).

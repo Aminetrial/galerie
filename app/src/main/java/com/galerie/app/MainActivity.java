@@ -2256,6 +2256,20 @@ public class MainActivity extends Activity {
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
 
         section("Recherche");
+        choice("Moteur de recherche", "⚡ Rapide : nom, texte lu, contenu, couleurs (analyse rapide). 👗 Mode (IA) : phrases précises sur les tenues (analyse plus lente).",
+                () -> ClipModel.engine(this) == 1 ? "👗 Mode (IA)" : "⚡ Rapide", () -> {
+                    final String[] l = {"⚡ Rapide", "👗 Mode (IA)"};
+                    new AlertDialog.Builder(this)
+                            .setTitle("Moteur de recherche")
+                            .setSingleChoiceItems(l, ClipModel.engine(this), (d, w) -> {
+                                if (w == 1 && !ClipModel.available(this)) { toast("Modèle mode absent de cette version"); return; }
+                                ClipModel.setEngine(this, w);
+                                refreshSettings();
+                                d.dismiss();
+                            })
+                            .setNegativeButton("Fermer", null)
+                            .show();
+                });
         actionRow("🔎 Rechercher dans les images", "Retrouvez une image par un mot écrit dessus, par son contenu (plage, chien, voiture…) ou à partir d'une autre image. Analyse faite sur le téléphone, sans Internet.",
                 () -> startActivity(new Intent(this, SearchActivity.class)));
 

@@ -38,6 +38,18 @@ public final class ClipModel {
 
     public static String lastError() { return lastError; }
 
+    /** Moteur choisi : 0 = rapide (sans le modèle mode), 1 = mode (IA). Par défaut : rapide. */
+    public static int engine(Context c) {
+        return c.getSharedPreferences("galerie", Context.MODE_PRIVATE).getInt("search_engine", 0);
+    }
+
+    public static void setEngine(Context c, int e) {
+        c.getSharedPreferences("galerie", Context.MODE_PRIVATE).edit().putInt("search_engine", e).apply();
+    }
+
+    /** Le modèle mode est présent ET choisi. */
+    public static boolean use(Context c) { return engine(c) == 1 && available(c); }
+
     /** Le modèle est-il dans l'appli ? */
     public static boolean available(Context c) {
         if (available == null) {

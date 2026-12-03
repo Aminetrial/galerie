@@ -202,7 +202,7 @@ public class SearchIndexService extends Service {
             e.hasHash = true;
             e.colors = SearchIndex.colors(bmp);
             // modèle mode (si présent dans l'appli)
-            if (ClipModel.available(ctx)) {
+            if (ClipModel.use(ctx)) {
                 float[] v = ClipModel.embedImage(ctx, bmp);
                 if (v != null) ClipIndex.put(ctx, m.path, e.mtime, ClipModel.quantize(v));
             }

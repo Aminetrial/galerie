@@ -120,6 +120,9 @@ public class SearchActivity extends Activity {
             }
         });
         head.addView(query, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(-1, -2);
+        el.setMargins(0, dp(8), 0, 0);
+        head.addView(engineSwitch(), el);
 
         Button pick = new Button(this, null, android.R.attr.borderlessButtonStyle);
         pick.setText("🖼  Chercher avec une image…");
@@ -328,10 +331,55 @@ public class SearchActivity extends Activity {
 
     // ------------------------------------------------------------------ analyse
 
-    private boolean clip() { return ClipModel.available(this); }
+    private boolean clip() { return ClipModel.use(this); }
 
     private void prepareClip() {
-        if (clip() && SearchIndex.clipIdx == null) SearchIndex.clipIdx = ClipIndex.load(getApplicationContext());
+        if (clip()) { if (SearchIndex.clipIdx == null) SearchIndex.clipIdx = ClipIndex.load(getApplicationContext()); }
+        else SearchIndex.clipIdx = null;   // moteur rapide : le vecteur mode n'est pas demandé
+    }
+
+    private TextView engFast, engMode;
+
+    /** Deux boutons : ⚡ Rapide / 👗 Mode (IA). */
+    private View engineSwitch() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        engFast = new TextView(this);
+        engMode = new TextView(this);
+        for (TextView t : new TextView[]{engFast, engMode}) {
+            t.setGravity(Gravity.CENTER);
+            t.setTextSize(14);
+            t.setTypeface(null, Typeface.BOLD);
+            t.setPadding(0, dp(9), 0, dp(9));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            lp.setMargins(dp(2), 0, dp(2), 0);
+            row.addView(t, lp);
+        }
+        engFast.setText("⚡ Rapide");
+        engMode.setText("👗 Mode (IA)");
+        engFast.setOnClickListener(v -> setEngine(0));
+        engMode.setOnClickListener(v -> {
+            if (!ClipModel.available(this)) { toast("Modèle mode absent de cette version"); return; }
+            setEngine(1);
+        });
+        paintEngine();
+        return row;
+    }
+
+    private void paintEngine() {
+        boolean m = ClipModel.engine(this) == 1 && ClipModel.available(this);
+        engFast.setBackground(Ui.rect(this, m ? Ui.CARD : Ui.ACCENT, 14));
+        engFast.setTextColor(m ? Ui.TEXT : 0xFF0F1115);
+        engMode.setBackground(Ui.rect(this, m ? Ui.ACCENT : Ui.CARD, 14));
+        engMode.setTextColor(m ? 0xFF0F1115 : (ClipModel.available(this) ? Ui.TEXT : Ui.MUTED));
+    }
+
+    private void setEngine(int e) {
+        ClipModel.setEngine(this, e);
+        paintEngine();
+        prepareClip();
+        updateIndexCard();
+        if (lastAction != null) lastAction.run();
     }
 
     private List<MediaItem> toAnalyze(Map<String, SearchIndex.Entry> idx) {
@@ -360,7 +408,8 @@ public class SearchActivity extends Activity {
             final int todo = toAnalyze(idx).size(), total = MediaRepo.get().all.size();
             h.post(() -> {
                 if (isFinishing() || SearchIndexService.isRunning()) return;
-                String mode = clip() ? "\n👗 Modèle mode actif : tapez une phrase (« robe rouge en cuir », « baskets blanches », « ongles french »)." : "";
+                String mode = clip() ? "\n👗 Modèle mode actif : tapez une phrase (« robe rouge en cuir », « baskets blanches », « ongles french »)."
+                        : "\n⚡ Moteur rapide : nom des fichiers, texte lu, contenu et couleurs.";
                 if (todo == 0) {
                     indexText.setText("✓ Toutes vos images sont analysées (" + total + ")." + mode);
                     indexBtn.setText("");
