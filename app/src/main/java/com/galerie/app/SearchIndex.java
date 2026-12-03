@@ -233,11 +233,11 @@ public final class SearchIndex {
                 if (best == 0 && w.length() >= 2 && (" " + e.text + " ").contains(" " + w)) { best = 2f; reason = "texte"; }
                 String col = colorWord(w);
                 if (col != null && e.colors != null && !e.colors.isEmpty()) {
-                    for (String c : e.colors.split(",")) {
-                        int colon = c.lastIndexOf(':');
-                        if (colon > 0 && c.substring(0, colon).equals(col)) {
+                    for (String cl : e.colors.split(",")) {
+                        int colon = cl.lastIndexOf(':');
+                        if (colon > 0 && cl.substring(0, colon).equals(col)) {
                             float share = 0.2f;
-                            try { share = Float.parseFloat(c.substring(colon + 1)); } catch (NumberFormatException ignored) { }
+                            try { share = Float.parseFloat(cl.substring(colon + 1)); } catch (NumberFormatException ignored) { }
                             if (1f + share > best) { best = 1f + share; reason = "couleur"; }
                         }
                     }
