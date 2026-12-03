@@ -153,7 +153,7 @@ public class SearchIndexService extends Service {
                                 labelers[wi] = ImageLabeling.getClient(new ImageLabelerOptions.Builder().setConfidenceThreshold(0.6f).build());
                                 recs[wi] = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
                             }
-                            SearchIndex.Entry e = analyze(m, labelers[wi], recs[wi]);
+                            SearchIndex.Entry e = analyze(ctx, m, labelers[wi], recs[wi]);
                             if (e != null) idx.put(m.path, e);
                         } catch (Throwable t) {
                             CrashLog.note("Analyse " + m.path + " : " + t);
@@ -162,13 +162,14 @@ public class SearchIndexService extends Service {
                         st.done = dn;
                         if (dn % 3 == 0 || dn == items.size()) fire();
                         if (dn % 10 == 0) notifyRun("Analyse… " + dn + " / " + items.size(), dn, items.size());
-                        if (dn % 50 == 0) SearchIndex.save(ctx);
+                        if (dn % 50 == 0) { SearchIndex.save(ctx); ClipIndex.flush(ctx); }
                     }
                 }, "index-recherche-" + w);
                 ws[w].start();
             }
             for (Thread t : ws) t.join();
             SearchIndex.save(ctx);
+            ClipIndex.flush(ctx);
         } catch (Throwable t) {
             CrashLog.note("Index recherche : " + t);
         } finally {
@@ -189,7 +190,7 @@ public class SearchIndexService extends Service {
     }
 
     /** Une image (ou une image de la vidéo) : texte, étiquettes, empreinte. */
-    static SearchIndex.Entry analyze(MediaItem m, ImageLabeler labeler, TextRecognizer rec) throws Exception {
+    static SearchIndex.Entry analyze(Context ctx, MediaItem m, ImageLabeler labeler, TextRecognizer rec) throws Exception {
         File f = new File(m.path);
         Bitmap bmp = loadBitmap(m, 1280);
         if (bmp == null) return null;
@@ -200,6 +201,11 @@ public class SearchIndexService extends Service {
             e.hash = SearchIndex.dhash(bmp);
             e.hasHash = true;
             e.colors = SearchIndex.colors(bmp);
+            // modèle mode (si présent dans l'appli)
+            if (ClipModel.available(ctx)) {
+                float[] v = ClipModel.embedImage(ctx, bmp);
+                if (v != null) ClipIndex.put(ctx, m.path, e.mtime, ClipModel.quantize(v));
+            }
             InputImage img = InputImage.fromBitmap(bmp, 0);
             List<ImageLabel> labels = Tasks.await(labeler.process(img), 30, TimeUnit.SECONDS);
             e.labels = labelsToString(labels);

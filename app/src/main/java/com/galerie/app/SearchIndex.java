@@ -90,14 +90,20 @@ public final class SearchIndex {
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
     }
 
-    /** Déjà analysée (et pas modifiée depuis) ? */
+    /** Déjà analysée (et pas modifiée depuis) ? Avec le modèle mode : il faut aussi son vecteur. */
     public static boolean isFresh(Map<String, Entry> idx, MediaItem m) {
         Entry e = idx.get(m.path);
-        return e != null && e.colors != null && e.mtime == new File(m.path).lastModified();
+        if (e == null || e.colors == null || e.mtime != new File(m.path).lastModified()) return false;
+        Map<String, ClipIndex.Rec> ci = clipIdx;
+        return ci == null || ClipIndex.has(ci, m);
     }
+
+    /** Positionné par l'écran de recherche quand le modèle mode est présent. */
+    static volatile Map<String, ClipIndex.Rec> clipIdx;
 
     /** Après un renommage / déplacement : l'analyse suit le fichier. */
     public static void moved(Context c, String oldPath, String newPath) {
+        ClipIndex.moved(c, oldPath, newPath);
         Map<String, Entry> idx = load(c);
         Entry e = idx.remove(oldPath);
         if (e != null) { e.path = newPath; idx.put(newPath, e); }

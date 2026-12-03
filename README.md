@@ -314,3 +314,11 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - **Lecteur** : appui long → panneau des mots-clés → « 🔎 Images qui ressemblent ».
 - « Ajouter des mots » (sélection, dossiers, résultats) ajoute maintenant aux mots déjà présents : amine_plage + soiree → amine_plage_soiree.
 - Les images analysées avec la v83 sont réanalysées une fois pour les couleurs.
+
+## v86 — modèle « mode » (Marqo-FashionCLIP) + 40 mots-clés
+- Modèle image + texte spécialisé mode, sur le téléphone (ONNX Runtime), téléchargé pendant la compilation sur GitHub et intégré à l'APK (~150 Mo de plus ; téléphones 64 bits).
+- Recherche par phrase : « robe rouge en cuir », « baskets blanches », « veste en jean oversize », « ongles french », « boucles d'oreilles dorées »… (traduites automatiquement en anglais pour le modèle).
+- **Vos mots-clés servent de références** : les images dont le nom contient le mot cherché sont en tête, et le modèle cherche aussi les images qui leur ressemblent (« comme vos … »). Plus vous nommez d'images, plus c'est précis.
+- « Images qui ressemblent » utilise aussi le modèle (même style, même tenue), après les copies / recadrages.
+- L'analyse calcule le vecteur « mode » de chaque image (à relancer : « Analyser seulement des dossiers… » sur vos dossiers mode pour tester vite).
+- Mots-clés : jusqu'à 40.

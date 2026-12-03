@@ -328,6 +328,12 @@ public class SearchActivity extends Activity {
 
     // ------------------------------------------------------------------ analyse
 
+    private boolean clip() { return ClipModel.available(this); }
+
+    private void prepareClip() {
+        if (clip() && SearchIndex.clipIdx == null) SearchIndex.clipIdx = ClipIndex.load(getApplicationContext());
+    }
+
     private List<MediaItem> toAnalyze(Map<String, SearchIndex.Entry> idx) {
         List<MediaItem> out = new ArrayList<>();
         for (MediaItem m : MediaRepo.get().all) if (!SearchIndex.isFresh(idx, m)) out.add(m);
@@ -349,16 +355,18 @@ public class SearchActivity extends Activity {
         indexBar.setVisibility(View.GONE);
         if (!MediaRepo.get().loaded) { indexText.setText("La galerie se charge…"); indexBtn.setText(""); return; }
         new Thread(() -> {
+            prepareClip();
             Map<String, SearchIndex.Entry> idx = SearchIndex.load(getApplicationContext());
             final int todo = toAnalyze(idx).size(), total = MediaRepo.get().all.size();
             h.post(() -> {
                 if (isFinishing() || SearchIndexService.isRunning()) return;
+                String mode = clip() ? "\n👗 Modèle mode actif : tapez une phrase (« robe rouge en cuir », « baskets blanches », « ongles french »)." : "";
                 if (todo == 0) {
-                    indexText.setText("✓ Toutes vos images sont analysées (" + total + ").");
+                    indexText.setText("✓ Toutes vos images sont analysées (" + total + ")." + mode);
                     indexBtn.setText("");
                 } else {
                     indexText.setText((total - todo) + " / " + total + " images analysées. "
-                            + "L'analyse lit le texte et reconnaît le contenu de chaque image, sur le téléphone (sans Internet).");
+                            + "L'analyse lit le texte et reconnaît le contenu de chaque image, sur le téléphone (sans Internet)." + mode);
                     indexBtn.setText("▶ Analyser " + todo + (todo > 1 ? " images" : " image") + (total - todo == 0 ? " (la première fois, ça peut prendre un moment)" : ""));
                 }
             });
@@ -379,6 +387,7 @@ public class SearchActivity extends Activity {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 78);
         }
         new Thread(() -> {
+            prepareClip();
             Map<String, SearchIndex.Entry> idx = SearchIndex.load(getApplicationContext());
             List<MediaItem> todo = new ArrayList<>();
             for (MediaItem m : all) if (!SearchIndex.isFresh(idx, m)) todo.add(m);
@@ -415,7 +424,19 @@ public class SearchActivity extends Activity {
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche…");
         new Thread(() -> {
-            final List<SearchIndex.Hit> r = SearchIndex.search(getApplicationContext(), q, all);
+            final List<SearchIndex.Hit> r;
+            if (clip()) {
+                prepareClip();
+                r = ClipSearch.search(getApplicationContext(), q, all);
+                java.util.Set<MediaItem> seen = new java.util.HashSet<>();
+                for (SearchIndex.Hit x : r) seen.add(x.item);
+                for (SearchIndex.Hit x : SearchIndex.search(getApplicationContext(), q, all)) {
+                    if (!seen.contains(x.item)) r.add(new SearchIndex.Hit(x.item, x.score * 0.2f, x.why));
+                }
+                java.util.Collections.sort(r, (a, b) -> Float.compare(b.score, a.score));
+            } else {
+                r = SearchIndex.search(getApplicationContext(), q, all);
+            }
             h.post(() -> {
                 if (t != token || isFinishing()) return;
                 hits.clear();
@@ -462,7 +483,13 @@ public class SearchActivity extends Activity {
             long hash = 0;
             boolean has = false;
             String labels = "";
-            if (e != null && e.mtime == new File(path).lastModified()) {
+            byte[] cv = null;
+            if (clip()) {
+                prepareClip();
+                ClipIndex.Rec cr = ClipIndex.load(getApplicationContext()).get(path);
+                if (cr != null) cv = cr.v;
+            }
+            if (e != null && e.mtime == new File(path).lastModified() && (cv != null || !clip())) {
                 hash = e.hash; has = e.hasHash; labels = e.labels;
             } else {
                 MediaItem m = null;
@@ -472,10 +499,11 @@ public class SearchActivity extends Activity {
                 if (b != null) {
                     hash = SearchIndex.dhash(b); has = true;
                     labels = labelBitmap(b);
+                    if (clip()) { float[] v = ClipModel.embedImage(getApplicationContext(), b); if (v != null) cv = ClipModel.quantize(v); }
                     b.recycle();
                 }
             }
-            showSimilar(t, hash, has, labels, path, all);
+            showSimilar(t, hash, has, labels, path, all, cv);
         }, "ressemblance").start();
     }
 
@@ -505,8 +533,10 @@ public class SearchActivity extends Activity {
             }
             long hash = SearchIndex.dhash(b);
             String labels = labelBitmap(b);
+            byte[] cv = null;
+            if (clip()) { prepareClip(); float[] v = ClipModel.embedImage(getApplicationContext(), b); if (v != null) cv = ClipModel.quantize(v); }
             b.recycle();
-            showSimilar(t, hash, true, labels, null, all);
+            showSimilar(t, hash, true, labels, null, all, cv);
         }, "ressemblance-choix").start();
     }
 
@@ -523,8 +553,17 @@ public class SearchActivity extends Activity {
         }
     }
 
-    private void showSimilar(final int t, long hash, boolean has, String labels, String exclude, List<MediaItem> all) {
-        final List<SearchIndex.Hit> r = SearchIndex.similar(getApplicationContext(), hash, has, labels, exclude, all);
+    private void showSimilar(final int t, long hash, boolean has, String labels, String exclude, List<MediaItem> all, byte[] cv) {
+        final List<SearchIndex.Hit> base = SearchIndex.similar(getApplicationContext(), hash, has, labels, exclude, all);
+        final List<SearchIndex.Hit> r = new ArrayList<>();
+        if (cv != null) {
+            // copies / recadrages d'abord, puis le modèle mode (même style, même tenue…)
+            java.util.Set<MediaItem> seen = new java.util.HashSet<>();
+            for (SearchIndex.Hit x : base) if (x.score >= 3f) { r.add(x); seen.add(x.item); }
+            for (SearchIndex.Hit x : ClipSearch.similar(getApplicationContext(), cv, exclude, all)) if (seen.add(x.item)) r.add(x);
+        } else {
+            r.addAll(base);
+        }
         h.post(() -> {
             if (t != token || isFinishing()) return;
             hits.clear();

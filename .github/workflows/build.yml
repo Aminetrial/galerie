@@ -23,6 +23,18 @@ jobs:
         with:
           gradle-version: "8.7"
 
+      - name: Télécharger le modèle mode (Marqo-FashionCLIP)
+        run: |
+          set -e
+          D=app/src/main/assets/clip
+          mkdir -p "$D"
+          B=https://huggingface.co/Marqo/marqo-fashionCLIP/resolve/main
+          curl -fL --retry 3 -o "$D/vision_model_quantized.onnx" "$B/onnx/vision_model_quantized.onnx"
+          curl -fL --retry 3 -o "$D/text_model_quantized.onnx" "$B/onnx/text_model_quantized.onnx"
+          curl -fL --retry 3 -o "$D/vocab.json" "$B/vocab.json"
+          curl -fL --retry 3 -o "$D/merges.txt" "$B/merges.txt"
+          ls -la "$D"
+
       - name: Compiler l'APK
         env:
           VERSION_CODE: ${{ github.run_number }}
