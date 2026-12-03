@@ -143,19 +143,22 @@ public final class KeywordRename {
         return planWith(items, base -> removeBase(base, toRemove, known));
     }
 
+    /**
+     * Retire chaque mot où qu'il soit dans le nom (comme morceau entier, sans tenir compte des majuscules),
+     * sauf le premier morceau (le pseudo). amine_plage_x_soiree_2 − plage → amine_x_soiree (puis renumérotation).
+     */
     static String removeBase(String base, List<String> toRemove, List<String> known) {
-        List<String> existing = wordsIn(base, known);
-        List<String> keep = new ArrayList<>();
-        for (String w : existing) {
-            boolean drop = false;
-            for (String r : toRemove) if (r.equalsIgnoreCase(w)) { drop = true; break; }
-            if (!drop) keep.add(w);
+        String b = base;
+        for (String w : toRemove) {
+            if (w == null || w.isEmpty()) continue;
+            Pattern p = Pattern.compile("[_\\- .]" + Pattern.quote(w) + "(?=$|[_\\- .])",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            b = p.matcher(b).replaceAll("");
         }
-        if (keep.size() == existing.size()) return base;          // aucun de ces mots : on ne touche pas
-        String p = prefix(base, known);
-        if (keep.isEmpty()) return p.isEmpty() ? base : p;
-        String words = android.text.TextUtils.join("_", keep);
-        return p.isEmpty() ? words : p + "_" + words;
+        if (b.equals(base)) return base;                           // aucun de ces mots : on ne touche pas
+        b = b.replaceAll("[_\\- .]{2,}", "_").replaceAll("^[_\\- .]+|[_\\- .]+$", "");
+        b = b.replaceAll("[_\\- ]\\d{1,3}$", "");                    // ancienne numérotation _1, _2… (refaite ensuite)
+        return b.isEmpty() ? base : b;
     }
 
     private static List<String[]> planWith(List<MediaItem> items, java.util.function.Function<String, String> rule) {
@@ -276,7 +279,7 @@ public final class KeywordRename {
             hint.setText(rm ? "Touchez les mots à retirer des noms. Les autres mots sont gardés ; les fichiers sans ces mots ne changent pas."
                     : "Touchez vos mots-clés dans l'ordre voulu. Ils remplacent les chiffres à la fin du nom.");
             removeAll.setVisibility(rm ? View.VISIBLE : View.GONE);
-            addRowView.setVisibility(rm ? View.GONE : View.VISIBLE);
+            input.setHint(rm ? "Mot à retirer (même s'il n'est pas dans la liste)" : "Nouveau mot-clé");
             list.removeAllViews();
             if (all.isEmpty()) {
                 TextView e = new TextView(a);
@@ -345,6 +348,12 @@ public final class KeywordRename {
         add.setOnClickListener(v -> {
             String w = clean(input.getText().toString());
             if (w.isEmpty()) return;
+            if (removeMode[0]) {                                   // retirer : juste pour cette fois
+                if (!chosen.contains(w)) chosen.add(w);
+                input.setText("");
+                redraw[0].run();
+                return;
+            }
             if (!all.contains(w) && all.size() >= MAX_WORDS) { Toast.makeText(a, MAX_WORDS + " mots-clés au maximum", Toast.LENGTH_SHORT).show(); return; }
             if (!all.contains(w)) { all.add(w); saveWords(a, all); }
             if (!chosen.contains(w)) chosen.add(w);
@@ -363,8 +372,10 @@ public final class KeywordRename {
                 .create();
         dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             // un mot tapé mais pas encore « Ajouté » compte aussi
-            String typed = removeMode[0] ? "" : clean(input.getText().toString());
-            if (!typed.isEmpty()) {
+            String typed = clean(input.getText().toString());
+            if (!typed.isEmpty() && removeMode[0]) {
+                if (!chosen.contains(typed)) chosen.add(typed);
+            } else if (!typed.isEmpty()) {
                 if (!all.contains(typed)) { all.add(typed); saveWords(a, all); }
                 if (!chosen.contains(typed)) chosen.add(typed);
             }

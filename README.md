@@ -294,3 +294,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Retirer : toucher les mots à enlever (ou « Tout retirer ») ; les autres mots sont gardés ; les fichiers sans ces mots ne changent pas.
   amine_plage_soiree → (retirer plage) → amine_soiree ; (tout retirer) → amine.
 - Marche sur une sélection de photos, sur des dossiers entiers, ou les deux.
+
+## v82
+- Retirer des mots : le mot est enlevé où qu'il soit dans le nom (pas seulement à la fin), sans tenir compte des majuscules ; le premier morceau (pseudo) n'est jamais retiré.
+- En mode « Retirer », on peut taper un mot qui n'est pas dans la liste.
