@@ -273,3 +273,8 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v76
 - Sélection de dossiers (appui long dans Albums) → ⋮ → « Renommer avec des mots-clés… » : toutes les photos et vidéos de ces dossiers (sous-dossiers compris) sont renommées avec les mots choisis ; numérotation _1, _2… dossier par dossier.
+
+## v77 — sélection à travers plusieurs dossiers
+- Pendant une sélection de photos / vidéos : retour = fermer le dossier en gardant la sélection ; ouvrir un autre dossier et continuer à cocher. La barre indique « 12 sélectionnés · 3 dossiers » ; dans la liste, chaque dossier affiche « ✓ N cochés ».
+- Les actions (supprimer, déplacer, renommer avec des mots-clés, masquer…) s'appliquent à toute la sélection. Le ✕ en haut annule la sélection.
+- Pendant une sélection de dossiers : toucher la miniature d'un dossier ouvre son contenu dans le lecteur ; au retour, la sélection est intacte.

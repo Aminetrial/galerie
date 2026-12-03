@@ -270,6 +270,8 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (selectingAlbums && searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
+        // sélection de photos / vidéos : retour = fermer le dossier en GARDANT la sélection (on peut en ouvrir un autre)
+        if (selecting && !selectingAlbums && openAlbum != null && searchBar.getVisibility() != View.VISIBLE) { closeAlbum(); return; }
         if (selecting) { endSelection(); return; }
         if (searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
         if (openAlbum != null) { closeAlbum(); return; }
@@ -1290,7 +1292,13 @@ public class MainActivity extends Activity {
             searchSelCount.setText(n + " ✓");
             return;
         }
-        selCount.setText(selected.size() + (selected.size() > 1 ? " sélectionnés" : " sélectionné"));
+        java.util.Set<String> dirs = new java.util.HashSet<>();
+        for (MediaItem m : selected) {
+            int sl = m.path.lastIndexOf('/');
+            if (sl > 0) dirs.add(m.path.substring(0, sl));
+        }
+        selCount.setText(selected.size() + (selected.size() > 1 ? " sélectionnés" : " sélectionné")
+                + (dirs.size() > 1 ? " · " + dirs.size() + " dossiers" : ""));
     }
 
     private void showSelectionMenu(View anchor) {
@@ -2586,6 +2594,7 @@ public class MainActivity extends Activity {
 
     private void onAlbumLong(int p) {
         if (p < 0 || p >= rows.size()) return;
+        if (selecting && !selectingAlbums) { onAlbumClick(p); return; } // photos en cours de sélection : on ouvre le dossier
         if (!selectingAlbums) startAlbumSelection(rows.get(p).album.path);
         else toggleAlbum(rows.get(p).album.path, p);
     }
@@ -2750,6 +2759,17 @@ public class MainActivity extends Activity {
     private void wireAlbum(final AlbumVH vh, View clickable) {
         clickable.setOnClickListener(v -> onAlbumClick(vh.getBindingAdapterPosition()));
         clickable.setOnLongClickListener(v -> { onAlbumLong(vh.getBindingAdapterPosition()); return true; });
+        // miniature : pendant une sélection de dossiers, voir le contenu sans perdre la sélection
+        vh.image.setOnClickListener(v -> {
+            int p = vh.getBindingAdapterPosition();
+            if (p < 0 || p >= rows.size()) return;
+            if (selectingAlbums) {
+                MediaRepo.Album a = rows.get(p).album;
+                if (a.items.isEmpty()) { toast("Dossier vide"); return; }
+                openViewer(new ArrayList<>(a.items), 0);
+            } else onAlbumClick(p);
+        });
+        vh.image.setOnLongClickListener(v -> { onAlbumLong(vh.getBindingAdapterPosition()); return true; });
         vh.more.setOnClickListener(v -> {
             int p = vh.getBindingAdapterPosition();
             if (p >= 0 && p < rows.size()) albumMenu(vh.more, rows.get(p).album);
@@ -2763,6 +2783,18 @@ public class MainActivity extends Activity {
         vh.itemView.setBackground(asel ? Ui.rect(this, Ui.accentA(0x33), 12) : null);
         vh.more.setVisibility(selectingAlbums ? View.INVISIBLE : View.VISIBLE);
         vh.count.setText(r.text);
+        vh.count.setTextColor(Ui.MUTED);
+        if (selecting && !selectingAlbums && !selected.isEmpty()) {
+            // combien de photos / vidéos de ce dossier sont déjà cochées
+            int n = 0;
+            String pre = r.album.path + "/";
+            for (MediaItem m : selected) if (m.path.startsWith(pre) && m.path.indexOf('/', pre.length()) < 0) n++;
+            if (n > 0) {
+                vh.count.setText("✓ " + n + (n > 1 ? " cochés" : " coché") + "  ·  " + r.text);
+                vh.count.setTextColor(Ui.ACCENT);
+                vh.itemView.setBackground(Ui.rect(this, Ui.accentA(0x22), 12));
+            }
+        }
         if (r.cover != null) {
             boolean grid = albumGrid;
             vh.image.setScaleType(thumbsOriginal && !grid ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
