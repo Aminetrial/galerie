@@ -476,15 +476,8 @@ public class SearchActivity extends Activity {
             final List<SearchIndex.Hit> r;
             if (clip()) {
                 prepareClip();
+                // Mode (IA) : uniquement le modèle mode (+ vos mots-clés comme références), rien des autres IA
                 r = ClipSearch.search(getApplicationContext(), q, all);
-                java.util.Set<MediaItem> seen = new java.util.HashSet<>();
-                for (SearchIndex.Hit x : r) seen.add(x.item);
-                for (SearchIndex.Hit x : SearchIndex.search(getApplicationContext(), q, all)) {
-                    // la couleur « de toute l'image » (ambiance, fond) ne se mélange pas au modèle mode
-                    if (x.why != null && x.why.contains("couleur")) continue;
-                    if (!seen.contains(x.item)) r.add(new SearchIndex.Hit(x.item, x.score * 0.2f, x.why));
-                }
-                java.util.Collections.sort(r, (a, b) -> Float.compare(b.score, a.score));
             } else {
                 r = SearchIndex.search(getApplicationContext(), q, all);
             }
@@ -608,10 +601,7 @@ public class SearchActivity extends Activity {
         final List<SearchIndex.Hit> base = SearchIndex.similar(getApplicationContext(), hash, has, labels, exclude, all);
         final List<SearchIndex.Hit> r = new ArrayList<>();
         if (cv != null) {
-            // copies / recadrages d'abord, puis le modèle mode (même style, même tenue…)
-            java.util.Set<MediaItem> seen = new java.util.HashSet<>();
-            for (SearchIndex.Hit x : base) if (x.score >= 3f) { r.add(x); seen.add(x.item); }
-            for (SearchIndex.Hit x : ClipSearch.similar(getApplicationContext(), cv, exclude, all)) if (seen.add(x.item)) r.add(x);
+            r.addAll(ClipSearch.similar(getApplicationContext(), cv, exclude, all));   // Mode IA seul, sans mélange
         } else {
             r.addAll(base);
         }

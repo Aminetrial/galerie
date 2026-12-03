@@ -23,6 +23,10 @@ import com.google.mlkit.vision.label.ImageLabel;
 import com.google.mlkit.vision.label.ImageLabeler;
 import com.google.mlkit.vision.label.ImageLabeling;
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions;
+import com.google.mlkit.vision.segmentation.Segmentation;
+import com.google.mlkit.vision.segmentation.SegmentationMask;
+import com.google.mlkit.vision.segmentation.Segmenter;
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
@@ -201,10 +205,17 @@ public class SearchIndexService extends Service {
             e.hash = SearchIndex.dhash(bmp);
             e.hasHash = true;
             e.colors = SearchIndex.colors(bmp);
-            // modèle mode (si présent dans l'appli)
+            // modèle mode (si choisi) : seulement la personne, fond grisé
             if (ClipModel.use(ctx)) {
-                float[] v = ClipModel.embedImage(ctx, bmp);
-                if (v != null) ClipIndex.put(ctx, m.path, e.mtime, ClipModel.quantize(v));
+                Bitmap person = personOnly(bmp);
+                float[] v = ClipModel.embedImage(ctx, person != null ? person : bmp);
+                if (person != null) person.recycle();
+                if (v != null) {
+                    byte[] q = ClipModel.quantize(v);
+                    byte[] rec = java.util.Arrays.copyOf(q, q.length + 1);
+                    rec[q.length] = (byte) (person != null ? 1 : 0);   // 1 = une personne a été trouvée
+                    ClipIndex.put(ctx, m.path, e.mtime, rec);
+                }
             }
             InputImage img = InputImage.fromBitmap(bmp, 0);
             List<ImageLabel> labels = Tasks.await(labeler.process(img), 30, TimeUnit.SECONDS);
@@ -216,6 +227,73 @@ public class SearchIndexService extends Service {
             return e;
         } finally {
             bmp.recycle();
+        }
+    }
+
+    private static Segmenter segmenter;
+
+    private static synchronized Segmenter segmenter() {
+        if (segmenter == null) {
+            segmenter = Segmentation.getClient(new SelfieSegmenterOptions.Builder()
+                    .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build());
+        }
+        return segmenter;
+    }
+
+    /**
+     * Détoure la personne : le fond devient gris neutre et l'image est recadrée sur elle.
+     * Renvoie null s'il n'y a pas de personne (moins de 4 % de l'image).
+     */
+    static Bitmap personOnly(Bitmap src) {
+        try {
+            float k = Math.min(1f, 512f / Math.max(src.getWidth(), src.getHeight()));
+            Bitmap s = k < 1f ? Bitmap.createScaledBitmap(src, Math.max(1, Math.round(src.getWidth() * k)),
+                    Math.max(1, Math.round(src.getHeight() * k)), true) : src;
+            SegmentationMask mask = Tasks.await(segmenter().process(InputImage.fromBitmap(s, 0)), 30, TimeUnit.SECONDS);
+            int mw = mask.getWidth(), mh = mask.getHeight(), w = s.getWidth(), h = s.getHeight();
+            java.nio.ByteBuffer bb = mask.getBuffer();
+            bb.rewind();
+            java.nio.FloatBuffer fb = bb.asFloatBuffer();
+            float[] conf = new float[mw * mh];
+            fb.get(conf, 0, Math.min(conf.length, fb.remaining()));
+            int minX = w, minY = h, maxX = -1, maxY = -1, fg = 0;
+            for (int y = 0; y < h; y++) {
+                int my = Math.min(mh - 1, y * mh / h);
+                for (int x = 0; x < w; x++) {
+                    int mx = Math.min(mw - 1, x * mw / w);
+                    if (conf[my * mw + mx] > 0.5f) {
+                        fg++;
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+            }
+            if (fg < w * h * 0.04f || maxX <= minX || maxY <= minY) { if (s != src) s.recycle(); return null; }
+            int padX = (maxX - minX) / 12, padY = (maxY - minY) / 12;
+            minX = Math.max(0, minX - padX); minY = Math.max(0, minY - padY);
+            maxX = Math.min(w - 1, maxX + padX); maxY = Math.min(h - 1, maxY + padY);
+            int cw = maxX - minX + 1, ch = maxY - minY + 1;
+            int[] px = new int[cw * ch];
+            s.getPixels(px, 0, cw, minX, minY, cw, ch);
+            final int gr = 123, gg = 117, gb = 104;   // gris neutre (moyenne du modèle) : le fond ne compte plus
+            for (int y = 0; y < ch; y++) {
+                int my = Math.min(mh - 1, (y + minY) * mh / h);
+                for (int x = 0; x < cw; x++) {
+                    int mx = Math.min(mw - 1, (x + minX) * mw / w);
+                    float a = Math.max(0f, Math.min(1f, conf[my * mw + mx]));
+                    int p = px[y * cw + x];
+                    int r = Math.round(((p >> 16) & 0xFF) * a + gr * (1 - a));
+                    int g = Math.round(((p >> 8) & 0xFF) * a + gg * (1 - a));
+                    int b = Math.round((p & 0xFF) * a + gb * (1 - a));
+                    px[y * cw + x] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+            }
+            if (s != src) s.recycle();
+            return Bitmap.createBitmap(px, cw, ch, Bitmap.Config.ARGB_8888);
+        } catch (Throwable t) {
+            return null;
         }
     }
 

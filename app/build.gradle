@@ -59,5 +59,7 @@ dependencies {
     implementation 'com.google.mlkit:image-labeling:17.0.9'
     // moteur du modèle « mode » (Marqo-FashionCLIP, téléchargé pendant la compilation sur GitHub)
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.19.2'
+    // détourage de la personne (Mode IA : on regarde ce qu'elle porte, pas le décor)
+    implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
     implementation 'com.google.android.gms:play-services-tasks:18.2.0'
 }

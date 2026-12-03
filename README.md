@@ -331,3 +331,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - En haut de « Rechercher dans les images » : **⚡ Rapide** (par défaut : nom, texte lu, contenu, couleurs ; analyse rapide sans le modèle mode) ou **👗 Mode (IA)** (phrases précises sur les tenues ; analyse plus lente).
 - Aussi dans Réglages → Recherche → « Moteur de recherche ».
 - En passant en Mode (IA), les images déjà analysées en Rapide doivent être réanalysées pour le modèle mode (bouton « Analyser »).
+
+## v89 — Mode IA centré sur la personne
+- Analyse Mode IA : la personne est détourée (ML Kit selfie segmentation), le fond devient gris neutre, l'image est recadrée sur elle ; le modèle mode ne voit que ce qui est porté.
+- Recherche Mode IA sans mélange : vos mots-clés (noms) comme références + le modèle mode. Plus de texte lu ni de contenu ML Kit.
+- Vêtement / couleur (« blanc », « pull blanc ») : seulement les images avec une personne ; pénalité pour ce qui ressemble à du texte, un mur, une déco, un fond de cette couleur.
+- Accessoires / ongles (« sac noir », « ongles french ») : toutes les images.
+- Les images déjà analysées en Mode IA (v86–v88) sont à réanalyser une fois (bouton « Analyser »).

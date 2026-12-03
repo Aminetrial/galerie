@@ -95,9 +95,23 @@ public final class ClipSearch {
             "grey", "pink", "purple", "yellow", "orange", "gold", "silver", "burgundy", "fuchsia", "turquoise", "nude", "multicolor"));
 
     /** Phrases envoyées au modèle : on parle de ce qui est PORTÉ, pas de l'ambiance de la photo. */
+    private static final Set<String> WEAR = new HashSet<>(java.util.Arrays.asList(
+            "porte", "porter", "portant", "portee", "portes", "portent", "habille", "habillee", "habilles", "habillees",
+            "vetu", "vetue", "vetus", "vetues", "met", "mets", "avec"));
+    private static final Set<String> ALL = new HashSet<>(java.util.Arrays.asList("tout", "toute", "tous", "toutes", "entierement"));
+
     static String[] prompts(String query) {
-        String en = translate(query);
+        // « porte du blanc », « tout en noir », « habillée en rouge », « porte une veste en cuir »
+        boolean wear = false, all = false;
+        List<String> keep = new ArrayList<>();
+        for (String w : SearchIndex.norm(query).split(" ")) {
+            if (WEAR.contains(w)) wear = true;
+            else if (ALL.contains(w)) all = true;
+            else keep.add(w);
+        }
+        String en = translate(android.text.TextUtils.join(" ", keep));
         if (en.isEmpty()) return new String[0];
+        if (all) en = "all " + en;
         boolean onlyAdj = true, hasColor = false;
         for (String part : en.split(" ")) {
             if (COLORS.contains(part)) hasColor = true;
@@ -108,7 +122,7 @@ public final class ClipSearch {
         rest = (" " + rest + " ").replace(" and ", " ").replace(" with ", " ").trim();
         onlyAdj = rest.isEmpty();
         if (onlyAdj) return new String[]{"a person wearing " + en + " clothes", en + " outfit"};
-        if (hasColor) return new String[]{"a person wearing a " + en, en};
+        if (wear || hasColor) return new String[]{"a person wearing a " + en, en};
         return new String[]{en, "a photo of " + en};
     }
 
@@ -148,31 +162,70 @@ public final class ClipSearch {
         return android.text.TextUtils.join(" ", all).trim();
     }
 
-    // ------------------------------------------------------------------ recherche
+    // ------------------------------------------------------------------ recherche (Mode IA, sans mélange)
 
-    /** Combine : nom du fichier (vos mots-clés), exemples de référence, texte lu, et le modèle mode. */
+    private static final String[] CLOTHES = {"dress", "skirt", "trousers", "jeans", "jacket", "coat", "parka", "sweater", "sweatshirt",
+            "hoodie", "cardigan", "t-shirt", "shirt", "blouse", "top", "shorts", "jumpsuit", "suit", "blazer", "tracksuit", "pants",
+            "leggings", "swimsuit", "bikini", "pajamas", "lingerie", "set", "outfit", "uniform", "jersey", "kimono", "abaya", "djellaba",
+            "gown", "clothes"};
+    private static final String[] ACCESSORIES = {"shoes", "sneakers", "heels", "pumps", "boots", "sandals", "slides", "loafers",
+            "flops", "bag", "handbag", "backpack", "cap", "beanie", "hat", "sunglasses", "glasses", "watch", "necklace", "bracelet",
+            "ring", "rings", "earrings", "piercing", "belt", "scarf", "gloves", "tie", "jewelry", "perfume", "wallet", "nails",
+            "polish", "manicure", "makeup", "lipstick", "hair", "hairstyle", "braids", "beard", "tattoo"};
+
+    private static boolean hasAny(String en, String[] words) {
+        String x = " " + en + " ";
+        for (String w : words) if (x.contains(" " + w + " ")) return true;
+        return false;
+    }
+
+    private static List<String> colorsIn(String en) {
+        List<String> out = new ArrayList<>();
+        String x = " " + en + " ";
+        for (String col : COLORS) if (x.contains(" " + col + " ")) out.add(col);
+        return out;
+    }
+
+    private static float[] meanText(Context c, String[] ps) {
+        float[] tv = null;
+        for (String p : ps) {
+            float[] v = ClipModel.embedText(c, p);
+            if (v == null) continue;
+            if (tv == null) tv = v.clone(); else for (int k = 0; k < tv.length; k++) tv[k] += v[k];
+        }
+        if (tv == null) return null;
+        double s = 0;
+        for (float x : tv) s += x * x;
+        float n = (float) Math.sqrt(Math.max(s, 1e-12));
+        for (int k = 0; k < tv.length; k++) tv[k] /= n;
+        return tv;
+    }
+
+    /**
+     * Mode IA : vos mots-clés (noms) comme références + le modèle mode sur la personne détourée.
+     * Vêtement / couleur → seulement les images avec une personne ; « blanc » pénalise texte, mur, déco, fond blancs.
+     */
     public static List<SearchIndex.Hit> search(Context c, String query, List<MediaItem> all) {
         String q = SearchIndex.norm(query);
         List<SearchIndex.Hit> out = new ArrayList<>();
         if (q.isEmpty()) return out;
         String[] words = q.split(" ");
         Map<String, ClipIndex.Rec> emb = ClipIndex.load(c);
-        Map<String, SearchIndex.Entry> idx = SearchIndex.load(c);
+        String en = translate(query);
+        List<String> cols = colorsIn(en);
+        boolean accessory = hasAny(en, ACCESSORIES);
+        boolean personQuery = !accessory && (!cols.isEmpty() || hasAny(en, CLOTHES));
 
-        // 1) images dont le nom contient tous les mots = références
+        // 1) références : images dont le nom contient tous les mots
         Set<MediaItem> named = new HashSet<>();
         float[] centroid = null;
-        int nRef = 0;
         for (MediaItem m : all) {
-            if (nameHasAll(m.path, words)) {
-                named.add(m);
-                ClipIndex.Rec r = emb.get(m.path);
-                if (r != null) {
-                    if (centroid == null) centroid = new float[ClipModel.DIM];
-                    for (int k = 0; k < r.v.length && k < centroid.length; k++) centroid[k] += r.v[k] / (127f * 4f);
-                    nRef++;
-                }
-            }
+            if (!nameHasAll(m.path, words)) continue;
+            named.add(m);
+            ClipIndex.Rec r = emb.get(m.path);
+            if (r == null) continue;
+            if (centroid == null) centroid = new float[ClipModel.DIM];
+            for (int k = 0; k < ClipModel.DIM && k < r.v.length; k++) centroid[k] += r.v[k] / (127f * 4f);
         }
         if (centroid != null) {
             double s = 0;
@@ -181,61 +234,47 @@ public final class ClipSearch {
             for (int k = 0; k < centroid.length; k++) centroid[k] /= n;
         }
 
-        // 2) la phrase, vue par le modèle mode
-        String[] ps = prompts(query);
-        float[] tv = null;
-        for (String p : ps) {
-            float[] v = ClipModel.embedText(c, p);
-            if (v == null) continue;
-            if (tv == null) tv = v; else for (int k = 0; k < tv.length; k++) tv[k] += v[k];
-        }
-        if (tv != null) {   // moyenne puis normalisation
-            double s = 0;
-            for (float x : tv) s += x * x;
-            float n = (float) Math.sqrt(Math.max(s, 1e-12));
-            for (int k = 0; k < tv.length; k++) tv[k] /= n;
+        // 2) la phrase (ce qui est porté) et ce qu'il faut écarter (texte, mur, déco… de cette couleur)
+        float[] pos = meanText(c, prompts(query));
+        List<float[]> negs = new ArrayList<>();
+        for (String col : cols) {
+            float[] ng = meanText(c, new String[]{col + " text", col + " letters on a screenshot"});
+            if (ng != null) negs.add(ng);
+            ng = meanText(c, new String[]{"a " + col + " wall", col + " decoration", "a " + col + " background", "a " + col + " room"});
+            if (ng != null) negs.add(ng);
         }
 
         for (MediaItem m : all) {
-            float score = 0;
-            String why = null;
-            if (named.contains(m)) { score = 100f; why = "nom"; }
-            SearchIndex.Entry e = idx.get(m.path);
-            if (e != null && !e.text.isEmpty()) {
-                boolean allIn = true;
-                for (String w : words) if (w.length() < 2 || !(" " + e.text + " ").contains(" " + w)) { allIn = false; break; }
-                if (allIn) { score += 3f; if (why == null) why = "texte"; }
-            }
+            if (named.contains(m)) { out.add(new SearchIndex.Hit(m, 100f, "nom")); continue; }
             ClipIndex.Rec r = emb.get(m.path);
-            if (r != null && score < 100f) {
-                float t = tv == null ? 0 : ClipModel.dot(tv, r.v);
-                float ref = centroid == null ? 0 : ClipModel.dot(centroid, r.v);
-                float z = t / 0.30f, rz = ref / 0.85f;
-                float s = centroid != null ? 0.4f * z + 0.6f * rz : z;
-                boolean ok = (tv != null && t >= 0.17f) || (centroid != null && ref >= 0.62f);
-                if (ok) {
-                    score += s;
-                    if (why == null) why = centroid != null && rz > z ? "comme vos « " + query.trim() + " »" : "mode IA " + Math.round(t * 100);
-                }
-            }
-            if (score > 0) out.add(new SearchIndex.Hit(m, score, why));
+            if (r == null) continue;
+            if (personQuery && !ClipIndex.person(r)) continue;          // vêtement / couleur : il faut une personne
+            float t = pos == null ? 0 : ClipModel.dot(pos, r.v);
+            float neg = 0;
+            for (float[] ng : negs) neg = Math.max(neg, ClipModel.dot(ng, r.v));
+            float score = t - 0.5f * Math.max(0f, neg - 0.15f);
+            float ref = centroid == null ? 0 : ClipModel.dot(centroid, r.v);
+            boolean ok = (pos != null && t >= 0.17f && score > 0.12f) || (centroid != null && ref >= 0.62f);
+            if (!ok) continue;
+            float z = score / 0.30f, rz = ref / 0.85f;
+            float s = centroid != null ? 0.4f * z + 0.6f * rz : z;
+            String why = centroid != null && rz > z ? "comme vos « " + query.trim() + " »" : "mode IA " + Math.round(t * 100);
+            out.add(new SearchIndex.Hit(m, s, why));
         }
         Collections.sort(out, (x, y) -> {
             int s = Float.compare(y.score, x.score);
             return s != 0 ? s : Long.compare(y.item.date, x.item.date);
         });
-        // on garde les plus pertinentes (le modèle donne une note à tout)
-        int named0 = 0;
-        for (SearchIndex.Hit h : out) if (h.score >= 100f) named0++;
+        int named0 = named.size();
         int cap = named0 + 400;
         return out.size() > cap ? new ArrayList<>(out.subList(0, cap)) : out;
     }
 
-    /** Images qui ressemblent (même style, même pièce, même tenue…). */
+    /** Images qui ressemblent (même style, même tenue…), avec le modèle mode uniquement. */
     public static List<SearchIndex.Hit> similar(Context c, byte[] v, String exclude, List<MediaItem> all) {
         Map<String, ClipIndex.Rec> emb = ClipIndex.load(c);
-        float[] q = new float[v.length];
-        for (int k = 0; k < v.length; k++) q[k] = v[k] / (127f * 4f);
+        float[] q = new float[ClipModel.DIM];
+        for (int k = 0; k < ClipModel.DIM && k < v.length; k++) q[k] = v[k] / (127f * 4f);
         List<SearchIndex.Hit> out = new ArrayList<>();
         for (MediaItem m : all) {
             if (m.path.equals(exclude)) continue;

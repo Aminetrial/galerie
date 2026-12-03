@@ -57,10 +57,14 @@ public final class ClipIndex {
         return m;
     }
 
+    /** Vecteur à jour, avec l'information « personne » (513 octets). */
     public static boolean has(Map<String, Rec> idx, MediaItem m) {
         Rec r = idx.get(m.path);
-        return r != null && r.mtime == new File(m.path).lastModified();
+        return r != null && r.v.length == ClipModel.DIM + 1 && r.mtime == new File(m.path).lastModified();
     }
+
+    /** Une personne a été trouvée sur l'image (analyse Mode IA). */
+    public static boolean person(Rec r) { return r.v.length > ClipModel.DIM && r.v[ClipModel.DIM] == 1; }
 
     public static synchronized void put(Context c, String path, long mtime, byte[] v) {
         Rec r = new Rec();
