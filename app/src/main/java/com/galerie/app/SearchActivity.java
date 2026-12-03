@@ -431,6 +431,8 @@ public class SearchActivity extends Activity {
                 java.util.Set<MediaItem> seen = new java.util.HashSet<>();
                 for (SearchIndex.Hit x : r) seen.add(x.item);
                 for (SearchIndex.Hit x : SearchIndex.search(getApplicationContext(), q, all)) {
+                    // la couleur « de toute l'image » (ambiance, fond) ne se mélange pas au modèle mode
+                    if (x.why != null && x.why.contains("couleur")) continue;
                     if (!seen.contains(x.item)) r.add(new SearchIndex.Hit(x.item, x.score * 0.2f, x.why));
                 }
                 java.util.Collections.sort(r, (a, b) -> Float.compare(b.score, a.score));

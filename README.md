@@ -322,3 +322,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - « Images qui ressemblent » utilise aussi le modèle (même style, même tenue), après les copies / recadrages.
 - L'analyse calcule le vecteur « mode » de chaque image (à relancer : « Analyser seulement des dossiers… » sur vos dossiers mode pour tester vite).
 - Mots-clés : jusqu'à 40.
+
+## v87 — couleur des vêtements, pas de l'ambiance
+- Modèle mode : une couleur seule devient « personne portant des vêtements rouges » ; « pull rouge » devient « personne portant un pull rouge » — le modèle regarde ce qui est porté, pas le décor.
+- La couleur « de toute l'image » (ancienne méthode) ne se mélange plus aux résultats du modèle mode ; sans le modèle, elle est mesurée au centre de l'image (là où est la tenue).

@@ -86,6 +86,30 @@ public final class ClipSearch {
         // petits mots ignorés
         for (String x : new String[]{"de", "du", "des", "le", "la", "les", "un", "une", "avec", "et", "en", "a", "au", "aux", "pour", "sur"}) FR.put(x, "");
         FR.put("avec", "with");
+        FR.put("et", "and");
+    }
+
+    /** Couleurs reconnues (pour savoir si la recherche ne contient qu'une couleur). */
+    private static final Set<String> COLORS = new HashSet<>(java.util.Arrays.asList(
+            "red", "black", "white", "blue", "navy blue", "navy", "light blue", "green", "khaki", "beige", "cream", "brown", "camel",
+            "grey", "pink", "purple", "yellow", "orange", "gold", "silver", "burgundy", "fuchsia", "turquoise", "nude", "multicolor"));
+
+    /** Phrases envoyées au modèle : on parle de ce qui est PORTÉ, pas de l'ambiance de la photo. */
+    static String[] prompts(String query) {
+        String en = translate(query);
+        if (en.isEmpty()) return new String[0];
+        boolean onlyAdj = true, hasColor = false;
+        for (String part : en.split(" ")) {
+            if (COLORS.contains(part)) hasColor = true;
+        }
+        // tout est adjectif (couleur, matière, motif, style) → on ajoute « vêtements »
+        String rest = en;
+        for (String adj : ADJ) rest = (" " + rest + " ").replace(" " + adj + " ", " ").trim();
+        rest = (" " + rest + " ").replace(" and ", " ").replace(" with ", " ").trim();
+        onlyAdj = rest.isEmpty();
+        if (onlyAdj) return new String[]{"a person wearing " + en + " clothes", en + " outfit"};
+        if (hasColor) return new String[]{"a person wearing a " + en, en};
+        return new String[]{en, "a photo of " + en};
     }
 
     /** « robe rouge en cuir » → « red leather dress ». Les mots inconnus sont gardés tels quels. */
@@ -113,10 +137,12 @@ public final class ClipSearch {
                 if (hit == null) hit = x;
             }
             if (!hit.isEmpty()) {
-                if (ADJ.contains(hit)) adj.add(hit); else rest.add(hit);
+                if (ADJ.contains(hit) || hit.equals("and")) adj.add(hit); else rest.add(hit);  // « noir et blanc » reste groupé
             }
             i += used;
         }
+        while (!adj.isEmpty() && adj.get(adj.size() - 1).equals("and")) adj.remove(adj.size() - 1);
+        while (!adj.isEmpty() && adj.get(0).equals("and")) adj.remove(0);
         List<String> all = new ArrayList<>(adj);
         all.addAll(rest);
         return android.text.TextUtils.join(" ", all).trim();
@@ -156,10 +182,19 @@ public final class ClipSearch {
         }
 
         // 2) la phrase, vue par le modèle mode
-        String en = translate(query);
-        float[] tv = en.isEmpty() ? null : ClipModel.embedText(c, en);
-        float[] tv2 = en.isEmpty() ? null : ClipModel.embedText(c, "a photo of " + en);
-        if (tv != null && tv2 != null) for (int k = 0; k < tv.length; k++) tv[k] = (tv[k] + tv2[k]) / 2f;
+        String[] ps = prompts(query);
+        float[] tv = null;
+        for (String p : ps) {
+            float[] v = ClipModel.embedText(c, p);
+            if (v == null) continue;
+            if (tv == null) tv = v; else for (int k = 0; k < tv.length; k++) tv[k] += v[k];
+        }
+        if (tv != null) {   // moyenne puis normalisation
+            double s = 0;
+            for (float x : tv) s += x * x;
+            float n = (float) Math.sqrt(Math.max(s, 1e-12));
+            for (int k = 0; k < tv.length; k++) tv[k] /= n;
+        }
 
         for (MediaItem m : all) {
             float score = 0;

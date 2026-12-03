@@ -148,8 +148,9 @@ public final class SearchIndex {
         int[] count = new int[COLOR_NAMES.length];
         float[] hsv = new float[3];
         int total = 0;
-        for (int y = 0; y < 32; y++) {
-            for (int x = 0; x < 32; x++) {
+        // zone centrale (largeur 25–75 %, hauteur 20–85 %) : là où se trouve en général la tenue, pas le décor
+        for (int y = 6; y < 27; y++) {
+            for (int x = 8; x < 24; x++) {
                 Color.colorToHSV(s.getPixel(x, y), hsv);
                 count[colorIndex(hsv[0], hsv[1], hsv[2])]++;
                 total++;
