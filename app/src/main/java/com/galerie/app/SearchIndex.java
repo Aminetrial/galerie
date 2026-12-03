@@ -39,6 +39,7 @@ public final class SearchIndex {
         public long hash;
         public boolean hasHash;
         public String text = "";     // texte lu, normalisé (minuscules, sans accents)
+        public String colors;        // "rouge:0.42,noir:0.30" ; null = ancienne analyse sans couleurs
     }
 
     private static final String FILE = "search_index.tsv";
@@ -64,6 +65,7 @@ public final class SearchIndex {
                         try { e.hash = Long.parseLong(p[3]); e.hasHash = true; } catch (NumberFormatException ignored) { }
                     }
                     e.text = p[4];
+                    e.colors = p.length >= 6 ? p[5] : null;
                     m.put(e.path, e);
                 }
             } catch (IOException ignored) { }
@@ -79,7 +81,8 @@ public final class SearchIndex {
         try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
             for (Entry e : m.values()) {
                 w.write(e.path + "\t" + e.mtime + "\t" + e.labels + "\t"
-                        + (e.hasHash ? Long.toString(e.hash) : "") + "\t" + e.text + "\n");
+                        + (e.hasHash ? Long.toString(e.hash) : "") + "\t" + e.text + "\t"
+                        + (e.colors == null ? "" : e.colors) + "\n");
             }
         } catch (IOException e) {
             return;
@@ -90,7 +93,7 @@ public final class SearchIndex {
     /** Déjà analysée (et pas modifiée depuis) ? */
     public static boolean isFresh(Map<String, Entry> idx, MediaItem m) {
         Entry e = idx.get(m.path);
-        return e != null && e.mtime == new File(m.path).lastModified();
+        return e != null && e.colors != null && e.mtime == new File(m.path).lastModified();
     }
 
     /** Après un renommage / déplacement : l'analyse suit le fichier. */
@@ -129,6 +132,66 @@ public final class SearchIndex {
 
     private static int lum(int c) { return (Color.red(c) * 299 + Color.green(c) * 587 + Color.blue(c) * 114) / 1000; }
 
+    // ------------------------------------------------------------------ couleurs principales
+
+    static final String[] COLOR_NAMES = {"rouge", "orange", "jaune", "vert", "bleu", "violet", "rose", "marron", "noir", "blanc", "gris"};
+
+    /** Couleurs qui occupent au moins 12 % de l'image (au plus 3) : "rouge:0.42,noir:0.30". */
+    public static String colors(Bitmap src) {
+        Bitmap s = Bitmap.createScaledBitmap(src, 32, 32, true);
+        int[] count = new int[COLOR_NAMES.length];
+        float[] hsv = new float[3];
+        int total = 0;
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 32; x++) {
+                Color.colorToHSV(s.getPixel(x, y), hsv);
+                count[colorIndex(hsv[0], hsv[1], hsv[2])]++;
+                total++;
+            }
+        }
+        if (s != src) s.recycle();
+        StringBuilder sb = new StringBuilder();
+        for (int k = 0; k < 3; k++) {
+            int best = -1;
+            for (int i = 0; i < count.length; i++) if (count[i] > 0 && (best < 0 || count[i] > count[best])) best = i;
+            if (best < 0 || count[best] < total * 0.12f) break;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(COLOR_NAMES[best]).append(':').append(String.format(Locale.ROOT, "%.2f", (float) count[best] / total));
+            count[best] = 0;
+        }
+        return sb.toString();
+    }
+
+    private static int colorIndex(float h, float sat, float v) {
+        if (v < 0.18f) return 8;                       // noir
+        if (sat < 0.15f) return v > 0.82f ? 9 : 10;    // blanc / gris
+        if (h < 15 || h >= 345) return v < 0.45f ? 7 : 0;          // rouge (foncé → marron)
+        if (h < 40) return v < 0.6f ? 7 : 1;                        // orange / marron
+        if (h < 70) return 2;                                       // jaune
+        if (h < 170) return 3;                                      // vert
+        if (h < 255) return 4;                                      // bleu
+        if (h < 290) return 5;                                      // violet
+        return 6;                                                   // rose
+    }
+
+    /** « rouges », « verte », « bleue », « blanche »… → nom de couleur, ou null. */
+    static String colorWord(String w) {
+        switch (w) {
+            case "rouge": case "rouges": case "red": return "rouge";
+            case "orange": case "oranges": return "orange";
+            case "jaune": case "jaunes": case "yellow": return "jaune";
+            case "vert": case "verte": case "verts": case "vertes": case "green": return "vert";
+            case "bleu": case "bleue": case "bleus": case "bleues": case "blue": return "bleu";
+            case "violet": case "violette": case "violets": case "violettes": case "mauve": case "purple": return "violet";
+            case "rose": case "roses": case "pink": return "rose";
+            case "marron": case "marrons": case "brun": case "brune": case "brown": return "marron";
+            case "noir": case "noire": case "noirs": case "noires": case "black": return "noir";
+            case "blanc": case "blanche": case "blancs": case "blanches": case "white": return "blanc";
+            case "gris": case "grise": case "grises": case "grey": case "gray": return "gris";
+            default: return null;
+        }
+    }
+
     /** Ressemblance 0..100 entre deux empreintes. */
     public static int similarity(long a, long b) { return Math.round(100f * (64 - Long.bitCount(a ^ b)) / 64f); }
 
@@ -154,7 +217,9 @@ public final class SearchIndex {
         for (String w : words) wanted.add(labelsFor(w));
         for (MediaItem m : all) {
             Entry e = idx.get(m.path);
-            if (e == null) continue;
+            String fname = new File(m.path).getName();
+            int dot = fname.lastIndexOf('.');
+            String nm = " " + norm(dot > 0 ? fname.substring(0, dot) : fname) + " ";
             float score = 0;
             boolean allWords = true;
             String why = null;
@@ -162,7 +227,21 @@ public final class SearchIndex {
                 String w = words[i];
                 float best = 0;
                 String reason = null;
-                if (w.length() >= 2 && (" " + e.text + " ").contains(" " + w)) { best = 2f; reason = "texte"; }
+                // 1) le nom du fichier (vos mots-clés) : mis en avant, marche même sans analyse
+                if (w.length() >= 2 && nm.contains(" " + w)) { best = 4f; reason = "nom"; }
+                if (e == null) { if (best == 0) { allWords = false; break; } score += best; why = why == null ? reason : why; continue; }
+                if (best == 0 && w.length() >= 2 && (" " + e.text + " ").contains(" " + w)) { best = 2f; reason = "texte"; }
+                String col = colorWord(w);
+                if (col != null && e.colors != null && !e.colors.isEmpty()) {
+                    for (String c : e.colors.split(",")) {
+                        int colon = c.lastIndexOf(':');
+                        if (colon > 0 && c.substring(0, colon).equals(col)) {
+                            float share = 0.2f;
+                            try { share = Float.parseFloat(c.substring(colon + 1)); } catch (NumberFormatException ignored) { }
+                            if (1f + share > best) { best = 1f + share; reason = "couleur"; }
+                        }
+                    }
+                }
                 if (!e.labels.isEmpty()) {
                     for (String lab : e.labels.split(",")) {
                         int colon = lab.lastIndexOf(':');
@@ -177,7 +256,7 @@ public final class SearchIndex {
                 if (best == 0) { allWords = false; break; }
                 score += best;
                 if (why == null) why = reason;
-                else if (!why.equals(reason)) why = "texte + contenu";
+                else if (!why.equals(reason)) why = why + " + " + reason;
             }
             if (allWords) out.add(new Hit(m, score, why));
         }

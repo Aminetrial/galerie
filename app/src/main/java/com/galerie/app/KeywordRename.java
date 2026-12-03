@@ -138,6 +138,21 @@ public final class KeywordRename {
         return planWith(items, base -> newBase(base, chosen, known));
     }
 
+    /** Ajoute des mots à ceux déjà présents (amine_plage + soiree → amine_plage_soiree ; amine_7284 + plage → amine_plage). */
+    public static List<String[]> planAppend(List<MediaItem> items, List<String> toAdd, List<String> known) {
+        return planWith(items, base -> appendBase(base, toAdd, known));
+    }
+
+    static String appendBase(String base, List<String> toAdd, List<String> known) {
+        List<String> merged = new ArrayList<>(wordsIn(base, known));
+        for (String w : toAdd) {
+            boolean has = false;
+            for (String x : merged) if (x.equalsIgnoreCase(w)) { has = true; break; }
+            if (!has) merged.add(w);
+        }
+        return newBase(base, merged, known);
+    }
+
     /** Retire des mots déjà présents ; les autres mots sont gardés. Fichiers sans ces mots : inchangés. */
     public static List<String[]> planRemove(List<MediaItem> items, List<String> toRemove, List<String> known) {
         return planWith(items, base -> removeBase(base, toRemove, known));
@@ -277,7 +292,7 @@ public final class KeywordRename {
             mDel.setBackground(Ui.rect(a, rm ? 0xFFFF6B6B : Ui.CARD, 12));
             mDel.setTextColor(rm ? 0xFF0F1115 : Ui.TEXT);
             hint.setText(rm ? "Touchez les mots à retirer des noms. Les autres mots sont gardés ; les fichiers sans ces mots ne changent pas."
-                    : "Touchez vos mots-clés dans l'ordre voulu. Ils remplacent les chiffres à la fin du nom.");
+                    : "Touchez vos mots-clés dans l'ordre voulu. Ils remplacent les chiffres de fin et s'ajoutent aux mots déjà présents.");
             removeAll.setVisibility(rm ? View.VISIBLE : View.GONE);
             input.setHint(rm ? "Mot à retirer (même s'il n'est pas dans la liste)" : "Nouveau mot-clé");
             list.removeAllViews();
@@ -327,7 +342,7 @@ public final class KeywordRename {
                         : "Mots choisis : " + android.text.TextUtils.join(" → ", chosen));
                 // aperçu calculé sur quelques fichiers seulement (rapide même avec des milliers)
                 List<MediaItem> sample = items.size() > 200 ? items.subList(0, 200) : items;
-                List<String[]> p = rm ? planRemove(sample, chosen, all) : plan(sample, chosen, all);
+                List<String[]> p = rm ? planRemove(sample, chosen, all) : planAppend(sample, chosen, all);
                 StringBuilder sb = new StringBuilder();
                 for (int i = 0; i < Math.min(3, p.size()); i++) {
                     sb.append(new File(p.get(i)[0]).getName()).append("\n   → ").append(new File(p.get(i)[1]).getName()).append('\n');
@@ -380,7 +395,7 @@ public final class KeywordRename {
                 if (!chosen.contains(typed)) chosen.add(typed);
             }
             if (chosen.isEmpty()) { Toast.makeText(a, "Choisissez au moins un mot-clé", Toast.LENGTH_SHORT).show(); return; }
-            List<String[]> p = removeMode[0] ? planRemove(items, chosen, all) : plan(items, chosen, all);
+            List<String[]> p = removeMode[0] ? planRemove(items, chosen, all) : planAppend(items, chosen, all);
             for (String[] x : p) {
                 if (new File(x[1]).getName().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 250) {
                     Toast.makeText(a, "Nom trop long : retirez un mot", Toast.LENGTH_SHORT).show();

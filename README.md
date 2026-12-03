@@ -305,3 +305,12 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - **Par mot** : texte écrit sur l'image (messages, panneaux, captures) ou contenu (plage, mer, chien, chat, voiture, nourriture, fête, neige… en français ou en anglais).
 - **Par image** : « Chercher avec une image… » (n'importe quelle image ou capture), ou dans le lecteur ⋮ → « Images qui ressemblent » : d'abord les très ressemblantes (copies, recadrages), puis celles au même contenu.
 - Vidéos : une image vers 1 seconde est analysée.
+
+## v84 — recherche : couleurs, nom du fichier, dossiers, sélection + mots-clés
+- **Nom du fichier** mis en avant : un mot présent dans le nom (vos mots-clés) sort en premier, même pour les images pas encore analysées.
+- **Couleurs** : rouge, orange, jaune, vert, bleu, violet, rose, marron, noir, blanc, gris (aussi au féminin / pluriel). Notées pendant l'analyse.
+- **Analyser seulement des dossiers…** : pour avoir vite vos dossiers importants.
+- **Résultats** : appui long = sélectionner (toucher pour en ajouter), « Tout », puis « Ajouter des mots… » (vos mots-clés) ; la recherche se relance ensuite.
+- **Lecteur** : appui long → panneau des mots-clés → « 🔎 Images qui ressemblent ».
+- « Ajouter des mots » (sélection, dossiers, résultats) ajoute maintenant aux mots déjà présents : amine_plage + soiree → amine_plage_soiree.
+- Les images analysées avec la v83 sont réanalysées une fois pour les couleurs.

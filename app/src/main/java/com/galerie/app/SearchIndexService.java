@@ -199,6 +199,7 @@ public class SearchIndexService extends Service {
             e.mtime = f.lastModified();
             e.hash = SearchIndex.dhash(bmp);
             e.hasHash = true;
+            e.colors = SearchIndex.colors(bmp);
             InputImage img = InputImage.fromBitmap(bmp, 0);
             List<ImageLabel> labels = Tasks.await(labeler.process(img), 30, TimeUnit.SECONDS);
             e.labels = labelsToString(labels);

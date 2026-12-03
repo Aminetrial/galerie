@@ -713,6 +713,27 @@ public class ViewerActivity extends Activity {
             card.addView(line);
         }
 
+        TextView sim = new TextView(this);
+        sim.setText("🔎  Images qui ressemblent");
+        sim.setTextColor(Color.WHITE);
+        sim.setTextSize(17);
+        sim.setTypeface(null, android.graphics.Typeface.BOLD);
+        sim.setGravity(Gravity.CENTER);
+        GradientDrawable sg = Ui.rect(this, 0xFF262B36, 14);
+        sg.setStroke(dp(2), 0xFFCFD3DA);
+        sim.setBackground(sg);
+        sim.setPadding(0, dp(14), 0, dp(14));
+        sim.setOnClickListener(v -> {
+            String path = kwPath;
+            closeKeywordPanel(false);
+            Intent si = new Intent(this, SearchActivity.class);
+            si.putExtra("similar_path", path);
+            startActivity(si);
+        });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.setMargins(dp(4), dp(10), dp(4), 0);
+        card.addView(sim, sl);
+
         TextView help = new TextView(this);
         help.setText("Toucher = ajouter · gris = déjà ajouté (retoucher pour retirer) · appui long = modifier / supprimer");
         help.setTextColor(0xFFCFD3DA);

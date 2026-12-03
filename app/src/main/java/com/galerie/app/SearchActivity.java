@@ -61,6 +61,11 @@ public class SearchActivity extends Activity {
     private final Adapter adapter = new Adapter();
     private int token = 0;
     private String similarLabel;   // titre en mode « images qui ressemblent »
+    private Runnable lastAction;   // pour relancer la recherche après un renommage
+    private final java.util.LinkedHashSet<MediaItem> sel = new java.util.LinkedHashSet<>();
+    private LinearLayout selBar;
+    private TextView selCount;
+    private Button folderBtn;
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -97,7 +102,7 @@ public class SearchActivity extends Activity {
         head.setPadding(dp(12), dp(8), dp(12), dp(4));
 
         query = new EditText(this);
-        query.setHint("🔍  Un mot : plage, chien, voiture, ou un texte écrit…");
+        query.setHint("🔍  Un mot : plage, rouge, chien, un pseudo, un texte écrit…");
         query.setHintTextColor(Ui.MUTED);
         query.setTextColor(Ui.TEXT);
         query.setTextSize(16);
@@ -148,6 +153,15 @@ public class SearchActivity extends Activity {
         indexBtn.setPadding(0, 0, 0, 0);
         indexBtn.setOnClickListener(v -> toggleIndex());
         card.addView(indexBtn, new LinearLayout.LayoutParams(-1, dp(40)));
+        folderBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        folderBtn.setAllCaps(false);
+        folderBtn.setTextSize(14);
+        folderBtn.setTextColor(Ui.TEXT);
+        folderBtn.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        folderBtn.setPadding(0, 0, 0, 0);
+        folderBtn.setText("📁 Analyser seulement des dossiers…");
+        folderBtn.setOnClickListener(v -> chooseFolders());
+        card.addView(folderBtn, new LinearLayout.LayoutParams(-1, dp(40)));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-1, -2);
         cl.setMargins(0, dp(8), 0, 0);
         head.addView(card, cl);
@@ -173,6 +187,33 @@ public class SearchActivity extends Activity {
         rv.setAdapter(adapter);
         root.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        selBar = new LinearLayout(this);
+        selBar.setOrientation(LinearLayout.HORIZONTAL);
+        selBar.setGravity(Gravity.CENTER_VERTICAL);
+        selBar.setBackgroundColor(Ui.BAR);
+        selBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        selCount = new TextView(this);
+        selCount.setTextColor(Ui.TEXT);
+        selCount.setTextSize(14);
+        selCount.setTypeface(null, Typeface.BOLD);
+        selBar.addView(selCount, new LinearLayout.LayoutParams(0, -2, 1));
+        Button allB = smallButton("Tout", false);
+        allB.setOnClickListener(v -> {
+            for (SearchIndex.Hit x : hits) sel.add(x.item);
+            refreshSel();
+        });
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, dp(42));
+        ap.setMargins(0, 0, dp(8), 0);
+        selBar.addView(allB, ap);
+        Button words = smallButton("Ajouter des mots…", true);
+        words.setOnClickListener(v -> {
+            if (sel.isEmpty()) return;
+            KeywordRename.show(this, new ArrayList<>(sel), this::applyRename);
+        });
+        selBar.addView(words, new LinearLayout.LayoutParams(-2, dp(42)));
+        selBar.setVisibility(View.GONE);
+        root.addView(selBar, new LinearLayout.LayoutParams(-1, -2));
+
         setContentView(root);
 
         String q = getIntent().getStringExtra("query");
@@ -180,6 +221,89 @@ public class SearchActivity extends Activity {
         if (q != null) query.setText(q);
         if (sim != null) similarTo(sim);
         else statusView.setText("Tapez un mot (français ou anglais), ou choisissez une image.");
+    }
+
+    private Button smallButton(String t, boolean primary) {
+        Button b = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        b.setText(t);
+        b.setAllCaps(false);
+        b.setTextSize(14);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setPadding(dp(14), 0, dp(14), 0);
+        b.setTextColor(primary ? 0xFF0F1115 : Ui.TEXT);
+        b.setBackground(Ui.rect(this, primary ? Ui.ACCENT : Ui.CARD, 22));
+        return b;
+    }
+
+    private void refreshSel() {
+        adapter.notifyDataSetChanged();
+        selBar.setVisibility(sel.isEmpty() ? View.GONE : View.VISIBLE);
+        selCount.setText(sel.size() + (sel.size() > 1 ? " sélectionnés" : " sélectionné"));
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (!sel.isEmpty()) { sel.clear(); refreshSel(); return; }
+        super.onBackPressed();
+    }
+
+    /** Renomme les images choisies (mots-clés), met la galerie à jour, puis relance la recherche. */
+    private void applyRename(final List<String[]> plan) {
+        statusView.setText("Renommage de " + plan.size() + " fichier(s)…");
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            final List<String[]> done = new ArrayList<>();
+            for (String[] p : plan) {
+                File src = new File(p[0]), dst = new File(p[1]);
+                if (!dst.exists() && src.renameTo(dst)) done.add(p);
+            }
+            h.post(() -> {
+                MediaRepo repo = MediaRepo.get();
+                java.util.Map<String, MediaItem> byPath = new java.util.HashMap<>();
+                for (MediaItem m : repo.all) byPath.put(m.path, m);
+                List<String> olds = new ArrayList<>(), news = new ArrayList<>(), touched = new ArrayList<>();
+                for (String[] p : done) {
+                    MediaItem m = byPath.get(p[0]);
+                    if (m != null) repo.moved(m, p[1]);
+                    Favorites.rename(p[0], p[1]);
+                    SearchIndex.moved(app, p[0], p[1]);
+                    olds.add(p[0]);
+                    news.add(p[1]);
+                    touched.add(p[0]);
+                    touched.add(p[1]);
+                }
+                ScreenSort.renameInCache(app, olds, news);
+                MediaRepo.scan(app, touched);
+                repo.dirty = true;
+                new Thread(() -> SearchIndex.save(app), "index-sauver").start();
+                sel.clear();
+                refreshSel();
+                toast(done.size() + (done.size() > 1 ? " fichiers renommés" : " fichier renommé"));
+                if (lastAction != null) lastAction.run();
+            });
+        }, "renommage-recherche").start();
+    }
+
+    /** Analyser seulement les dossiers choisis (plus rapide que tout). */
+    private void chooseFolders() {
+        if (SearchIndexService.isRunning()) { toast("Une analyse est déjà en cours"); return; }
+        final List<MediaRepo.Album> albums = new ArrayList<>(MediaRepo.get().albums);
+        java.util.Collections.sort(albums, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        if (albums.isEmpty()) return;
+        final String[] names = new String[albums.size()];
+        for (int i = 0; i < names.length; i++) names[i] = albums.get(i).name + "  (" + albums.get(i).items.size() + ")";
+        final boolean[] on = new boolean[names.length];
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Analyser quels dossiers ?")
+                .setMultiChoiceItems(names, on, (d, w, c) -> on[w] = c)
+                .setPositiveButton("Analyser", (d, w) -> {
+                    final List<MediaItem> chosen = new ArrayList<>();
+                    for (int i = 0; i < on.length; i++) if (on[i]) chosen.addAll(albums.get(i).items);
+                    if (chosen.isEmpty()) { toast("Aucun dossier choisi"); return; }
+                    startIndex(chosen);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
     }
 
     @Override
@@ -245,11 +369,15 @@ public class SearchActivity extends Activity {
         SearchIndexService.State st = SearchIndexService.state;
         if (st != null && st.running) { st.cancelled = true; return; }
         if (!MediaRepo.get().loaded) return;
+        startIndex(new ArrayList<>(MediaRepo.get().all));
+    }
+
+    /** Lance l'analyse des éléments donnés qui ne sont pas encore analysés (les plus récents d'abord). */
+    private void startIndex(final List<MediaItem> all) {
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 78);
         }
-        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         new Thread(() -> {
             Map<String, SearchIndex.Entry> idx = SearchIndex.load(getApplicationContext());
             List<MediaItem> todo = new ArrayList<>();
@@ -257,7 +385,7 @@ public class SearchActivity extends Activity {
             // les plus récentes d'abord : ce sont souvent celles qu'on cherche
             java.util.Collections.sort(todo, (a, b) -> Long.compare(b.date, a.date));
             h.post(() -> {
-                if (todo.isEmpty()) { updateIndexCard(); return; }
+                if (todo.isEmpty()) { toast("Déjà analysé"); updateIndexCard(); return; }
                 try {
                     SearchIndexService.start(this, todo);
                 } catch (Throwable t) {
@@ -282,6 +410,7 @@ public class SearchActivity extends Activity {
             statusView.setText("Tapez un mot (français ou anglais), ou choisissez une image.");
             return;
         }
+        lastAction = this::search;
         final int t = ++token;
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche…");
@@ -295,7 +424,7 @@ public class SearchActivity extends Activity {
                 resultTitle.setText(r.size() + (r.size() > 1 ? " RÉSULTATS" : " RÉSULTAT") + " POUR « " + q.toUpperCase() + " »");
                 statusView.setText(r.isEmpty()
                         ? "Rien trouvé. Essayez un autre mot, ou en anglais. Les images pas encore analysées ne sont pas cherchées."
-                        : "Toucher une image pour l'ouvrir.");
+                        : "Toucher = ouvrir · appui long = sélectionner (puis « Ajouter des mots… »).");
             });
         }, "recherche").start();
     }
@@ -321,6 +450,7 @@ public class SearchActivity extends Activity {
 
     /** Depuis une image de la galerie (lecteur → ⋮ → Images qui ressemblent). */
     private void similarTo(final String path) {
+        lastAction = () -> similarTo(path);
         final int t = ++token;
         query.setText("");
         h.removeCallbacks(runSearch);
@@ -403,7 +533,7 @@ public class SearchActivity extends Activity {
             similarLabel = "ressemble";
             statusView.setText(r.isEmpty()
                     ? "Aucune image ressemblante parmi les images analysées."
-                    : r.size() + (r.size() > 1 ? " images" : " image") + " : d'abord les très ressemblantes (même photo, recadrée…), puis celles au même contenu.");
+                    : r.size() + (r.size() > 1 ? " images" : " image") + " : d'abord les très ressemblantes, puis celles au même contenu. Appui long = sélectionner.");
         });
     }
 
@@ -443,10 +573,34 @@ public class SearchActivity extends Activity {
             FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
             wl.setMargins(dp(5), 0, 0, dp(5));
             sq.addView(why, wl);
+            TextView dim = new TextView(SearchActivity.this);
+            dim.setText("✓");
+            dim.setTextColor(Color.WHITE);
+            dim.setTextSize(28);
+            dim.setTypeface(null, Typeface.BOLD);
+            dim.setGravity(Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable dg = Ui.rect(SearchActivity.this, Ui.accentA(0x77), 8);
+            dg.setStroke(dp(3), Ui.ACCENT);
+            dim.setBackground(dg);
+            sq.addView(dim, new FrameLayout.LayoutParams(-1, -1));
             final RecyclerView.ViewHolder vh = new RecyclerView.ViewHolder(sq) { };
             sq.setOnClickListener(v -> {
                 int p = vh.getBindingAdapterPosition();
-                if (p >= 0 && p < hits.size()) open(p);
+                if (p < 0 || p >= hits.size()) return;
+                if (!sel.isEmpty()) {
+                    MediaItem m = hits.get(p).item;
+                    if (!sel.remove(m)) sel.add(m);
+                    refreshSel();
+                } else open(p);
+            });
+            sq.setOnLongClickListener(v -> {
+                int p = vh.getBindingAdapterPosition();
+                if (p < 0 || p >= hits.size()) return true;
+                MediaItem m = hits.get(p).item;
+                if (!sel.remove(m)) sel.add(m);
+                v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                refreshSel();
+                return true;
             });
             return vh;
         }
@@ -461,6 +615,7 @@ public class SearchActivity extends Activity {
             if (x.item.video) w = "▶ " + w;
             why.setText(w);
             why.setVisibility(w.isEmpty() ? View.GONE : View.VISIBLE);
+            sq.getChildAt(2).setVisibility(sel.contains(x.item) ? View.VISIBLE : View.GONE);
         }
     }
 }
