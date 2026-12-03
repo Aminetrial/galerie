@@ -62,6 +62,9 @@ public class SearchActivity extends Activity {
     private int token = 0;
     private String similarLabel;   // titre en mode « images qui ressemblent »
     private Runnable lastAction;   // pour relancer la recherche après un renommage
+    private String lastQuery;      // recherche par mot en cours (pour 👍 / 👎)
+    private TextView fbView;
+    private Button upB, downB;
     private final java.util.LinkedHashSet<MediaItem> sel = new java.util.LinkedHashSet<>();
     private LinearLayout selBar;
     private TextView selCount;
@@ -175,6 +178,20 @@ public class SearchActivity extends Activity {
         resultTitle.setTypeface(null, Typeface.BOLD);
         resultTitle.setPadding(dp(4), dp(12), dp(4), dp(2));
         head.addView(resultTitle);
+        fbView = new TextView(this);
+        fbView.setTextColor(Ui.ACCENT);
+        fbView.setTextSize(13);
+        fbView.setPadding(dp(4), dp(2), dp(4), dp(2));
+        fbView.setVisibility(View.GONE);
+        fbView.setOnClickListener(v -> {
+            if (lastQuery == null) return;
+            new android.app.AlertDialog.Builder(this)
+                    .setMessage("Oublier les exemples 👍 / 👎 donnés pour « " + lastQuery + " » ?")
+                    .setPositiveButton("Oublier", (d, w) -> { ClipFeedback.reset(this, lastQuery); search(); })
+                    .setNegativeButton("Annuler", null)
+                    .show();
+        });
+        head.addView(fbView);
         statusView = new TextView(this);
         statusView.setTextColor(Ui.MUTED);
         statusView.setTextSize(13);
@@ -208,7 +225,17 @@ public class SearchActivity extends Activity {
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, dp(42));
         ap.setMargins(0, 0, dp(8), 0);
         selBar.addView(allB, ap);
-        Button words = smallButton("Ajouter des mots…", true);
+        upB = smallButton("👍", false);
+        upB.setOnClickListener(v -> markSelected(true));
+        LinearLayout.LayoutParams up = new LinearLayout.LayoutParams(-2, dp(42));
+        up.setMargins(0, 0, dp(6), 0);
+        selBar.addView(upB, up);
+        downB = smallButton("👎", false);
+        downB.setOnClickListener(v -> markSelected(false));
+        LinearLayout.LayoutParams dn = new LinearLayout.LayoutParams(-2, dp(42));
+        dn.setMargins(0, 0, dp(8), 0);
+        selBar.addView(downB, dn);
+        Button words = smallButton("Mots…", true);
         words.setOnClickListener(v -> {
             if (sel.isEmpty()) return;
             KeywordRename.show(this, new ArrayList<>(sel), this::applyRename);
@@ -238,9 +265,36 @@ public class SearchActivity extends Activity {
         return b;
     }
 
+    /** 👍 bon exemple / 👎 pas ça, pour la recherche en cours. */
+    private void markSelected(boolean good) {
+        if (lastQuery == null || sel.isEmpty()) { toast("Faites d'abord une recherche par mot"); return; }
+        List<String> paths = new ArrayList<>();
+        for (MediaItem m : sel) paths.add(m.path);
+        ClipFeedback.mark(this, lastQuery, paths, good);
+        toast(paths.size() + (good ? " bon(s) exemple(s) 👍" : " écarté(s) 👎") + " pour « " + lastQuery + " »");
+        sel.clear();
+        refreshSel();
+        search();
+    }
+
+    private void showFeedbackLine() {
+        if (lastQuery == null) { fbView.setVisibility(View.GONE); return; }
+        ClipFeedback.Ex ex = ClipFeedback.get(this, lastQuery);
+        if (ex.pos.isEmpty() && ex.neg.isEmpty()) {
+            fbView.setText("Astuce : appui long sur des images → 👍 bons exemples / 👎 pas ça, pour affiner « " + lastQuery + " ».");
+            fbView.setTextColor(Ui.MUTED);
+        } else {
+            fbView.setText("Exemples pour « " + lastQuery + " » : " + ex.pos.size() + " 👍 · " + ex.neg.size() + " 👎   (toucher pour oublier)");
+            fbView.setTextColor(Ui.ACCENT);
+        }
+        fbView.setVisibility(View.VISIBLE);
+    }
+
     private void refreshSel() {
         adapter.notifyDataSetChanged();
         selBar.setVisibility(sel.isEmpty() ? View.GONE : View.VISIBLE);
+        upB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
+        downB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
         selCount.setText(sel.size() + (sel.size() > 1 ? " sélectionnés" : " sélectionné"));
     }
 
@@ -462,6 +516,8 @@ public class SearchActivity extends Activity {
         final String q = query.getText().toString().trim();
         similarLabel = null;
         if (q.isEmpty()) {
+            lastQuery = null;
+            if (fbView != null) fbView.setVisibility(View.GONE);
             hits.clear();
             adapter.notifyDataSetChanged();
             resultTitle.setText("");
@@ -469,6 +525,7 @@ public class SearchActivity extends Activity {
             return;
         }
         lastAction = this::search;
+        lastQuery = q;
         final int t = ++token;
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche…");
@@ -480,6 +537,17 @@ public class SearchActivity extends Activity {
                 r = ClipSearch.search(getApplicationContext(), q, all);
             } else {
                 r = SearchIndex.search(getApplicationContext(), q, all);
+                ClipFeedback.Ex ex = ClipFeedback.get(getApplicationContext(), q);
+                if (!ex.pos.isEmpty() || !ex.neg.isEmpty()) {
+                    List<SearchIndex.Hit> kept = new ArrayList<>();
+                    java.util.Set<String> inList = new java.util.HashSet<>();
+                    for (SearchIndex.Hit x : r) if (!ex.neg.contains(x.item.path)) { kept.add(x); inList.add(x.item.path); }
+                    List<SearchIndex.Hit> top = new ArrayList<>();
+                    for (MediaItem m : all) if (ex.pos.contains(m.path)) top.add(new SearchIndex.Hit(m, 90f, "👍 exemple"));
+                    for (SearchIndex.Hit x : kept) if (!ex.pos.contains(x.item.path)) top.add(x);
+                    r.clear();
+                    r.addAll(top);
+                }
             }
             h.post(() -> {
                 if (t != token || isFinishing()) return;
@@ -487,6 +555,7 @@ public class SearchActivity extends Activity {
                 hits.addAll(r);
                 adapter.notifyDataSetChanged();
                 resultTitle.setText(r.size() + (r.size() > 1 ? " RÉSULTATS" : " RÉSULTAT") + " POUR « " + q.toUpperCase() + " »");
+                showFeedbackLine();
                 statusView.setText(r.isEmpty()
                         ? "Rien trouvé. Essayez un autre mot, ou en anglais. Les images pas encore analysées ne sont pas cherchées."
                         : "Toucher = ouvrir · appui long = sélectionner (puis « Ajouter des mots… »).");
@@ -516,6 +585,8 @@ public class SearchActivity extends Activity {
     /** Depuis une image de la galerie (lecteur → ⋮ → Images qui ressemblent). */
     private void similarTo(final String path) {
         lastAction = () -> similarTo(path);
+        lastQuery = null;
+        fbView.setVisibility(View.GONE);
         final int t = ++token;
         query.setText("");
         h.removeCallbacks(runSearch);
@@ -553,6 +624,8 @@ public class SearchActivity extends Activity {
 
     /** Depuis n'importe quelle image choisie (capture, photo d'une autre appli…). */
     private void similarToUri(final Uri uri) {
+        lastQuery = null;
+        fbView.setVisibility(View.GONE);
         final int t = ++token;
         query.setText("");
         h.removeCallbacks(runSearch);

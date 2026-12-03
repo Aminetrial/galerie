@@ -212,9 +212,9 @@ public class SearchIndexService extends Service {
                 if (person != null) person.recycle();
                 if (v != null) {
                     byte[] q = ClipModel.quantize(v);
-                    byte[] rec = java.util.Arrays.copyOf(q, q.length + 1);
-                    rec[q.length] = (byte) (person != null ? 1 : 0);   // 1 = une personne a été trouvée
-                    ClipIndex.put(ctx, m.path, e.mtime, rec);
+                    byte[] stored = java.util.Arrays.copyOf(q, q.length + 1);
+                    stored[q.length] = (byte) (person != null ? 1 : 0);   // 1 = une personne a été trouvée
+                    ClipIndex.put(ctx, m.path, e.mtime, stored);
                 }
             }
             InputImage img = InputImage.fromBitmap(bmp, 0);

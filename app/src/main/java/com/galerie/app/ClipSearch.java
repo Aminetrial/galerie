@@ -186,6 +186,21 @@ public final class ClipSearch {
         return out;
     }
 
+    private static void normalizeInPlace(float[] v) {
+        if (v == null) return;
+        double s = 0;
+        for (float x : v) s += x * x;
+        float n = (float) Math.sqrt(Math.max(s, 1e-12));
+        for (int k = 0; k < v.length; k++) v[k] /= n;
+    }
+
+    private static float dotBytes(byte[] a, byte[] b) {
+        int s = 0;
+        int n = Math.min(ClipModel.DIM, Math.min(a.length, b.length));
+        for (int i = 0; i < n; i++) s += a[i] * b[i];
+        return s / (127f * 4f * 127f * 4f);
+    }
+
     private static float[] meanText(Context c, String[] ps) {
         float[] tv = null;
         for (String p : ps) {
@@ -216,23 +231,31 @@ public final class ClipSearch {
         boolean accessory = hasAny(en, ACCESSORIES);
         boolean personQuery = !accessory && (!cols.isEmpty() || hasAny(en, CLOTHES));
 
-        // 1) références : images dont le nom contient tous les mots
+        // 1) références : images dont le nom contient tous les mots + vos 👍 ; à écarter : vos 👎
+        ClipFeedback.Ex fb = ClipFeedback.get(c, query);
         Set<MediaItem> named = new HashSet<>();
         float[] centroid = null;
         for (MediaItem m : all) {
-            if (!nameHasAll(m.path, words)) continue;
-            named.add(m);
+            boolean isRef = nameHasAll(m.path, words);
+            if (isRef) named.add(m);
+            if (!isRef && !fb.pos.contains(m.path)) continue;
+            if (fb.neg.contains(m.path)) continue;
             ClipIndex.Rec r = emb.get(m.path);
             if (r == null) continue;
             if (centroid == null) centroid = new float[ClipModel.DIM];
             for (int k = 0; k < ClipModel.DIM && k < r.v.length; k++) centroid[k] += r.v[k] / (127f * 4f);
         }
-        if (centroid != null) {
-            double s = 0;
-            for (float x : centroid) s += x * x;
-            float n = (float) Math.sqrt(Math.max(s, 1e-12));
-            for (int k = 0; k < centroid.length; k++) centroid[k] /= n;
+        normalizeInPlace(centroid);
+        float[] negC = null;
+        List<byte[]> negVecs = new ArrayList<>();
+        for (String np : fb.neg) {
+            ClipIndex.Rec r = emb.get(np);
+            if (r == null) continue;
+            if (negC == null) negC = new float[ClipModel.DIM];
+            for (int k = 0; k < ClipModel.DIM && k < r.v.length; k++) negC[k] += r.v[k] / (127f * 4f);
+            if (negVecs.size() < 40) negVecs.add(r.v);
         }
+        normalizeInPlace(negC);
 
         // 2) la phrase (ce qui est porté) et ce qu'il faut écarter (texte, mur, déco… de cette couleur)
         float[] pos = meanText(c, prompts(query));
@@ -245,27 +268,37 @@ public final class ClipSearch {
         }
 
         for (MediaItem m : all) {
+            if (fb.neg.contains(m.path)) continue;                                   // 👎 : n'apparaît plus
             if (named.contains(m)) { out.add(new SearchIndex.Hit(m, 100f, "nom")); continue; }
+            if (fb.pos.contains(m.path)) { out.add(new SearchIndex.Hit(m, 90f, "👍 exemple")); continue; }
             ClipIndex.Rec r = emb.get(m.path);
             if (r == null) continue;
             if (personQuery && !ClipIndex.person(r)) continue;          // vêtement / couleur : il faut une personne
+            boolean nearNeg = false;                                     // quasi-copie d'un 👎 : écartée aussi
+            for (byte[] nv : negVecs) if (dotBytes(nv, r.v) >= 0.88f) { nearNeg = true; break; }
+            if (nearNeg) continue;
             float t = pos == null ? 0 : ClipModel.dot(pos, r.v);
             float neg = 0;
             for (float[] ng : negs) neg = Math.max(neg, ClipModel.dot(ng, r.v));
             float score = t - 0.5f * Math.max(0f, neg - 0.15f);
             float ref = centroid == null ? 0 : ClipModel.dot(centroid, r.v);
+            float bad = negC == null ? 0 : ClipModel.dot(negC, r.v);
             boolean ok = (pos != null && t >= 0.17f && score > 0.12f) || (centroid != null && ref >= 0.62f);
             if (!ok) continue;
             float z = score / 0.30f, rz = ref / 0.85f;
             float s = centroid != null ? 0.4f * z + 0.6f * rz : z;
-            String why = centroid != null && rz > z ? "comme vos « " + query.trim() + " »" : "mode IA " + Math.round(t * 100);
+            // ressemble à vos 👎 : descend, et disparaît si ça leur ressemble plus qu'à vos exemples
+            s -= 1.2f * Math.max(0f, (bad - 0.55f) / 0.2f);
+            if (negC != null && bad >= 0.75f && bad > Math.max(ref, 0.62f)) continue;
+            if (s <= 0.2f) continue;
+            String why = centroid != null && rz > z ? "comme vos exemples" : "mode IA " + Math.round(t * 100);
             out.add(new SearchIndex.Hit(m, s, why));
         }
         Collections.sort(out, (x, y) -> {
             int s = Float.compare(y.score, x.score);
             return s != 0 ? s : Long.compare(y.item.date, x.item.date);
         });
-        int named0 = named.size();
+        int named0 = named.size() + fb.pos.size();
         int cap = named0 + 400;
         return out.size() > cap ? new ArrayList<>(out.subList(0, cap)) : out;
     }

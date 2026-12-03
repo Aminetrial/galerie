@@ -338,3 +338,13 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Vêtement / couleur (« blanc », « pull blanc ») : seulement les images avec une personne ; pénalité pour ce qui ressemble à du texte, un mur, une déco, un fond de cette couleur.
 - Accessoires / ongles (« sac noir », « ongles french ») : toutes les images.
 - Les images déjà analysées en Mode IA (v86–v88) sont à réanalyser une fois (bouton « Analyser »).
+
+## v90 — entraîner une recherche avec vos exemples (👍 / 👎)
+- Après une recherche par mot : appui long sur des images → **👍** (bons exemples) ou **👎** (pas ça).
+- 👍 : passent en tête et servent de références — les images qui leur ressemblent remontent.
+- 👎 : n'apparaissent plus, leurs quasi-copies non plus, et ce qui leur ressemble descend (ou disparaît).
+- Mémorisé par recherche (« blanc » a ses exemples, « robe noire » les siens). Ligne « Exemples : N 👍 · N 👎 » sous les résultats ; la toucher pour oublier.
+- Marche dans les deux moteurs (en Rapide : 👎 cachés, 👍 en tête).
+
+## v91
+- Correctif de compilation (variable « rec » déjà utilisée dans l'analyse Mode IA).
