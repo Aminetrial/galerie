@@ -1153,7 +1153,7 @@ public class MainActivity extends Activity {
 
     private void toggle(MediaItem m, int pos) {
         if (!selected.remove(m)) selected.add(m);
-        if (selected.isEmpty()) { endSelection(); return; }
+        if (selected.isEmpty() && selectedAlbums.isEmpty()) { endSelection(); return; }
         updateSelCount();
         adapter.notifyItemChanged(pos);
         int hp = headerOf(pos);
@@ -1178,7 +1178,6 @@ public class MainActivity extends Activity {
 
     /** « Sélectionner » d'un en-tête : coche toute la date (ou la décoche si tout y est déjà coché). */
     private void toggleSection(int headerPos) {
-        if (selectingAlbums) return;
         List<MediaItem> sec = sectionItems(headerPos);
         if (sec.isEmpty()) return;
         if (!selecting) {
@@ -1189,7 +1188,7 @@ public class MainActivity extends Activity {
         } else {
             selected.addAll(sec);
         }
-        if (selected.isEmpty()) { endSelection(); return; }
+        if (selected.isEmpty() && selectedAlbums.isEmpty()) { endSelection(); return; }
         updateSelCount();
         adapter.notifyDataSetChanged();
     }
@@ -1274,7 +1273,7 @@ public class MainActivity extends Activity {
         if (!dragSel) return;
         dragSel = false;
         ui.removeCallbacks(autoScroll);
-        if (selecting && selected.isEmpty()) endSelection();
+        if (selecting && selected.isEmpty() && selectedAlbums.isEmpty()) endSelection();
     }
 
     private void endSelection() {
@@ -1291,7 +1290,9 @@ public class MainActivity extends Activity {
         searchSelCount.setVisibility(View.GONE); // pastille « N ✓ » retirée (retour = flèche)
         if (selectingAlbums) {
             int n = selectedAlbums.size();
-            selCount.setText(n + (n > 1 ? " dossiers" : " dossier"));
+            int k = selected.size();
+            selCount.setText((n > 0 ? n + (n > 1 ? " dossiers" : " dossier") : "")
+                    + (n > 0 && k > 0 ? " + " : "") + (k > 0 ? k + (k > 1 ? " éléments" : " élément") : ""));
             searchSelCount.setText(n + " ✓");
             return;
         }
@@ -1708,8 +1709,8 @@ public class MainActivity extends Activity {
     private void toggleAlbum(String path, int pos) {
         if (!selectedAlbums.remove(path)) selectedAlbums.add(path);
         if (selectedAlbums.isEmpty()) {
-            // pendant une recherche, on garde la recherche ouverte
-            if (searchBar.getVisibility() == View.VISIBLE) {
+            // pendant une recherche, ou s'il reste des photos cochées, on garde la sélection
+            if (searchBar.getVisibility() == View.VISIBLE || !selected.isEmpty()) {
                 updateSelCount();
                 adapter.notifyItemChanged(pos);
                 return;
@@ -1728,18 +1729,22 @@ public class MainActivity extends Activity {
         final boolean unpin = allPinned;
         pm.getMenu().add(0, 1, 0, unpin ? "Désépingler" : "Épingler en haut");
         pm.getMenu().add(0, 2, 0, "Tout sélectionner");
-        if (selectedAlbums.size() > 1) pm.getMenu().add(0, 3, 0, "Fusionner…");
+        if (selectedAlbums.size() > 1) pm.getMenu().add(0, 3, 0, "Fusionner les dossiers…");
         pm.getMenu().add(0, 4, 0, "Masquer (coffre-fort)");
         pm.getMenu().add(0, 5, 0, "Renommer avec des mots-clés…");
         pm.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 5) {
-                List<MediaItem> items = mediaIn(new ArrayList<>(selectedAlbums));
+                List<MediaItem> items = selectionUnion();
                 if (items.isEmpty()) { toast("Aucune photo ni vidéo dans ces dossiers"); return true; }
                 KeywordRename.show(this, items, this::doBatchRename);
                 return true;
             }
             if (it.getItemId() == 3) { mergeAlbums(); return true; }
-            if (it.getItemId() == 4) { hideAlbums(new ArrayList<>(selectedAlbums)); return true; }
+            if (it.getItemId() == 4) {
+                if (selected.isEmpty()) hideAlbums(new ArrayList<>(selectedAlbums));
+                else hideMedia(selectionUnion()); // dossiers + photos cochées
+                return true;
+            }
             if (it.getItemId() == 1) {
                 for (String p : selectedAlbums) {
                     if (Pins.is(this, p) == unpin) Pins.toggle(this, p);
@@ -1749,13 +1754,24 @@ public class MainActivity extends Activity {
                 rebuildRows();
                 if (!unpin) glm.scrollToPosition(0);
             } else {
-                for (Row r : rows) if (r.album != null) selectedAlbums.add(r.album.path);
+                if (openAlbum != null) {
+                    for (Row r : rows) if (r.media != null) selected.add(r.media); // dossier ouvert : toutes ses photos
+                } else {
+                    for (Row r : rows) if (r.album != null) selectedAlbums.add(r.album.path);
+                }
                 updateSelCount();
                 adapter.notifyDataSetChanged();
             }
             return true;
         });
         pm.show();
+    }
+
+    /** Sélection complète : photos / vidéos des dossiers cochés + photos cochées à l'intérieur d'autres dossiers. */
+    private List<MediaItem> selectionUnion() {
+        java.util.LinkedHashSet<MediaItem> all = new java.util.LinkedHashSet<>(mediaIn(new ArrayList<>(selectedAlbums)));
+        all.addAll(selected);
+        return new ArrayList<>(all);
     }
 
     /** Médias contenus dans les dossiers choisis (sous-dossiers compris), sans doublon. */
@@ -2621,14 +2637,13 @@ public class MainActivity extends Activity {
     private void onMediaClick(int p) {
         if (p < 0 || p >= rows.size()) return;
         MediaItem m = rows.get(p).media;
-        if (selecting && !selectingAlbums) toggle(m, p);
+        if (selecting) toggle(m, p);
         else openViewer(visibleMedia, Math.max(0, visibleMedia.indexOf(m)));
     }
 
     /** Appui long : sélectionne, puis on peut glisser le doigt pour cocher (ou décocher) d'autres éléments. */
     private void onMediaLong(int p) {
         if (p < 0 || p >= rows.size()) return;
-        if (selectingAlbums) { onMediaClick(p); return; } // on regarde un dossier pendant une sélection de dossiers
         if (selectingAlbums) { toast("Revenez à la liste pour continuer la sélection de dossiers"); return; }
         MediaItem m = rows.get(p).media;
         if (!selecting) {
@@ -2698,7 +2713,6 @@ public class MainActivity extends Activity {
         vh.text.setText(r.text);
         if (!r.selectable) { vh.act.setVisibility(View.GONE); return; }
         vh.act.setVisibility(View.VISIBLE);
-        if (selectingAlbums) { vh.act.setVisibility(View.GONE); return; }
         boolean all = selecting && !sectionItems(position).isEmpty() && selected.containsAll(sectionItems(position));
         vh.act.setText(all ? "✓ Tout coché" : "Sélectionner");
         vh.act.setTextColor(all ? Ui.ACCENT : Ui.MUTED);
@@ -2802,7 +2816,7 @@ public class MainActivity extends Activity {
         vh.more.setVisibility(selectingAlbums ? View.INVISIBLE : View.VISIBLE);
         vh.count.setText(r.text);
         vh.count.setTextColor(Ui.MUTED);
-        if (selecting && !selectingAlbums && !selected.isEmpty()) {
+        if (selecting && !selected.isEmpty()) {
             // combien de photos / vidéos de ce dossier sont déjà cochées
             int n = 0;
             String pre = r.album.path + "/";
@@ -2943,7 +2957,7 @@ public class MainActivity extends Activity {
         boolean sel = selected.contains(m);
         vh.dim.setVisibility(sel ? View.VISIBLE : View.GONE);
         if (list) vh.itemView.setBackground(sel ? Ui.rect(this, Ui.accentA(0x22), 10) : null);
-        if (selecting && !selectingAlbums) {
+        if (selecting) {
             vh.check.setVisibility(View.VISIBLE);
             android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
             g.setShape(android.graphics.drawable.GradientDrawable.OVAL);
