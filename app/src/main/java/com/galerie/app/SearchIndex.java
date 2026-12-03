@@ -225,9 +225,6 @@ public final class SearchIndex {
         for (String w : words) wanted.add(labelsFor(w));
         for (MediaItem m : all) {
             Entry e = idx.get(m.path);
-            String fname = new File(m.path).getName();
-            int dot = fname.lastIndexOf('.');
-            String nm = " " + norm(dot > 0 ? fname.substring(0, dot) : fname) + " ";
             float score = 0;
             boolean allWords = true;
             String why = null;
@@ -235,10 +232,9 @@ public final class SearchIndex {
                 String w = words[i];
                 float best = 0;
                 String reason = null;
-                // 1) le nom du fichier (vos mots-clés) : mis en avant, marche même sans analyse
-                if (w.length() >= 2 && nm.contains(" " + w)) { best = 4f; reason = "nom"; }
-                if (e == null) { if (best == 0) { allWords = false; break; } score += best; why = why == null ? reason : why; continue; }
-                if (best == 0 && w.length() >= 2 && (" " + e.text + " ").contains(" " + w)) { best = 2f; reason = "texte"; }
+                // recherche DANS l'image seulement (pas dans le nom du fichier)
+                if (e == null) { allWords = false; break; }
+                if (w.length() >= 2 && (" " + e.text + " ").contains(" " + w)) { best = 2f; reason = "texte"; }
                 String col = colorWord(w);
                 if (col != null && e.colors != null && !e.colors.isEmpty()) {
                     for (String cl : e.colors.split(",")) {

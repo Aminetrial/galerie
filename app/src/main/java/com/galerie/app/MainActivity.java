@@ -2256,7 +2256,7 @@ public class MainActivity extends Activity {
                 () -> startActivity(new android.content.Intent(this, ScreenSortActivity.class)));
 
         section("Recherche");
-        choice("Moteur de recherche", "⚡ Rapide : nom, texte lu, contenu, couleurs (analyse rapide). 👗 Mode (IA) : phrases précises sur les tenues (analyse plus lente).",
+        choice("Moteur de recherche", "⚡ Rapide : texte lu, contenu, couleurs (analyse rapide). 👗 Mode (IA) : phrases précises sur les tenues (analyse plus lente).",
                 () -> ClipModel.engine(this) == 1 ? "👗 Mode (IA)" : "⚡ Rapide", () -> {
                     final String[] l = {"⚡ Rapide", "👗 Mode (IA)"};
                     new AlertDialog.Builder(this)

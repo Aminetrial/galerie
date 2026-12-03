@@ -269,7 +269,6 @@ public final class ClipSearch {
 
         for (MediaItem m : all) {
             if (fb.neg.contains(m.path)) continue;                                   // 👎 : n'apparaît plus
-            if (named.contains(m)) { out.add(new SearchIndex.Hit(m, 100f, "nom")); continue; }
             if (fb.pos.contains(m.path)) { out.add(new SearchIndex.Hit(m, 90f, "👍 exemple")); continue; }
             ClipIndex.Rec r = emb.get(m.path);
             if (r == null) continue;
@@ -298,7 +297,7 @@ public final class ClipSearch {
             int s = Float.compare(y.score, x.score);
             return s != 0 ? s : Long.compare(y.item.date, x.item.date);
         });
-        int named0 = named.size() + fb.pos.size();
+        int named0 = fb.pos.size();   // les noms ne sont plus des résultats, seulement des références
         int cap = named0 + 400;
         return out.size() > cap ? new ArrayList<>(out.subList(0, cap)) : out;
     }

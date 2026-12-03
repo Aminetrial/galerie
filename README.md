@@ -353,3 +353,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Recherche + bouton 🖼 (chercher avec une image) sur une seule ligne ; boutons Rapide / Mode plus fins ; analyse résumée en une ligne (« 10 658 / 51 903 analysées · ▶ Analyser · 📁 Dossiers »).
 - Les résultats prennent le reste de l'écran.
 - Barre de sélection : 4 boutons de même largeur, entièrement visibles : « N ✓ · Tout », « 👍 Bon », « 👎 Pas ça », « 🏷 Mots ».
+
+## v93
+- Recherche dans les images : le nom des fichiers n'est plus un critère (seulement ce qui est DANS l'image : texte lu, contenu, couleurs / modèle mode). En Mode IA, vos mots-clés restent des références invisibles qui aident le modèle.
