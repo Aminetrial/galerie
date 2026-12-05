@@ -444,3 +444,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v115
 - « Once » = pseudo vu une seule fois dans TOUTE la galerie, aussi quand on trie un seul dossier.
 - Captures et enregistrements d'écran (dossiers Screenshots, ScreenRecorder, Captures d'écran…) : jamais touchés en mode « Toute la galerie ».
+
+## v116
+- « Once » retiré : chaque pseudo a son propre dossier.
+- Réglages → Dossiers → « Renommer selon le dossier « pseudo (00001) » » : tous les dossiers de pseudos d'un coup ; chaque média prend le nom de son dossier (amine (00001)_plage.jpg, mots-clés gardés, déjà bien nommés : pas touchés). Dossiers d'applis jamais touchés (DownAll, WhatsApp, Instagram, Snap…, ceux qui commencent par Screen, Camera, Download…). Liste avec aperçu et cases à décocher. Annulable (« Annuler le dernier renommage »).
+
+## v117
+- « Renommer selon le dossier » : les dossiers épinglés sont laissés de côté.

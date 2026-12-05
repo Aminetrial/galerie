@@ -52,7 +52,9 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -2408,6 +2410,153 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private static final String[] APP_EXACT = {"camera", "dcim", "download", "downloads", "pictures", "movies", "bluetooth",
+            "documents", "music", "recordings", "images", "image", "video", "videos", "photos", "photo", "divers", "once",
+            "restored", "edited", "saved", "raw", "line", "imo", "wallpapers", "stickers", "gifs", "audio", "vsco", "lightroom"};
+    private static final String[] APP_CONTAINS = {"downall", "whatsapp", "instagram", "snap", "telegram", "facebook", "messenger",
+            "tiktok", "twitter", "screenshot", "screenrecord", "capture", "pinterest", "reddit", "discord", "wechat", "youtube",
+            "capcut", "inshot", "picsart", "snaptik", "ssstik", "savefrom", "y2mate", "galerie-coffre"};
+
+    /** Dossier d'appli / système (pas un pseudo) : jamais renommé en masse. */
+    static boolean isAppFolder(String path, String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT).trim();
+        if (n.startsWith("screen") || path.contains("/Android/")) return true;
+        for (String x : APP_EXACT) if (n.equals(x)) return true;
+        for (String x : APP_CONTAINS) if (n.contains(x)) return true;
+        return false;
+    }
+
+    /** Tous les dossiers de pseudos : médias renommés « dossier (00001)_mots-clés », sans toucher aux dossiers d'applis. */
+    private void renameAllPseudoFolders() {
+        final List<MediaRepo.Album> cand = new ArrayList<>();
+        for (MediaRepo.Album al : repo.albums) {
+            if (Pins.is(this, al.path)) continue;   // dossiers épinglés : laissés de côté
+            if (!isAppFolder(al.path, al.name) && !cleanFolder(al.name).isEmpty()) cand.add(al);
+        }
+        if (cand.isEmpty()) { toast("Aucun dossier de pseudo"); return; }
+        final List<String> known = KeywordRename.words(this);
+        final Map<String, List<String[]>> plans = new LinkedHashMap<>();
+        runWithProgress("Préparation…", cand.size(), tick -> {
+            int i = 0;
+            for (MediaRepo.Album al : cand) {
+                List<String[]> pl = PseudoRename.planFolder(new File(al.path), cleanFolder(al.name), al.items, known);
+                if (!pl.isEmpty()) plans.put(al.path, pl);
+                i++;
+                if (i % 10 == 0) tick.accept(i);
+            }
+        }, () -> showRenameAll(cand, plans));
+    }
+
+    private void showRenameAll(List<MediaRepo.Album> cand, final Map<String, List<String[]>> plans) {
+        if (plans.isEmpty()) { toast("Tous tes dossiers de pseudos sont déjà au bon format"); return; }
+        final List<MediaRepo.Album> list = new ArrayList<>();
+        for (MediaRepo.Album al : cand) if (plans.containsKey(al.path)) list.add(al);
+        Collections.sort(list, (x, y) -> plans.get(y.path).size() - plans.get(x.path).size());
+        final Set<String> off = new HashSet<>();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(4), dp(18), 0);
+        TextView expl = new TextView(this);
+        expl.setText("Chaque média prend le nom de son dossier : « amine (00001)_plage.jpg » (mots-clés gardés, déjà bien nommés : pas touchés). DownAll, WhatsApp, Instagram, Snap, Screen…, Camera, Download… et les dossiers épinglés sont laissés de côté. Décochez ce qui n'est pas un pseudo.");
+        expl.setTextColor(Ui.MUTED);
+        expl.setTextSize(13);
+        box.addView(expl);
+        final TextView all = new TextView(this);
+        all.setTextColor(Ui.ACCENT);
+        all.setTextSize(14);
+        all.setPadding(0, dp(10), 0, dp(6));
+        box.addView(all);
+        final LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        final List<TextView> checks = new ArrayList<>();
+        final Runnable[] update = new Runnable[1];
+        for (final MediaRepo.Album al : list) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(3), 0, dp(3));
+            TextView cb = new TextView(this);
+            cb.setTextSize(22);
+            cb.setGravity(Gravity.CENTER);
+            checks.add(cb);
+            row.addView(cb, new LinearLayout.LayoutParams(dp(36), dp(42)));
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Ui.rect(this, Ui.CARD, 8));
+            iv.setClipToOutline(true);
+            if (al.cover() != null) thumbs.load(al.cover(), iv);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(40), dp(40));
+            ip.setMargins(dp(4), 0, dp(10), 0);
+            row.addView(iv, ip);
+            LinearLayout tx = new LinearLayout(this);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            TextView nm = new TextView(this);
+            nm.setText(al.name);
+            nm.setTextColor(Ui.TEXT);
+            nm.setTextSize(15);
+            nm.setSingleLine(true);
+            nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            tx.addView(nm);
+            TextView sb = new TextView(this);
+            String ex0 = new File(plans.get(al.path).get(0)[1]).getName();
+            sb.setText(plans.get(al.path).size() + " à renommer · ex. " + ex0);
+            sb.setTextColor(Ui.MUTED);
+            sb.setTextSize(12);
+            sb.setSingleLine(true);
+            sb.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tx.addView(sb);
+            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            row.setOnClickListener(v -> { if (!off.remove(al.path)) off.add(al.path); update[0].run(); });
+            rows.addView(row);
+        }
+        ScrollView sc = new ScrollView(this);
+        sc.addView(rows);
+        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.45f)));
+        final AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("Renommer les dossiers de pseudos")
+                .setView(box)
+                .setPositiveButton("Renommer", null)
+                .setNegativeButton("Annuler", null)
+                .create();
+        update[0] = () -> {
+            int files = 0, on = 0;
+            for (int i = 0; i < list.size(); i++) {
+                boolean c = !off.contains(list.get(i).path);
+                if (c) { on++; files += plans.get(list.get(i).path).size(); }
+                checks.get(i).setText(c ? "☑" : "☐");
+                checks.get(i).setTextColor(c ? Ui.ACCENT : Ui.MUTED);
+            }
+            all.setText((on == list.size() ? "Tout décocher" : "Tout cocher") + "  ·  " + on + " dossiers, " + files + " fichiers");
+            if (d.getButton(AlertDialog.BUTTON_POSITIVE) != null) d.getButton(AlertDialog.BUTTON_POSITIVE).setText("Renommer " + files);
+        };
+        all.setOnClickListener(v -> {
+            if (off.isEmpty()) for (MediaRepo.Album al : list) off.add(al.path); else off.clear();
+            update[0].run();
+        });
+        d.setOnShowListener(x -> {
+            update[0].run();
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                final List<String[]> plan = new ArrayList<>();
+                for (MediaRepo.Album al : list) if (!off.contains(al.path)) plan.addAll(plans.get(al.path));
+                if (plan.isEmpty()) { toast("Rien de coché"); return; }
+                d.dismiss();
+                final List<String[]> done = new ArrayList<>();
+                runWithProgress("Renommage…", plan.size(), tick -> {
+                    done.addAll(PseudoRename.apply(plan, tick));
+                    PseudoRename.saveLast(getApplicationContext(), done);   // « Annuler le dernier renommage »
+                    List<String> o = new ArrayList<>(), n = new ArrayList<>();
+                    for (String[] p : done) { o.add(p[0]); n.add(p[1]); }
+                    if (!o.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), o, n);
+                }, () -> {
+                    for (String[] p : done) Favorites.rename(p[0], p[1]);
+                    FolderMerge.applyToRepo(this, repo, done, new ArrayList<>(), "");
+                    rebuildRows();
+                    toast(done.size() + " fichiers renommés" + (done.size() < plan.size() ? " · " + (plan.size() - done.size()) + " impossible(s)" : ""));
+                });
+            });
+        });
+        d.show();
+    }
+
     /** Remet les noms d'avant le dernier « Renommer en « dossier (00001) » ». */
     private void undoNumbered() {
         final List<String[]> last = PseudoRename.loadLast(this);
@@ -2721,6 +2870,8 @@ public class MainActivity extends Activity {
                 this::showSimilarFolders);
         actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
                 this::regroupSingles);
+        actionRow("Renommer selon le dossier « pseudo (00001) »", "Tous vos dossiers de pseudos : chaque média prend le nom de son dossier (amine (00001)_plage.jpg, mots-clés gardés). Les dossiers d'applis (DownAll, WhatsApp, Instagram, Snap, Screen…, Camera, Download…) et les dossiers épinglés ne sont pas touchés. Aperçu et cases à décocher avant.",
+                this::renameAllPseudoFolders);
         actionRow("Annuler le dernier renommage « (00001) »", "Remet les noms d'avant le dernier « Renommer en « dossier (00001) » » (Albums → appui long → ⋮).",
                 this::undoNumbered);
         actionRow("Nettoyer les noms (@ et « (1) »)", "Dossiers : « @amine » et « amine (1) » deviennent « amine » (contenu réuni si « amine » existe). Fichiers : « @amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…).",

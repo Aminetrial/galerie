@@ -542,17 +542,7 @@ public class ScreenSortActivity extends Activity {
             if (dest == null) dest = existingFor(existing, g.name);
             File base = new File(src);
             if (byName && !all && base.getParentFile() != null) base = base.getParentFile(); // à côté de « Divers », pas dedans
-            boolean toOnce = false;
-            boolean seenOnce = g.items.size() == 1;
-            if (seenOnce && globalCount != null) {
-                Integer n = globalCount.get(ScreenSort.fold(g.name));
-                seenOnce = n == null || n <= 1;
-            }
-            if (dest == null && seenOnce) {   // pseudo vu une seule fois dans toute la galerie : dossier « Once »
-                String onceDir = existingFor(existing, "Once");
-                dest = onceDir != null ? onceDir : new File(base, "Once").getAbsolutePath();
-                toOnce = true;
-            }
+            boolean toOnce = false;   // « Once » retiré : chaque pseudo a son dossier
             if (dest == null) dest = new File(base, g.name).getAbsolutePath();
             Row r = byDest.get(dest);
             if (r == null) {
