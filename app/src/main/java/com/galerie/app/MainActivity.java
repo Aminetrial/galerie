@@ -2139,7 +2139,7 @@ public class MainActivity extends Activity {
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setBackground(Ui.rect(this, Ui.CARD, 8));
             iv.setClipToOutline(true);
-            if (al.cover() != null) thumbs.load(al.cover(), iv);
+            if (al.cover() != null) thumbs.loadInOrder(al.cover(), iv);
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
             ip.setMargins(dp(4), 0, dp(10), 0);
             row.addView(iv, ip);

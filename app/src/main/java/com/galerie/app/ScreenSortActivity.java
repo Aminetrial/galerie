@@ -58,6 +58,7 @@ public class ScreenSortActivity extends Activity {
         final List<Row> rows = new ArrayList<>();
         final List<MediaItem> toRead = new ArrayList<>();
         final List<MediaItem> unknown = new ArrayList<>();   // captures sans pseudo lisible
+        final List<MediaItem> gone = new ArrayList<>();      // fichiers qui n'existent plus (galerie pas à jour)
         int total, withPseudo, none, ignored, skipped;
     }
 
@@ -73,6 +74,7 @@ public class ScreenSortActivity extends Activity {
     private Result result;
     private int computeToken = 0;
     private String rowFilter = "";
+    private int rowLimit = 40;             // lignes affichées (le reste avec « Afficher plus »)
     private boolean byName = false;        // pseudo pris dans le nom des fichiers (photos + vidéos), sans lecture
     private boolean customSource = false;  // dossier choisi pour cette fois (le dossier de captures habituel ne change pas)
     private Runnable filterRun = () -> { };
@@ -191,7 +193,7 @@ public class ScreenSortActivity extends Activity {
             public void afterTextChanged(android.text.Editable x) {
                 final String nf = SearchIndex.norm(x.toString().trim());
                 h.removeCallbacks(filterRun);
-                filterRun = () -> { rowFilter = nf; showResults(); };
+                filterRun = () -> { rowFilter = nf; rowLimit = 40; showResults(); };
                 h.postDelayed(filterRun, 300);
             }
         });
@@ -408,6 +410,11 @@ public class ScreenSortActivity extends Activity {
                     statusView.setText("La liste n'a pas pu être préparée (" + ferr + ").\nTouchez « Lire les captures » ou revenez à l'écran pour réessayer.");
                     return;
                 }
+                if (!fr.gone.isEmpty()) {   // retirés de la galerie : plus de miniatures noires ni de rangement impossible
+                    fr.total -= fr.gone.size();
+                    MediaRepo.get().removed(this, fr.gone);
+                    MediaRepo.get().dirty = true;
+                }
                 result = fr;
                 showResults();
             });
@@ -455,6 +462,7 @@ public class ScreenSortActivity extends Activity {
         List<String> known = KeywordRename.words(c);
         Set<String> skip = loadSkip(c);
         for (MediaItem m : items) {
+            if (!new File(m.path).exists()) { res.gone.add(m); continue; }
             if (skip.contains(m.path)) { res.skipped++; continue; }   // écarté à la vérification
             if (m.video || byName) {       // vidéo (ou mode « nom des fichiers ») : pseudo pris dans le nom
                 String vp = ScreenSort.pseudoFromName(m.path, known);
@@ -595,7 +603,13 @@ public class ScreenSortActivity extends Activity {
             shown++;
             final boolean on = !unchecked.contains(r.dest);
             if (on) toMove += r.items.size();
-            resultBox.addView(rowView(r, on), lp());
+            if (shown <= rowLimit) resultBox.addView(rowView(r, on), lp());
+        }
+        if (shown > rowLimit) {   // moins de lignes à la fois : miniatures qui s'affichent vite
+            final int rest = shown - rowLimit;
+            Button more = button("Afficher plus (" + rest + " pseudo" + (rest > 1 ? "s" : "") + " de plus)", false);
+            more.setOnClickListener(v -> { rowLimit += 40; showResults(); });
+            resultBox.addView(more, lp(44));
         }
         if (shown == 0 && !rowFilter.isEmpty()) {
             TextView none = new TextView(this);
@@ -1243,18 +1257,29 @@ public class ScreenSortActivity extends Activity {
             final List<String> oldPaths = new ArrayList<>();
             final List<String> newPaths = new ArrayList<>();
             int failed = 0;
+            final List<MediaItem> gone = new ArrayList<>();
+            final List<String> why = new ArrayList<>();
             for (Row r : work) {
                 File dest = new File(r.dest);
-                if (!dest.isDirectory() && !dest.mkdirs()) { failed += r.items.size(); continue; }
+                if (!dest.isDirectory() && !dest.mkdirs()) {
+                    failed += r.items.size();
+                    why.add("Impossible de créer le dossier « " + dest.getAbsolutePath() + " »"
+                            + (dest.getParentFile() != null && !dest.getParentFile().canWrite() ? " (Android refuse d'écrire dans " + dest.getParentFile().getName() + ")" : ""));
+                    continue;
+                }
                 for (MediaItem m : r.items) {
                     File src = new File(m.path);
-                    if (!src.exists()) { failed++; continue; }
+                    if (!src.exists()) { gone.add(m); continue; }
                     File dst = FileUtil.uniqueFile(dest, src.getName());
                     if (src.renameTo(dst) || FileUtil.copyThenDelete(src, dst)) {
                         moved.add(m);
                         oldPaths.add(m.path);
                         newPaths.add(dst.getAbsolutePath());
-                    } else failed++;
+                    } else {
+                        failed++;
+                        if (why.size() < 3) why.add("Refusé : " + src.getName() + " → " + dest.getName()
+                                + (!src.canRead() ? " (fichier illisible)" : !dest.canWrite() ? " (dossier non modifiable)" : ""));
+                    }
                 }
             }
             ScreenSort.renameInCache(app, oldPaths, newPaths);
@@ -1269,6 +1294,7 @@ public class ScreenSortActivity extends Activity {
             h.post(() -> {
                 MediaRepo repo = MediaRepo.get();
                 for (int i = 0; i < moved.size(); i++) repo.moved(moved.get(i), newPaths.get(i));
+                if (!gone.isEmpty()) repo.removed(this, gone);
                 repo.rebuildAlbums(this);
                 List<String> touched = new ArrayList<>(oldPaths);
                 touched.addAll(newPaths);
@@ -1278,8 +1304,21 @@ public class ScreenSortActivity extends Activity {
                 progress.setIndeterminate(false);
                 progress.setVisibility(View.GONE);
                 String where = work.size() == 1 ? " dans « " + work.get(0).label + " »" : "";
-                toast(moved.size() + (moved.size() > 1 ? " captures rangées" : " capture rangée") + where
-                        + (fFailed > 0 ? " · " + fFailed + " impossible(s)" : ""));
+                toast(moved.size() + (moved.size() > 1 ? " médias rangés" : " média rangé") + where);
+                if (fFailed > 0 || !gone.isEmpty()) {
+                    StringBuilder msg = new StringBuilder();
+                    if (!gone.isEmpty()) msg.append(gone.size()).append(gone.size() > 1 ? " fichiers n'existaient plus" : " fichier n'existait plus")
+                            .append(" à cet endroit (déjà déplacés, renommés ou supprimés ailleurs). Ils ont été retirés de la liste.\n\n");
+                    if (fFailed > 0) {
+                        msg.append(fFailed).append(" déplacement(s) refusé(s) :\n");
+                        for (String w : why) msg.append("• ").append(w).append('\n');
+                    }
+                    new AlertDialog.Builder(this)
+                            .setTitle("Rangement incomplet")
+                            .setMessage(msg.toString().trim())
+                            .setPositiveButton("OK", null)
+                            .show();
+                }
                 compute();
             });
         }, "rangement").start();

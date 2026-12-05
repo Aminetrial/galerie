@@ -388,3 +388,13 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v102
 - Réglages → Dossiers : « Remettre les médias regroupés » remplacé par « Créer des dossiers selon le pseudo » : on choisit un dossier (ex. Divers), le pseudo est pris dans le nom de chaque photo ET vidéo (mots-clés ignorés), un dossier par pseudo (existant, ou créé à côté du dossier trié). Vérification (Vérifier ›) avant tout déplacement ; pseudos vus une seule fois affichés d'office.
 - Après un regroupement : choix « Nom des fichiers » ou « Lire les images ». Albums ⋮ : « Dossiers selon le pseudo (nom des fichiers)… ».
+
+## v103
+- Miniatures : dans les listes de « Trier par pseudo », la fenêtre 📁 et « Regrouper les dossiers à 1 seul média », elles se chargent de haut en bas (ce qui est à l'écran d'abord) au lieu de commencer par le bas de la liste ; les anciennes listes refaites ne chargent plus rien pour rien ; nouvel essai automatique si un fichier vient d'être déplacé.
+
+## v103
+- Trier par pseudo : les fichiers qui n'existent plus (galerie pas à jour) sont retirés de la liste avant affichage (fini les miniatures noires et les « 48 impossibles »).
+- Rangement incomplet : une fenêtre explique la raison exacte (fichiers introuvables, dossier impossible à créer, déplacement refusé par Android).
+
+## v104
+- Trier par pseudo : miniatures des lignes chargées comme dans l'écran « Vérifier » (qui marchait), et 40 pseudos affichés à la fois (« Afficher plus ») pour qu'elles apparaissent vite.
