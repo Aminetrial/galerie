@@ -369,7 +369,6 @@ public class ScreenSortActivity extends Activity {
         final String src = sourceDir;
         final List<MediaItem> items = new ArrayList<>();
         for (MediaItem m : MediaRepo.get().all) {
-            if (m.video) continue;
             File p = new File(m.path).getParentFile();
             if (p != null && p.getAbsolutePath().equals(src)) items.add(m);
         }
@@ -442,7 +441,14 @@ public class ScreenSortActivity extends Activity {
         Set<String> ignore = ScreenSort.loadIgnore(c);
         Map<MediaItem, String> found = new HashMap<>();
         Map<MediaItem, Float> scores = new HashMap<>();
+        List<String> known = KeywordRename.words(c);
         for (MediaItem m : items) {
+            if (m.video) {                 // vidéo : pseudo pris dans le nom du fichier
+                String vp = ScreenSort.pseudoFromName(m.path, known);
+                if (vp == null) { res.none++; res.unknown.add(m); }
+                else { found.put(m, vp); scores.put(m, 4f); }
+                continue;
+            }
             String[] ce = cache.get(m.path);
             if (ce == null || !ce[0].equals(Long.toString(new File(m.path).lastModified()))) { res.toRead.add(m); continue; }
             if (ce[1].isEmpty()) {
@@ -617,7 +623,7 @@ public class ScreenSortActivity extends Activity {
         t.setTypeface(null, Typeface.BOLD);
         box.addView(t);
         TextView hint = new TextView(this);
-        hint.setText("Pseudo coupé, flou ou absent : regardez-les, puis rangez-les à la main.");
+        hint.setText("Pseudo coupé, flou ou absent (ou vidéo sans pseudo dans son nom) : regardez-les, puis rangez-les à la main.");
         hint.setTextColor(Ui.MUTED);
         hint.setTextSize(12);
         box.addView(hint);

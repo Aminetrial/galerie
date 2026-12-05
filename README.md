@@ -377,3 +377,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v99
 - Le regroupement « dossiers à 1 seul média » retient le dossier d'origine de chaque média (aussi après « Trier par pseudo » ou un renommage).
 - Réglages → Dossiers → « Remettre les médias regroupés dans leurs dossiers » : chacun retourne dans son ancien dossier (recréé s'il avait été supprimé).
+
+## v100
+- Trier par pseudo : les vidéos sont aussi rangées, d'après le pseudo dans leur nom de fichier (amine_72847282.mp4 → amine ; mots-clés et chiffres de fin retirés). Elles rejoignent les images du même pseudo. Les noms sans pseudo (VID_2024…, Snapchat-…, chiffres seuls) vont dans « Sans pseudo lisible ».

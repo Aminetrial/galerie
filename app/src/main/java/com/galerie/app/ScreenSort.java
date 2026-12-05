@@ -238,6 +238,32 @@ public final class ScreenSort {
     }
 
     /** Pseudos écrits pareil, ou à une lettre près (lettre mal lue), sont regroupés ; le plus fréquent donne son nom au dossier. */
+    private static final java.util.Set<String> GENERIC_NAMES = new java.util.HashSet<>(java.util.Arrays.asList(
+            "vid", "video", "videos", "img", "image", "mov", "movie", "clip", "film", "pxl", "dsc", "dcim", "camera",
+            "screenrecorder", "screenrecord", "screen", "recording", "record", "enregistrement", "capture", "screenshot",
+            "snapchat", "snap", "tiktok", "snaptik", "ssstik", "musicaldown", "instagram", "insta", "reel", "reels",
+            "whatsapp", "wa", "telegram", "facebook", "fb", "twitter", "x", "download", "telechargement", "savefrom",
+            "y2mate", "inshot", "capcut", "trim", "edit", "export", "output", "temp", "tmp", "new", "copie", "copy"));
+
+    /**
+     * Pseudo lu dans le nom d'une vidéo : amine_72847282.mp4 → amine ; amine_plage_2.mp4 → amine.
+     * null si le nom n'a pas de pseudo (VID_20240101_1234.mp4, Snapchat-12345.mp4, 98765.mp4…).
+     */
+    public static String pseudoFromName(String path, List<String> knownWords) {
+        String name = new File(path).getName();
+        int dot = name.lastIndexOf('.');
+        String base = dot > 0 ? name.substring(0, dot) : name;
+        base = base.replaceAll("\\s*\\(\\d+\\)$", "");   // « lea (1) » → « lea »
+        String p = KeywordRename.prefix(base, knownWords == null ? new ArrayList<>() : knownWords);
+        p = p.replaceAll("[_\\-. ()\\[\\]]+$", "").replaceAll("^[_\\-. ()\\[\\]]+", "");
+        if (p.length() < 2) return null;
+        String first = p.split("[_\\-. ]+")[0].toLowerCase(Locale.ROOT);
+        if (GENERIC_NAMES.contains(first)) return null;
+        if (!p.matches(".*\\p{L}.*")) return null;            // que des chiffres
+        if (p.matches("(?i).*\\d{8}.*")) return null;          // une date (20240101) : pas un pseudo
+        return p;
+    }
+
     public static List<Group> group(Map<MediaItem, String> pseudoByItem) {
         // 1) par pseudo exact (après fold)
         Map<String, List<MediaItem>> byKey = new HashMap<>();
