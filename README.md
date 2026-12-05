@@ -455,3 +455,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v118
 - Renommage « dossier (00001) » : l'annulation est enregistrée avant de commencer (si l'appli se ferme au milieu, « Annuler le dernier renommage » remet quand même les fichiers déjà renommés).
 - Liste « Renommer selon le dossier » plus légère (miniatures pour les 40 premiers dossiers seulement) et préparation sur une copie de la galerie.
+
+## v119
+- Trier par pseudo → « Vérifier › » : toucher = ouvrir l'image / la vidéo en grand ; appui long = sélectionner (puis toucher pour en ajouter) ; « Déplacer… » = envoyer la sélection vers le pseudo ou dossier qu'on veut (recherche, nouveau dossier, parcourir) ; « Écarter » = laisser à sa place. Retour = quitter la sélection.
+
+## v120
+- Trier par pseudo : ranger / déplacer marche aussi pendant que la lecture des captures tourne (avant : rien ne se passait, sans message). Si un rangement est déjà en cours : message « patientez ».
+- « Sans pseudo lisible » → « Voir » (ou les miniatures) ouvre le même écran que « Vérifier » : toucher = ouvrir l'image / la vidéo, appui long = sélectionner, « Déplacer… » vers le pseudo ou dossier cherché, « Écarter ».
