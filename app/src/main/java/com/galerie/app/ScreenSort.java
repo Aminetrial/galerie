@@ -92,6 +92,7 @@ public final class ScreenSort {
         StringBuilder sb = new StringBuilder(n.length());
         for (int i = 0; i < n.length(); i++) {
             char ch = n.charAt(i);
+            if (ch == '@') continue;          // « @amine » = « amine »
             if (ch == '0') ch = 'o';
             else if (ch == '1' || ch == 'i' || ch == '|' || ch == '!') ch = 'l';
             sb.append(ch);
@@ -254,6 +255,7 @@ public final class ScreenSort {
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
         base = base.replaceAll("\\s*\\(\\d+\\)$", "");   // « lea (1) » → « lea »
+        base = base.replaceAll("^[@\\s]+", "");
         String p = KeywordRename.prefix(base, knownWords == null ? new ArrayList<>() : knownWords);
         p = p.replaceAll("[_\\-. ()\\[\\]]+$", "").replaceAll("^[_\\-. ()\\[\\]]+", "");
         if (p.length() < 2) return null;
@@ -332,6 +334,7 @@ public final class ScreenSort {
 
     private static String folderName(String pseudo) {
         String n = pseudo.replaceAll("[\\\\/:*?\"<>|\\u0000]", "_");
+        n = n.replaceAll("^[@\\s]+", "");   // pas de @ devant le nom du dossier
         while (n.startsWith(".")) n = n.substring(1);
         if (n.isEmpty()) n = "pseudo";
         return n;

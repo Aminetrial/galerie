@@ -401,3 +401,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v105
 - Trier par pseudo : les pseudos avec le plus de médias sont tout en haut (avant : dossiers existants d'abord).
+
+## v106
+- Trier par pseudo : plus de @ devant les noms de dossiers proposés (« @amine » → « amine »), et « @amine » / « amine » sont regroupés ensemble. Aussi pour le nom des fichiers.
+- Réglages → Dossiers → « Enlever le @ des noms de dossiers » : renomme tous les dossiers existants qui commencent par @ (réunit le contenu si le dossier sans @ existe déjà).
