@@ -373,3 +373,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v98
 - Après « Regrouper les dossiers à 1 seul média » : proposition de trier ce dossier par pseudo (lecture du pseudo écrit sur les images).
 - Albums : appui long sur un dossier → ⋮ → « Trier ce dossier par pseudo… » (n'importe quel dossier, sans changer le dossier de captures habituel).
+
+## v99
+- Le regroupement « dossiers à 1 seul média » retient le dossier d'origine de chaque média (aussi après « Trier par pseudo » ou un renommage).
+- Réglages → Dossiers → « Remettre les médias regroupés dans leurs dossiers » : chacun retourne dans son ancien dossier (recréé s'il avait été supprimé).

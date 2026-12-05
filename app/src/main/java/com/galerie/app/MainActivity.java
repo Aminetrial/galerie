@@ -2225,6 +2225,7 @@ public class MainActivity extends Activity {
                 i++;
                 if (i % 5 == 0 || i == work.size()) tick.accept(i);
             }
+            Regroup.record(getApplicationContext(), moved); // pour pouvoir tout remettre en dossiers plus tard
         }, () -> {
             FolderMerge.applyToRepo(this, repo, moved, sources, target);
             MediaRepo.markRecentDest(this, target);
@@ -2238,6 +2239,24 @@ public class MainActivity extends Activity {
                     .setNegativeButton("Plus tard", null)
                     .show();
         });
+    }
+
+    private void restoreRegroup() {
+        final int n = Regroup.pending(this);
+        if (n == 0) { toast("Aucun média regroupé à remettre"); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Remettre " + n + (n > 1 ? " médias" : " média") + " en dossiers ?")
+                .setMessage("Chaque média retourne dans le dossier où il était avant le regroupement. Les dossiers supprimés sont recréés.")
+                .setPositiveButton("Remettre", (dd, w) -> {
+                    final List<String[]> back = new ArrayList<>();
+                    runWithProgress("Retour dans les dossiers…", n, tick -> back.addAll(Regroup.restore(getApplicationContext(), tick)), () -> {
+                        FolderMerge.applyToRepo(this, repo, back, new ArrayList<>(), "");
+                        rebuildRows();
+                        toast(back.size() + (back.size() > 1 ? " médias remis" : " média remis") + " dans leurs dossiers");
+                    });
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
     }
 
     /** Ouvre « Trier par pseudo » sur ce dossier (lecture du pseudo écrit sur les images). */
@@ -2496,6 +2515,8 @@ public class MainActivity extends Activity {
                 this::showSimilarFolders);
         actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
                 this::regroupSingles);
+        actionRow("Remettre les médias regroupés dans leurs dossiers", "Annule les regroupements : chaque média retourne dans son dossier d'origine (le dossier est recréé). Suit aussi les médias rangés ou renommés depuis.",
+                this::restoreRegroup);
 
         section("Onglets");
         switchRow("Vidéos dans l'onglet Photos", "Affiche aussi les vidéos avec les photos.",

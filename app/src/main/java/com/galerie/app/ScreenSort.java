@@ -422,6 +422,7 @@ public final class ScreenSort {
 
     /** Après un déplacement : la mémoire suit les fichiers (pas de nouvelle lecture). */
     public static synchronized void renameInCache(Context c, List<String> oldPaths, List<String> newPaths) {
+        Regroup.renamed(c, oldPaths, newPaths);
         Map<String, String[]> m = loadCache(c);
         for (int i = 0; i < oldPaths.size(); i++) {
             String[] v = m.remove(oldPaths.get(i));
