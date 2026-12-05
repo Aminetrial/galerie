@@ -2393,8 +2393,8 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Renommer", (dd, w) -> {
                     final List<String[]> done = new ArrayList<>();
                     runWithProgress("Renommage…", plan.size(), tick -> {
+                        PseudoRename.saveLast(getApplicationContext(), plan);   // d'abord : annulable même si l'appli se ferme au milieu
                         done.addAll(PseudoRename.apply(plan, tick));
-                        PseudoRename.saveLast(getApplicationContext(), done);   // pour pouvoir annuler
                         List<String> o = new ArrayList<>(), n = new ArrayList<>();
                         for (String[] p : done) { o.add(p[0]); n.add(p[1]); }
                         if (!o.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), o, n);
@@ -2436,10 +2436,12 @@ public class MainActivity extends Activity {
         if (cand.isEmpty()) { toast("Aucun dossier de pseudo"); return; }
         final List<String> known = KeywordRename.words(this);
         final Map<String, List<String[]>> plans = new LinkedHashMap<>();
+        final List<List<MediaItem>> snap = new ArrayList<>();
+        for (MediaRepo.Album al : cand) snap.add(new ArrayList<>(al.items));   // copie : la galerie peut bouger pendant ce temps
         runWithProgress("Préparation…", cand.size(), tick -> {
             int i = 0;
             for (MediaRepo.Album al : cand) {
-                List<String[]> pl = PseudoRename.planFolder(new File(al.path), cleanFolder(al.name), al.items, known);
+                List<String[]> pl = PseudoRename.planFolder(new File(al.path), cleanFolder(al.name), snap.get(i), known);
                 if (!pl.isEmpty()) plans.put(al.path, pl);
                 i++;
                 if (i % 10 == 0) tick.accept(i);
@@ -2470,7 +2472,9 @@ public class MainActivity extends Activity {
         rows.setOrientation(LinearLayout.VERTICAL);
         final List<TextView> checks = new ArrayList<>();
         final Runnable[] update = new Runnable[1];
+        int rowN = 0;
         for (final MediaRepo.Album al : list) {
+            rowN++;
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(3), 0, dp(3));
@@ -2483,7 +2487,7 @@ public class MainActivity extends Activity {
             iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
             iv.setBackground(Ui.rect(this, Ui.CARD, 8));
             iv.setClipToOutline(true);
-            if (al.cover() != null) thumbs.load(al.cover(), iv);
+            if (rowN <= 40 && al.cover() != null) thumbs.load(al.cover(), iv);   // au-delà : pas de miniature (liste légère)
             LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(40), dp(40));
             ip.setMargins(dp(4), 0, dp(10), 0);
             row.addView(iv, ip);
@@ -2541,8 +2545,8 @@ public class MainActivity extends Activity {
                 d.dismiss();
                 final List<String[]> done = new ArrayList<>();
                 runWithProgress("Renommage…", plan.size(), tick -> {
+                    PseudoRename.saveLast(getApplicationContext(), plan);   // d'abord : annulable même si l'appli se ferme au milieu
                     done.addAll(PseudoRename.apply(plan, tick));
-                    PseudoRename.saveLast(getApplicationContext(), done);   // « Annuler le dernier renommage »
                     List<String> o = new ArrayList<>(), n = new ArrayList<>();
                     for (String[] p : done) { o.add(p[0]); n.add(p[1]); }
                     if (!o.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), o, n);

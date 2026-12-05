@@ -451,3 +451,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v117
 - « Renommer selon le dossier » : les dossiers épinglés sont laissés de côté.
+
+## v118
+- Renommage « dossier (00001) » : l'annulation est enregistrée avant de commencer (si l'appli se ferme au milieu, « Annuler le dernier renommage » remet quand même les fichiers déjà renommés).
+- Liste « Renommer selon le dossier » plus légère (miniatures pour les 40 premiers dossiers seulement) et préparation sur une copie de la galerie.
