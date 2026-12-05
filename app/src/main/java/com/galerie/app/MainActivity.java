@@ -2269,36 +2269,74 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private static String noAt(String n) { return n.replaceAll("^[@\\s]+", ""); }
+
+    /** Enlève le @ au début des noms de dossiers ET de fichiers (« @amine_12.jpg » → « amine_12.jpg »). */
     private void stripAtFolders() {
         final List<MediaRepo.Album> at = new ArrayList<>();
         for (MediaRepo.Album al : repo.albums) {
             if (al.path.contains("/.Galerie-coffre")) continue;
-            if (al.name.trim().startsWith("@") && !al.name.replaceAll("^[@\\s]+", "").isEmpty()) at.add(al);
+            if (al.name.trim().startsWith("@") && !noAt(al.name).isEmpty()) at.add(al);
         }
-        if (at.isEmpty()) { toast("Aucun dossier ne commence par @"); return; }
+        final List<MediaItem> files = new ArrayList<>();
+        for (MediaItem m : repo.all) {
+            if (m.path.contains("/.Galerie-coffre")) continue;
+            String n = new File(m.path).getName();
+            if (n.trim().startsWith("@") && !noAt(n).isEmpty() && !noAt(n).startsWith(".")) files.add(m);
+        }
+        if (at.isEmpty() && files.isEmpty()) { toast("Aucun dossier ni fichier ne commence par @"); return; }
         StringBuilder ex = new StringBuilder();
-        for (int i = 0; i < at.size() && i < 8; i++)
-            ex.append(at.get(i).name).append("  →  ").append(at.get(i).name.replaceAll("^[@\\s]+", "")).append('\n');
-        if (at.size() > 8) ex.append("… et ").append(at.size() - 8).append(" autre(s)");
+        if (!at.isEmpty()) {
+            ex.append(at.size()).append(at.size() > 1 ? " dossiers" : " dossier").append(" :\n");
+            for (int i = 0; i < at.size() && i < 5; i++) ex.append(at.get(i).name).append("  →  ").append(noAt(at.get(i).name)).append('\n');
+            if (at.size() > 5) ex.append("…\n");
+        }
+        if (!files.isEmpty()) {
+            ex.append(ex.length() > 0 ? "\n" : "").append(files.size()).append(files.size() > 1 ? " fichiers" : " fichier").append(" :\n");
+            for (int i = 0; i < files.size() && i < 5; i++) {
+                String n = new File(files.get(i).path).getName();
+                ex.append(n).append("  →  ").append(noAt(n)).append('\n');
+            }
+            if (files.size() > 5) ex.append("…\n");
+        }
+        ex.append("\nSi le nom est déjà pris : _1, _2… (dossier : contenu réuni).");
         new AlertDialog.Builder(this)
-                .setTitle("Enlever le @ de " + at.size() + (at.size() > 1 ? " dossiers ?" : " dossier ?"))
+                .setTitle("Enlever le @ ?")
                 .setMessage(ex.toString().trim())
-                .setPositiveButton("Enlever", (d, w) -> doStripAt(at))
+                .setPositiveButton("Enlever", (d, w) -> doStripAt(at, files))
                 .setNegativeButton("Annuler", null)
                 .show();
     }
 
-    private void doStripAt(final List<MediaRepo.Album> at) {
+    private void doStripAt(final List<MediaRepo.Album> at, final List<MediaItem> files) {
         final List<String[]> moved = new ArrayList<>();
         final List<String[]> renamed = new ArrayList<>();
+        final List<String> olds = new ArrayList<>(), news = new ArrayList<>();
         final List<String> sources = new ArrayList<>();
         for (MediaRepo.Album al : at) sources.add(al.path);
-        runWithProgress("Renommage…", at.size(), tick -> {
+        runWithProgress("Enlève le @…", files.size() + at.size(), tick -> {
             int i = 0;
+            // 1) fichiers (dans leurs dossiers actuels)
+            for (MediaItem m : files) {
+                File src = new File(m.path);
+                File parent = src.getParentFile();
+                if (parent != null && src.exists()) {
+                    File dst = FileUtil.uniqueFile(parent, noAt(src.getName()));
+                    if (src.renameTo(dst)) {
+                        moved.add(new String[]{src.getAbsolutePath(), dst.getAbsolutePath()});
+                        olds.add(src.getAbsolutePath());
+                        news.add(dst.getAbsolutePath());
+                    }
+                }
+                i++;
+                if (i % 20 == 0) tick.accept(i);
+            }
+            if (!olds.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), olds, news);
+            // 2) dossiers
             for (MediaRepo.Album al : at) {
                 File src = new File(al.path);
                 File parent = src.getParentFile();
-                String nn = al.name.replaceAll("^[@\\s]+", "");
+                String nn = noAt(al.name);
                 if (parent != null && !nn.isEmpty()) {
                     File dst = new File(parent, nn);
                     if (!dst.exists() && src.renameTo(dst)) {
@@ -2315,10 +2353,11 @@ public class MainActivity extends Activity {
                 tick.accept(i);
             }
         }, () -> {
+            for (int k = 0; k < olds.size(); k++) Favorites.rename(olds.get(k), news.get(k));
             for (String[] p : renamed) Pins.moved(this, p[0], p[1]);
             FolderMerge.applyToRepo(this, repo, moved, sources, "");
             rebuildRows();
-            toast("@ enlevé · " + at.size() + (at.size() > 1 ? " dossiers" : " dossier"));
+            toast("@ enlevé · " + olds.size() + " fichier(s), " + at.size() + " dossier(s)");
         });
     }
 
@@ -2592,7 +2631,7 @@ public class MainActivity extends Activity {
                 this::showSimilarFolders);
         actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
                 this::regroupSingles);
-        actionRow("Enlever le @ des noms de dossiers", "« @amine » devient « amine ». Si « amine » existe déjà, le contenu y est réuni.",
+        actionRow("Enlever le @ des noms (dossiers et fichiers)", "« @amine » devient « amine », « @amine_12.jpg » devient « amine_12.jpg ». Nom déjà pris : _1, _2… ; dossier déjà existant : contenu réuni.",
                 this::stripAtFolders);
         actionRow("Créer des dossiers selon le pseudo", "Choisissez un dossier (ex. « Divers ») : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine ; vos mots-clés sont ignorés). Un dossier par pseudo, existant ou créé à côté ; vous vérifiez avant de ranger.",
                 this::pickFolderByName);
