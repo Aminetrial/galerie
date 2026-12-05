@@ -72,6 +72,7 @@ public class ScreenSortActivity extends Activity {
     private Result result;
     private int computeToken = 0;
     private String rowFilter = "";
+    private Runnable filterRun = () -> { };
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -171,8 +172,10 @@ public class ScreenSortActivity extends Activity {
             public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
             public void onTextChanged(CharSequence x, int a, int b, int c) {}
             public void afterTextChanged(android.text.Editable x) {
-                rowFilter = SearchIndex.norm(x.toString().trim());
-                showResults();
+                final String nf = SearchIndex.norm(x.toString().trim());
+                h.removeCallbacks(filterRun);
+                filterRun = () -> { rowFilter = nf; showResults(); };
+                h.postDelayed(filterRun, 300);
             }
         });
         col.addView(filter, lp());
@@ -863,6 +866,17 @@ public class ScreenSortActivity extends Activity {
             d.dismiss();
             cb.picked(dir);
         };
+        // préparé une seule fois (et pas à chaque lettre)
+        final List<Row> rowsSorted = new ArrayList<>();
+        final List<String> rowNorm = new ArrayList<>();
+        if (result != null) {
+            rowsSorted.addAll(result.rows);
+            Collections.sort(rowsSorted, (x, y) -> x.label.compareToIgnoreCase(y.label));
+            for (Row o : rowsSorted) rowNorm.add(SearchIndex.norm(o.label) + "\n" + SearchIndex.norm(new File(o.dest).getName()));
+        }
+        final List<MediaRepo.Album> albs = new ArrayList<>(MediaRepo.get().albums);
+        final List<String> albNorm = new ArrayList<>();
+        for (MediaRepo.Album al : albs) albNorm.add(SearchIndex.norm(al.name));
         final Runnable fill = () -> {
             list.removeAllViews();
             String typed = q.getText().toString().trim();
@@ -873,28 +887,27 @@ public class ScreenSortActivity extends Activity {
             boolean exact = false;
             // nouveau dossier avec le nom tapé
             List<View> pseudos = new ArrayList<>(), folders = new ArrayList<>();
-            if (result != null) {
-                List<Row> others = new ArrayList<>(result.rows);
-                Collections.sort(others, (x, y) -> x.label.compareToIgnoreCase(y.label));
-                for (final Row o : others) {
-                    if (o == self || seen.contains(o.dest)) continue;
-                    String ln = SearchIndex.norm(o.label);
-                    if (!n.isEmpty() && !ln.contains(n) && !SearchIndex.norm(new File(o.dest).getName()).contains(n)) continue;
-                    if (ln.equals(n)) exact = true;
-                    seen.add(o.dest);
-                    if (pseudos.size() < 40) pseudos.add(destRow(o.items.isEmpty() ? null : o.items.get(0), o.label,
-                            o.items.size() + " capture(s) · fusionner", v -> pick.picked(new File(o.dest))));
-                }
+            for (int i = 0; i < rowsSorted.size() && pseudos.size() < 15; i++) {
+                final Row o = rowsSorted.get(i);
+                if (o == self || seen.contains(o.dest)) continue;
+                String rn = rowNorm.get(i);
+                if (!n.isEmpty() && !rn.contains(n)) continue;
+                if (rn.startsWith(n + "\n")) exact = true;
+                seen.add(o.dest);
+                pseudos.add(destRow(o.items.isEmpty() ? null : o.items.get(0), o.label,
+                        o.items.size() + " capture(s) · fusionner", v -> pick.picked(new File(o.dest))));
             }
-            for (final MediaRepo.Album al : MediaRepo.get().albums) {
-                if (seen.contains(al.path)) continue;
-                String an = SearchIndex.norm(al.name);
+            for (int i = 0; i < albs.size() && folders.size() < 25; i++) {
+                final MediaRepo.Album al = albs.get(i);
+                String an = albNorm.get(i);
                 if (!n.isEmpty() && !an.contains(n)) continue;
+                if (seen.contains(al.path)) continue;
                 if (an.equals(n)) exact = true;
                 seen.add(al.path);
-                if (folders.size() < 60) folders.add(destRow(al.cover(), al.name,
+                folders.add(destRow(al.cover(), al.name,
                         al.items.size() + " média(s) · dossier existant", v -> pick.picked(new File(al.path))));
             }
+            if (!exact && !n.isEmpty()) for (String an : albNorm) if (an.equals(n)) { exact = true; break; }
             if (!typed.isEmpty() && !exact && FileUtil.isValidName(typed)) {
                 final File nf = new File(sourceDir, typed);
                 list.addView(destRow(null, "➕ Nouveau dossier « " + typed + " »", "créé à côté des captures", v -> pick.picked(nf)));
@@ -919,8 +932,12 @@ public class ScreenSortActivity extends Activity {
         q.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
             public void onTextChanged(CharSequence x, int a, int b, int c) {}
-            public void afterTextChanged(android.text.Editable x) { fill.run(); }
+            public void afterTextChanged(android.text.Editable x) {
+                h.removeCallbacks(fill);
+                h.postDelayed(fill, 250);
+            }
         });
+        d.setOnDismissListener(di -> h.removeCallbacks(fill));
         fill.run();
         d.show();
     }

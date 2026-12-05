@@ -360,3 +360,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v94
 - Appui long dans la visionneuse : demi-panneau (la photo reste visible). Barre « Chercher un mot-clé » (Entrée = ajoute le premier mot trouvé, ou crée le mot tapé), mots déjà dans le nom puis mots récents en premier, tous les mots en pastilles. Le panneau remonte en haut quand le clavier est ouvert.
 - Trier par pseudo : barre de recherche des pseudos ; bouton 📁 sur chaque ligne pour fusionner avec un autre pseudo ou ranger dans n'importe quel dossier (recherche, nouveau dossier, ou parcourir le stockage). Même choix pour les captures sans pseudo.
+
+## v95
+- Trier par pseudo : recherche bien plus rapide. Les noms sont préparés une seule fois, la liste attend la fin de la frappe, et seuls les 15 pseudos et 25 dossiers les plus proches sont affichés (avec miniatures).
