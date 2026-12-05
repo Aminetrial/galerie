@@ -2271,12 +2271,16 @@ public class MainActivity extends Activity {
 
     private static String noAt(String n) { return n.replaceAll("^[@\\s]+", ""); }
 
+    /** Nom de dossier propre : sans @ devant ni « (1) » / « [2] ». */
+    private static String cleanFolder(String n) { return noAt(n).replaceAll("\\s*[(\\[]\\d+[)\\]]", "").trim(); }
+
     /** Enlève le @ au début des noms de dossiers ET de fichiers (« @amine_12.jpg » → « amine_12.jpg »). */
     private void stripAtFolders() {
         final List<MediaRepo.Album> at = new ArrayList<>();
         for (MediaRepo.Album al : repo.albums) {
             if (al.path.contains("/.Galerie-coffre")) continue;
-            if (al.name.trim().startsWith("@") && !noAt(al.name).isEmpty()) at.add(al);
+            String cf = cleanFolder(al.name);
+            if (!cf.isEmpty() && !cf.equals(al.name)) at.add(al);
         }
         final List<MediaItem> files = new ArrayList<>();
         for (MediaItem m : repo.all) {
@@ -2284,11 +2288,11 @@ public class MainActivity extends Activity {
             String n = new File(m.path).getName();
             if (n.trim().startsWith("@") && !noAt(n).isEmpty() && !noAt(n).startsWith(".")) files.add(m);
         }
-        if (at.isEmpty() && files.isEmpty()) { toast("Aucun dossier ni fichier ne commence par @"); return; }
+        if (at.isEmpty() && files.isEmpty()) { toast("Rien à corriger : aucun @ ni « (1) »"); return; }
         StringBuilder ex = new StringBuilder();
         if (!at.isEmpty()) {
             ex.append(at.size()).append(at.size() > 1 ? " dossiers" : " dossier").append(" :\n");
-            for (int i = 0; i < at.size() && i < 5; i++) ex.append(at.get(i).name).append("  →  ").append(noAt(at.get(i).name)).append('\n');
+            for (int i = 0; i < at.size() && i < 5; i++) ex.append(at.get(i).name).append("  →  ").append(cleanFolder(at.get(i).name)).append('\n');
             if (at.size() > 5) ex.append("…\n");
         }
         if (!files.isEmpty()) {
@@ -2336,7 +2340,7 @@ public class MainActivity extends Activity {
             for (MediaRepo.Album al : at) {
                 File src = new File(al.path);
                 File parent = src.getParentFile();
-                String nn = noAt(al.name);
+                String nn = cleanFolder(al.name);
                 if (parent != null && !nn.isEmpty()) {
                     File dst = new File(parent, nn);
                     if (!dst.exists() && src.renameTo(dst)) {
@@ -2631,7 +2635,7 @@ public class MainActivity extends Activity {
                 this::showSimilarFolders);
         actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
                 this::regroupSingles);
-        actionRow("Enlever le @ des noms (dossiers et fichiers)", "« @amine » devient « amine », « @amine_12.jpg » devient « amine_12.jpg ». Nom déjà pris : _1, _2… ; dossier déjà existant : contenu réuni.",
+        actionRow("Nettoyer les noms (@ et « (1) »)", "Dossiers : « @amine » et « amine (1) » deviennent « amine » (contenu réuni si « amine » existe). Fichiers : « @amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…).",
                 this::stripAtFolders);
         actionRow("Créer des dossiers selon le pseudo", "Choisissez un dossier (ex. « Divers ») : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine ; vos mots-clés sont ignorés). Un dossier par pseudo, existant ou créé à côté ; vous vérifiez avant de ranger.",
                 this::pickFolderByName);

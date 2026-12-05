@@ -408,3 +408,8 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v107
 - « Enlever le @ des noms » traite aussi les fichiers : « @amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…). Aperçu avant, favoris et lectures de pseudo conservés.
+
+## v108
+- Plus jamais de dossier « (1) » : le pseudo tiré du nom ignore « (1) », « [2] », « - Copie », « copy » ; un nom de dossier proposé n'a jamais de numéro entre parenthèses.
+- Dossier existant : seulement le nom exact (majuscules, accents et @ ignorés), plus de dossier « presque pareil ». Sinon un dossier au nom du pseudo est créé.
+- Réglages → Dossiers → « Nettoyer les noms (@ et « (1) ») » : « amine (1) » → « amine » (contenu réuni si « amine » existe).

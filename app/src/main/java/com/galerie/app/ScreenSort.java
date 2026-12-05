@@ -254,7 +254,8 @@ public final class ScreenSort {
         String name = new File(path).getName();
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
-        base = base.replaceAll("\\s*\\(\\d+\\)$", "");   // « lea (1) » → « lea »
+        base = base.replaceAll("\\s*[(\\[]\\d+[)\\]]", "");   // « lea (1) », « lea(2)_5 », « lea [3] » → sans le numéro
+        base = base.replaceAll("(?i)[\\s_-]*(-\\s*)?(copie|copy)(\\s*\\d+)?$", "");
         base = base.replaceAll("^[@\\s]+", "");
         String p = KeywordRename.prefix(base, knownWords == null ? new ArrayList<>() : knownWords);
         p = p.replaceAll("[_\\-. ()\\[\\]]+$", "").replaceAll("^[_\\-. ()\\[\\]]+", "");
@@ -335,6 +336,7 @@ public final class ScreenSort {
     private static String folderName(String pseudo) {
         String n = pseudo.replaceAll("[\\\\/:*?\"<>|\\u0000]", "_");
         n = n.replaceAll("^[@\\s]+", "");   // pas de @ devant le nom du dossier
+        n = n.replaceAll("\\s*[(\\[]\\d+[)\\]]", "").trim();   // jamais de « (1) » dans un nom de dossier
         while (n.startsWith(".")) n = n.substring(1);
         if (n.isEmpty()) n = "pseudo";
         return n;

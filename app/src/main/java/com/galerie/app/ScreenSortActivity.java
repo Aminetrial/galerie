@@ -426,12 +426,7 @@ public class ScreenSortActivity extends Activity {
         String k = ScreenSort.fold(name);
         String exact = existing.get(k);
         if (exact != null) return exact;
-        int maxD = k.length() >= 10 ? 2 : k.length() >= 6 ? 1 : 0;
-        if (maxD == 0) return null;
-        for (Map.Entry<String, String> e : existing.entrySet()) {
-            String n = e.getKey();
-            if (Math.abs(n.length() - k.length()) <= maxD && ScreenSort.distance(n, k) <= maxD) return e.getValue();
-        }
+        // seulement le nom exact (sans tenir compte des majuscules, accents et @) : pas de dossier « presque pareil »
         return null;
     }
 
