@@ -65,6 +65,24 @@ public final class KeywordRename {
         c.getSharedPreferences("galerie", Context.MODE_PRIVATE).edit().putString(PREF, sb.toString()).apply();
     }
 
+    /** Mots utilisés récemment (le plus récent en premier). */
+    public static List<String> recent(Context c) {
+        String s = c.getSharedPreferences("galerie", Context.MODE_PRIVATE).getString("rename_recent", "");
+        List<String> out = new ArrayList<>();
+        for (String w : s.split("\n")) if (!w.trim().isEmpty() && !out.contains(w.trim())) out.add(w.trim());
+        return out;
+    }
+
+    /** Remonte ces mots en tête des récents (12 gardés). */
+    public static void touchRecent(Context c, List<String> used) {
+        if (used == null || used.isEmpty()) return;
+        List<String> r = recent(c);
+        for (int i = used.size() - 1; i >= 0; i--) { r.remove(used.get(i)); r.add(0, used.get(i)); }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < r.size() && i < 12; i++) sb.append(r.get(i)).append('\n');
+        c.getSharedPreferences("galerie", Context.MODE_PRIVATE).edit().putString("rename_recent", sb.toString()).apply();
+    }
+
     /** Nettoie un mot : espaces → « _ », caractères interdits retirés. */
     static String clean(String w) {
         String s = w.trim().replaceAll("[\\\\/:*?\"<>|\\n\\r\\t]", "").replaceAll("\\s+", "_");

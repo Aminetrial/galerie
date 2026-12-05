@@ -71,6 +71,7 @@ public class ScreenSortActivity extends Activity {
     private final Set<String> unchecked = new HashSet<>();
     private Result result;
     private int computeToken = 0;
+    private String rowFilter = "";
 
     private int dp(int v) { return Ui.dp(this, v); }
 
@@ -157,6 +158,24 @@ public class ScreenSortActivity extends Activity {
         col.addView(batt, lp());
 
         col.addView(sectionTitle("À ranger"), lp());
+        final EditText filter = new EditText(this);
+        filter.setSingleLine(true);
+        filter.setHint("🔍  Chercher un pseudo…");
+        filter.setHintTextColor(Ui.MUTED);
+        filter.setTextColor(Ui.TEXT);
+        filter.setTextSize(15);
+        filter.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        filter.setBackground(Ui.rect(this, Ui.CARD, 12));
+        filter.setPadding(dp(14), dp(10), dp(14), dp(10));
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+            public void onTextChanged(CharSequence x, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable x) {
+                rowFilter = SearchIndex.norm(x.toString().trim());
+                showResults();
+            }
+        });
+        col.addView(filter, lp());
         resultBox = new LinearLayout(this);
         resultBox.setOrientation(LinearLayout.VERTICAL);
         col.addView(resultBox, lp());
@@ -519,6 +538,11 @@ public class ScreenSortActivity extends Activity {
         return r.items.size() < 2 && !r.existing && !r.chosen && !includeSingles;
     }
 
+    private boolean matchesFilter(Row r) {
+        return rowFilter.isEmpty() || SearchIndex.norm(r.label).contains(rowFilter)
+                || SearchIndex.norm(new File(r.dest).getName()).contains(rowFilter);
+    }
+
     private void showResults() {
         resultBox.removeAllViews();
         if (result == null) {
@@ -535,13 +559,20 @@ public class ScreenSortActivity extends Activity {
         int toMove = 0, singles = 0, shown = 0;
         for (final Row r : result.rows) {
             if (r.items.size() < 2 && !r.existing && !r.chosen) singles++;
-            if (hidden(r)) continue;
+            if (!rowFilter.isEmpty() ? !matchesFilter(r) : hidden(r)) continue;
             shown++;
             final boolean on = !unchecked.contains(r.dest);
             if (on) toMove += r.items.size();
             resultBox.addView(rowView(r, on), lp());
         }
-        if (!isRunning() && !result.unknown.isEmpty()) resultBox.addView(unknownView(result.unknown), lp());
+        if (shown == 0 && !rowFilter.isEmpty()) {
+            TextView none = new TextView(this);
+            none.setText("Aucun pseudo ne correspond.");
+            none.setTextColor(Ui.MUTED);
+            none.setPadding(dp(4), dp(6), dp(4), dp(6));
+            resultBox.addView(none, lp());
+        }
+        if (!isRunning() && rowFilter.isEmpty() && !result.unknown.isEmpty()) resultBox.addView(unknownView(result.unknown), lp());
         if (!isRunning()) {
             StringBuilder sb = new StringBuilder();
             sb.append(result.total).append(result.total > 1 ? " captures à trier" : " capture à trier");
@@ -549,7 +580,7 @@ public class ScreenSortActivity extends Activity {
             if (result.none > 0) sb.append(" · ").append(result.none).append(" sans pseudo");
             if (result.ignored > 0) sb.append(" · ").append(result.ignored).append(" ignorée(s)");
             if (!result.toRead.isEmpty()) sb.append(" · ").append(result.toRead.size()).append(" pas encore lues");
-            sb.append(shown == 0 ? "\nRien à ranger pour l'instant." : "\nToucher un nom pour renommer, fusionner, ignorer ou choisir le dossier.");
+            sb.append(shown == 0 ? "\nRien à ranger pour l'instant." : "\nToucher un nom pour renommer ou ignorer · 📁 = choisir le dossier ou fusionner.");
             statusView.setText(sb.toString());
         }
         if (singles > 0) {
@@ -614,8 +645,7 @@ public class ScreenSortActivity extends Activity {
 
     private void pickUnknownDest(final List<MediaItem> items) {
         if (moving || isRunning()) return;
-        FolderPicker.show(this, new File(sourceDir), "Ranger les captures sans pseudo dans…", dest -> {
-            if (dest.getAbsolutePath().equals(sourceDir)) { toast("Choisissez un autre dossier que celui des captures"); return; }
+        destDialog("Ranger les captures sans pseudo dans…", null, dest -> {
             Row r = new Row();
             r.dest = dest.getAbsolutePath();
             r.label = dest.getName();
@@ -693,6 +723,16 @@ public class ScreenSortActivity extends Activity {
         txt.addView(strip);
         row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
 
+        TextView dir = new TextView(this);
+        dir.setText("📁");
+        dir.setTextSize(20);
+        dir.setGravity(Gravity.CENTER);
+        dir.setBackground(Ui.rect(this, Ui.BG, 10));
+        dir.setOnClickListener(v -> chooseDest(r));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(42), dp(38));
+        dlp.setMargins(0, 0, dp(6), 0);
+        row.addView(dir, dlp);
+
         Button one = button("Ranger", true);
         one.setTextSize(13);
         one.setPadding(dp(12), 0, dp(12), 0);
@@ -726,16 +766,14 @@ public class ScreenSortActivity extends Activity {
         PopupMenu pm = new PopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Voir les captures");
         pm.getMenu().add(0, 2, 0, "Renommer le dossier…");
-        pm.getMenu().add(0, 3, 0, "Choisir un dossier existant…");
-        pm.getMenu().add(0, 4, 0, "Fusionner avec un autre pseudo…");
+        pm.getMenu().add(0, 3, 0, "Choisir le dossier / fusionner (recherche)…");
         if (r.chosen) pm.getMenu().add(0, 5, 0, "Revenir au dossier proposé");
         pm.getMenu().add(0, 6, 0, "Ignorer ce pseudo");
         pm.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
                 case 1: openItems(r.items); break;
                 case 2: renameRow(r); break;
-                case 3: pickExisting(r); break;
-                case 4: mergeRow(r); break;
+                case 3: chooseDest(r); break;
                 case 5: setDest(r, null); break;
                 case 6: ignoreRow(r); break;
             }
@@ -792,19 +830,141 @@ public class ScreenSortActivity extends Activity {
         });
     }
 
-    private void mergeRow(final Row r) {
-        if (result == null) return;
-        final List<Row> others = new ArrayList<>();
-        for (Row o : result.rows) if (o != r) others.add(o);
-        if (others.isEmpty()) { toast("Aucun autre pseudo"); return; }
-        Collections.sort(others, (x, y) -> x.label.compareToIgnoreCase(y.label));
-        String[] labels = new String[others.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = others.get(i).label + "  (" + others.get(i).items.size() + ")";
-        new AlertDialog.Builder(this)
-                .setTitle("Mettre « " + r.label + " » avec…")
-                .setItems(labels, (d, w) -> setDest(r, others.get(w).dest))
+    private interface DestCb { void picked(File dir); }
+
+    /** Choisir où ranger une ligne : autre pseudo (fusion), dossier existant, nouveau dossier — avec recherche. */
+    private void chooseDest(final Row r) {
+        destDialog("Ranger « " + r.label + " » dans…", r, dir -> setDest(r, dir.getAbsolutePath()));
+    }
+
+    private void destDialog(String title, final Row self, final DestCb cb) {
+        if (self == null && (moving || isRunning())) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        final EditText q = new EditText(this);
+        q.setSingleLine(true);
+        q.setHint("🔍  Pseudo ou dossier…");
+        q.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        box.addView(q, new LinearLayout.LayoutParams(-1, -2));
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        ScrollView sc = new ScrollView(this);
+        sc.addView(list);
+        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.5f)));
+
+        final AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(box)
                 .setNegativeButton("Annuler", null)
-                .show();
+                .create();
+        final DestCb pick = dir -> {
+            if (dir.getAbsolutePath().equals(sourceDir)) { toast("Choisissez un autre dossier que celui des captures"); return; }
+            d.dismiss();
+            cb.picked(dir);
+        };
+        final Runnable fill = () -> {
+            list.removeAllViews();
+            String typed = q.getText().toString().trim();
+            String n = SearchIndex.norm(typed);
+            Set<String> seen = new HashSet<>();
+            if (self != null) seen.add(self.dest);
+            seen.add(sourceDir);
+            boolean exact = false;
+            // nouveau dossier avec le nom tapé
+            List<View> pseudos = new ArrayList<>(), folders = new ArrayList<>();
+            if (result != null) {
+                List<Row> others = new ArrayList<>(result.rows);
+                Collections.sort(others, (x, y) -> x.label.compareToIgnoreCase(y.label));
+                for (final Row o : others) {
+                    if (o == self || seen.contains(o.dest)) continue;
+                    String ln = SearchIndex.norm(o.label);
+                    if (!n.isEmpty() && !ln.contains(n) && !SearchIndex.norm(new File(o.dest).getName()).contains(n)) continue;
+                    if (ln.equals(n)) exact = true;
+                    seen.add(o.dest);
+                    if (pseudos.size() < 40) pseudos.add(destRow(o.items.isEmpty() ? null : o.items.get(0), o.label,
+                            o.items.size() + " capture(s) · fusionner", v -> pick.picked(new File(o.dest))));
+                }
+            }
+            for (final MediaRepo.Album al : MediaRepo.get().albums) {
+                if (seen.contains(al.path)) continue;
+                String an = SearchIndex.norm(al.name);
+                if (!n.isEmpty() && !an.contains(n)) continue;
+                if (an.equals(n)) exact = true;
+                seen.add(al.path);
+                if (folders.size() < 60) folders.add(destRow(al.cover(), al.name,
+                        al.items.size() + " média(s) · dossier existant", v -> pick.picked(new File(al.path))));
+            }
+            if (!typed.isEmpty() && !exact && FileUtil.isValidName(typed)) {
+                final File nf = new File(sourceDir, typed);
+                list.addView(destRow(null, "➕ Nouveau dossier « " + typed + " »", "créé à côté des captures", v -> pick.picked(nf)));
+            }
+            if (!pseudos.isEmpty()) { list.addView(destHeader("Pseudos détectés")); for (View v : pseudos) list.addView(v); }
+            if (!folders.isEmpty()) { list.addView(destHeader("Dossiers de la galerie")); for (View v : folders) list.addView(v); }
+            if (pseudos.isEmpty() && folders.isEmpty() && typed.isEmpty()) {
+                TextView e = new TextView(this);
+                e.setText("Aucun dossier");
+                e.setTextColor(Ui.MUTED);
+                list.addView(e);
+            }
+            list.addView(destRow(null, "📂 Parcourir le stockage…", "choisir n'importe quel dossier", v -> {
+                d.dismiss();
+                File start = self != null && new File(self.dest).isDirectory() ? new File(self.dest).getParentFile() : new File(sourceDir);
+                FolderPicker.show(this, start, "Choisir le dossier", dir -> {
+                    if (dir.getAbsolutePath().equals(sourceDir)) { toast("Choisissez un autre dossier que celui des captures"); return; }
+                    cb.picked(dir);
+                });
+            }));
+        };
+        q.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+            public void onTextChanged(CharSequence x, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable x) { fill.run(); }
+        });
+        fill.run();
+        d.show();
+    }
+
+    private TextView destHeader(String s) {
+        TextView t = new TextView(this);
+        t.setText(s.toUpperCase(java.util.Locale.FRENCH));
+        t.setTextColor(Ui.ACCENT);
+        t.setTextSize(12);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setPadding(dp(2), dp(12), 0, dp(4));
+        return t;
+    }
+
+    private View destRow(MediaItem cover, String name, String sub, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(5), 0, dp(5));
+        row.setOnClickListener(click);
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setBackground(Ui.rect(this, Ui.CARD, 8));
+        iv.setClipToOutline(true);
+        if (cover != null) thumbs.load(cover, iv);
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
+        ip.setMargins(0, 0, dp(10), 0);
+        row.addView(iv, ip);
+        LinearLayout txt = new LinearLayout(this);
+        txt.setOrientation(LinearLayout.VERTICAL);
+        TextView a = new TextView(this);
+        a.setText(name);
+        a.setTextColor(Ui.TEXT);
+        a.setTextSize(16);
+        a.setSingleLine(true);
+        a.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        txt.addView(a);
+        TextView b = new TextView(this);
+        b.setText(sub);
+        b.setTextColor(Ui.MUTED);
+        b.setTextSize(12);
+        txt.addView(b);
+        row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+        return row;
     }
 
     // ------------------------------------------------------------------ rangement

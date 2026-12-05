@@ -613,7 +613,12 @@ public class ViewerActivity extends Activity {
     private String kwPath;
     private boolean kwWasPlaying;
 
-    /** Grille de 16 mots-clés : toucher = ajouter au nom (la case passe en gris), retoucher = retirer. */
+    private android.widget.EditText kwFilter;
+    private FlowLayout kwChips;
+    private TextView kwName;
+    private LinearLayout kwCard;
+
+    /** Demi-panneau des mots-clés : filtre en haut, mots récents puis tous les mots en pastilles. */
     private void openKeywordPanel() {
         if (paths == null || index < 0 || index >= paths.size()) return;
         kwPath = paths.get(index);
@@ -629,100 +634,80 @@ public class ViewerActivity extends Activity {
         kwChosen.addAll(KeywordRename.wordsIn(new File(kwPath).getName(), kwAll));
 
         kwPanel = new FrameLayout(this);
-        kwPanel.setBackgroundColor(0xE0000000);
+        kwPanel.setBackgroundColor(0x66000000); // la photo reste visible au-dessus
         kwPanel.setClickable(true);
         kwPanel.setOnClickListener(v -> closeKeywordPanel(true)); // toucher à côté = valider
         root.addView(kwPanel, new FrameLayout.LayoutParams(-1, -1));
-        drawKeywordPanel();
+        buildKeywordPanel();
     }
 
-    private void drawKeywordPanel() {
-        if (kwPanel == null) return;
-        kwPanel.removeAllViews();
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setClickable(true); // ne ferme pas quand on touche la carte
-        card.setBackground(Ui.rect(this, 0xFF14171D, 24));
-        card.setPadding(dp(12), dp(18), dp(12), dp(14));
+    private void buildKeywordPanel() {
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        kwCard = new LinearLayout(this);
+        kwCard.setOrientation(LinearLayout.VERTICAL);
+        kwCard.setClickable(true); // ne ferme pas quand on touche la carte
+        kwCard.setBackground(Ui.rect(this, 0xF014171D, 22));
+        kwCard.setPadding(dp(14), dp(14), dp(14), dp(10));
 
-        TextView t = new TextView(this);
-        t.setText("MOTS-CLÉS");
-        t.setTextColor(0xFFCFD3DA);
-        t.setTextSize(13);
-        t.setLetterSpacing(0.08f);
-        t.setTypeface(null, android.graphics.Typeface.BOLD);
-        card.addView(t);
-        TextView name = new TextView(this);
-        name.setText(kwNewName());
-        name.setTextColor(Color.WHITE);
-        name.setTextSize(22);
-        name.setTypeface(null, android.graphics.Typeface.BOLD);
-        name.setBackground(Ui.rect(this, 0xFF22262E, 12));
-        name.setPadding(dp(12), dp(10), dp(12), dp(10));
-        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2);
-        nl.setMargins(dp(3), dp(6), dp(3), dp(12));
-        name.setLayoutParams(nl);
-        card.addView(name);
+        kwName = new TextView(this);
+        kwName.setTextColor(Color.WHITE);
+        kwName.setTextSize(17);
+        kwName.setTypeface(null, android.graphics.Typeface.BOLD);
+        kwName.setSingleLine(true);
+        kwName.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        kwName.setBackground(Ui.rect(this, 0xFF22262E, 10));
+        kwName.setPadding(dp(12), dp(8), dp(12), dp(8));
+        kwCard.addView(kwName, new LinearLayout.LayoutParams(-1, -2));
 
-        int rowsN = (KeywordRename.MAX_WORDS + 3) / 4;
-        for (int r = 0; r < rowsN; r++) {
-            LinearLayout line = new LinearLayout(this);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            for (int c = 0; c < 4; c++) {
-                final int slot = r * 4 + c;
-                TextView b = new TextView(this);
-                b.setGravity(Gravity.CENTER);
-                b.setTextSize(19);
-                b.setMaxLines(2);
-                b.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                b.setTypeface(null, android.graphics.Typeface.BOLD);
-                b.setPadding(dp(4), 0, dp(4), 0);
-                if (slot < kwAll.size()) {
-                    final String w = kwAll.get(slot);
-                    int pos = kwChosen.indexOf(w);
-                    if (pos >= 0) {            // déjà ajouté : gris, avec ✓ et son rang
-                        b.setText("✓" + (pos + 1) + " " + w);
-                        b.setTextColor(0xFFB8BCC4);
-                        b.setBackground(Ui.rect(this, 0xFF3A3E46, 14));
-                    } else {                   // pas encore ajouté : blanc bien visible
-                        b.setText(w);
-                        b.setTextColor(Color.WHITE);
-                        GradientDrawable g = Ui.rect(this, 0xFF262B36, 14);
-                        g.setStroke(dp(2), Ui.ACCENT);
-                        b.setBackground(g);
-                    }
-                    b.setOnClickListener(v -> {
-                        if (!kwChosen.remove(w)) kwChosen.add(w);
-                        v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                        drawKeywordPanel();
-                    });
-                    b.setOnLongClickListener(v -> { editKeyword(slot); return true; });
-                } else {
-                    b.setText("+");
-                    b.setTextSize(26);
-                    b.setTextColor(0xFFCFD3DA);
-                    GradientDrawable g = Ui.rect(this, 0x00000000, 14);
-                    g.setStroke(dp(1), 0xFF5A5F69);
-                    b.setBackground(g);
-                    b.setOnClickListener(v -> editKeyword(-1));
-                }
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(76), 1);
-                lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-                line.addView(b, lp);
-            }
-            card.addView(line);
-        }
+        kwFilter = new android.widget.EditText(this);
+        kwFilter.setSingleLine(true);
+        kwFilter.setHint("🔍  Chercher un mot-clé…");
+        kwFilter.setHintTextColor(0xFF8A8F99);
+        kwFilter.setTextColor(Color.WHITE);
+        kwFilter.setTextSize(16);
+        kwFilter.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        kwFilter.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        kwFilter.setBackground(Ui.rect(this, 0xFF22262E, 10));
+        kwFilter.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+        fl.setMargins(0, dp(8), 0, dp(8));
+        kwCard.addView(kwFilter, fl);
+        kwFilter.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable s) { refreshKw(); }
+        });
+        // Entrée : ajoute le premier mot trouvé (ou crée le mot tapé)
+        kwFilter.setOnEditorActionListener((v, id, ev) -> {
+            String q = SearchIndex.norm(kwFilter.getText().toString().trim());
+            if (q.isEmpty()) { hideKwKeyboard(); return true; }
+            String hit = null;
+            for (String w : kwAll) if (SearchIndex.norm(w).startsWith(q)) { hit = w; break; }
+            if (hit == null) for (String w : kwAll) if (SearchIndex.norm(w).contains(q)) { hit = w; break; }
+            if (hit != null) { if (!kwChosen.contains(hit)) kwChosen.add(hit); }
+            else addTypedWord();
+            kwFilter.setText("");
+            return true;
+        });
+        // clavier ouvert : le panneau passe en haut pour ne pas être caché
+        kwFilter.setOnFocusChangeListener((v, has) -> placeKwCard(has));
 
+        kwChips = new FlowLayout(this, dp(7));
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(kwChips, new FrameLayout.LayoutParams(-1, -2));
+        kwCard.addView(sv, new LinearLayout.LayoutParams(-1, (int) (screenH * 0.26f)));
+
+        LinearLayout btns = new LinearLayout(this);
+        btns.setGravity(Gravity.CENTER_VERTICAL);
+        btns.setPadding(0, dp(8), 0, 0);
         TextView sim = new TextView(this);
-        sim.setText("🔎  Images qui ressemblent");
+        sim.setText("🔎 Similaires");
         sim.setTextColor(Color.WHITE);
-        sim.setTextSize(17);
-        sim.setTypeface(null, android.graphics.Typeface.BOLD);
-        sim.setGravity(Gravity.CENTER);
-        GradientDrawable sg = Ui.rect(this, 0xFF262B36, 14);
-        sg.setStroke(dp(2), 0xFFCFD3DA);
+        sim.setTextSize(15);
+        GradientDrawable sg = Ui.rect(this, 0xFF262B36, 20);
+        sg.setStroke(dp(1), 0xFF5A5F69);
         sim.setBackground(sg);
-        sim.setPadding(0, dp(14), 0, dp(14));
+        sim.setPadding(dp(14), dp(10), dp(14), dp(10));
         sim.setOnClickListener(v -> {
             String path = kwPath;
             closeKeywordPanel(false);
@@ -730,44 +715,139 @@ public class ViewerActivity extends Activity {
             si.putExtra("similar_path", path);
             startActivity(si);
         });
-        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
-        sl.setMargins(dp(4), dp(10), dp(4), 0);
-        card.addView(sim, sl);
-
-        TextView help = new TextView(this);
-        help.setText("Toucher = ajouter · gris = déjà ajouté (retoucher pour retirer) · appui long = modifier / supprimer");
-        help.setTextColor(0xFFCFD3DA);
-        help.setTextSize(13);
-        help.setPadding(dp(4), dp(10), dp(4), dp(8));
-        card.addView(help);
-
-        LinearLayout btns = new LinearLayout(this);
-        btns.setGravity(Gravity.END);
+        btns.addView(sim);
+        View sp = new View(this);
+        btns.addView(sp, new LinearLayout.LayoutParams(0, 1, 1));
         TextView cancel = new TextView(this);
         cancel.setText("Annuler");
         cancel.setTextColor(Color.WHITE);
-        cancel.setTextSize(17);
-        cancel.setPadding(dp(20), dp(14), dp(20), dp(14));
+        cancel.setTextSize(16);
+        cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
         cancel.setOnClickListener(v -> closeKeywordPanel(false));
         btns.addView(cancel);
         TextView ok = new TextView(this);
         ok.setText("OK");
         ok.setTextColor(0xFF0F1115);
-        ok.setTextSize(17);
+        ok.setTextSize(16);
         ok.setTypeface(null, android.graphics.Typeface.BOLD);
-        ok.setBackground(Ui.rect(this, Ui.ACCENT, 22));
-        ok.setPadding(dp(34), dp(14), dp(34), dp(14));
+        ok.setBackground(Ui.rect(this, Ui.ACCENT, 20));
+        ok.setPadding(dp(28), dp(10), dp(28), dp(10));
         ok.setOnClickListener(v -> closeKeywordPanel(true));
         btns.addView(ok);
-        card.addView(btns);
+        kwCard.addView(btns);
 
-        // dans une zone qui défile : jamais coupé, même sur un petit écran
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
-        sv.setFillViewport(false);
-        sv.addView(card, new FrameLayout.LayoutParams(-1, -2));
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        cl.setMargins(dp(4), dp(40), dp(4), dp(12));
-        kwPanel.addView(sv, cl);
+        kwPanel.addView(kwCard);
+        placeKwCard(false);
+        refreshKw();
+    }
+
+    private void placeKwCard(boolean top) {
+        if (kwCard == null) return;
+        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -2, top ? Gravity.TOP : Gravity.BOTTOM);
+        cl.setMargins(dp(6), top ? dp(30) : 0, dp(6), top ? 0 : dp(10));
+        kwCard.setLayoutParams(cl);
+    }
+
+    private void hideKwKeyboard() {
+        if (kwFilter == null) return;
+        android.view.inputmethod.InputMethodManager im = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(kwFilter.getWindowToken(), 0);
+        kwFilter.clearFocus();
+    }
+
+    /** Crée le mot tapé dans le filtre et l'ajoute au nom. */
+    private void addTypedWord() {
+        String x = KeywordRename.clean(kwFilter.getText().toString());
+        if (x.isEmpty()) return;
+        if (!kwAll.contains(x)) {
+            if (kwAll.size() >= KeywordRename.MAX_WORDS) {
+                Toast.makeText(this, KeywordRename.MAX_WORDS + " mots-clés au maximum", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            kwAll.add(x);
+            KeywordRename.saveWords(this, kwAll);
+        }
+        if (!kwChosen.contains(x)) kwChosen.add(x);
+    }
+
+    /** Redessine l'aperçu du nom et les pastilles (le filtre garde le clavier). */
+    private void refreshKw() {
+        if (kwPanel == null || kwChips == null) return;
+        kwName.setText(kwNewName());
+        kwChips.removeAllViews();
+        String q = SearchIndex.norm(kwFilter.getText().toString().trim());
+        List<String> shown = new ArrayList<>();
+        if (q.isEmpty()) {
+            for (String w : kwChosen) if (!shown.contains(w)) shown.add(w);           // déjà dans le nom
+            for (String w : KeywordRename.recent(this)) if (kwAll.contains(w) && !shown.contains(w)) shown.add(w); // récents
+            int firstOther = shown.size();
+            for (String w : kwAll) if (!shown.contains(w)) shown.add(w);
+            for (int i = 0; i < shown.size(); i++) {
+                if (i == firstOther && firstOther > 0 && firstOther < shown.size()) kwChips.addView(kwSep());
+                kwChips.addView(kwChip(shown.get(i)));
+            }
+        } else {
+            for (String w : kwAll) if (SearchIndex.norm(w).startsWith(q)) shown.add(w);
+            for (String w : kwAll) if (!shown.contains(w) && SearchIndex.norm(w).contains(q)) shown.add(w);
+            for (String w : shown) kwChips.addView(kwChip(w));
+            boolean exact = false;
+            for (String w : kwAll) if (SearchIndex.norm(w).equals(q)) exact = true;
+            if (!exact) {
+                TextView add = kwPill("+ Ajouter « " + KeywordRename.clean(kwFilter.getText().toString()) + " »", false);
+                GradientDrawable g = Ui.rect(this, 0x00000000, 18);
+                g.setStroke(dp(1), 0xFF8A8F99);
+                add.setBackground(g);
+                add.setOnClickListener(v -> { addTypedWord(); kwFilter.setText(""); });
+                kwChips.addView(add);
+            }
+        }
+        if (kwAll.isEmpty() && q.isEmpty()) {
+            TextView e = new TextView(this);
+            e.setText("Aucun mot-clé : tape un mot dans la barre puis Entrée.");
+            e.setTextColor(0xFFCFD3DA);
+            e.setTextSize(14);
+            kwChips.addView(e);
+        } else if (q.isEmpty()) {
+            TextView add = kwPill("+", false);
+            add.setOnClickListener(v -> editKeyword(-1));
+            kwChips.addView(add);
+        }
+    }
+
+    private View kwSep() {
+        View v = new View(this);
+        v.setMinimumHeight(dp(1)); // FlowLayout lui donne toute la largeur : sépare récents / autres
+        v.setBackgroundColor(0xFF3A3E46);
+        return v;
+    }
+
+    private TextView kwPill(String text, boolean on) {
+        TextView b = new TextView(this);
+        b.setText(text);
+        b.setTextSize(16);
+        b.setSingleLine(true);
+        b.setPadding(dp(14), dp(8), dp(14), dp(8));
+        if (on) {
+            b.setTextColor(0xFF0F1115);
+            b.setTypeface(null, android.graphics.Typeface.BOLD);
+            b.setBackground(Ui.rect(this, Ui.ACCENT, 18));
+        } else {
+            b.setTextColor(Color.WHITE);
+            b.setBackground(Ui.rect(this, 0xFF2C313B, 18));
+        }
+        return b;
+    }
+
+    private TextView kwChip(final String w) {
+        int pos = kwChosen.indexOf(w);
+        TextView b = kwPill(pos >= 0 ? "✓ " + w : w, pos >= 0);
+        b.setOnClickListener(v -> {
+            if (!kwChosen.remove(w)) kwChosen.add(w);
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+            if (kwFilter.getText().length() > 0) kwFilter.setText(""); else refreshKw();
+        });
+        b.setOnLongClickListener(v -> { editKeyword(kwAll.indexOf(w)); return true; });
+        return b;
     }
 
     /** Nom que le fichier aura avec les mots choisis (aperçu en direct). */
@@ -810,14 +890,15 @@ public class ViewerActivity extends Activity {
                         if (at >= 0) kwChosen.set(at, x);
                     }
                     KeywordRename.saveWords(this, kwAll);
-                    drawKeywordPanel();
+                    if (old == null && !kwChosen.contains(x)) kwChosen.add(x);
+                    refreshKw();
                 })
                 .setNegativeButton("Annuler", null);
         if (old != null) b.setNeutralButton("Supprimer", (d, w) -> {
             kwAll.remove(old);
             kwChosen.remove(old);
             KeywordRename.saveWords(this, kwAll);
-            drawKeywordPanel();
+            refreshKw();
         });
         b.show();
     }
@@ -825,9 +906,13 @@ public class ViewerActivity extends Activity {
     /** Ferme le panneau ; apply = renommer le fichier avec les mots choisis. */
     private void closeKeywordPanel(boolean apply) {
         if (kwPanel == null) return;
+        hideKwKeyboard();
         root.removeView(kwPanel);
         kwPanel = null;
+        kwChips = null;
+        kwCard = null;
         if (apply) {
+            KeywordRename.touchRecent(this, kwChosen);
             List<String[]> plan = KeywordRename.plan(java.util.Collections.singletonList(kwItem()), kwChosen, kwAll);
             if (!plan.isEmpty()) {
                 File src = new File(plan.get(0)[0]), dst = new File(plan.get(0)[1]);
@@ -860,7 +945,11 @@ public class ViewerActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (kwPanel != null) { closeKeywordPanel(false); return; }
+        if (kwPanel != null) {
+            if (kwFilter != null && kwFilter.hasFocus()) { hideKwKeyboard(); return; }
+            closeKeywordPanel(false);
+            return;
+        }
         super.onBackPressed();
     }
 
