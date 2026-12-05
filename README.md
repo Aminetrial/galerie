@@ -434,3 +434,13 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v113
 - Historique complet des rangements : chaque fichier rangé garde son dossier et son nom d'origine (même s'il est rangé, renommé ou re-rangé plusieurs fois). Bouton « Tout remettre comme avant (N fichiers rangés) » dans Trier par pseudo : tout retourne à son endroit et son nom d'origine, quel que soit le nombre de rangements faits.
+
+## v114
+- Trier par pseudo : les pseudos vus une seule fois (sans dossier existant) vont tous dans un dossier « Once » (une seule ligne « Once (pseudos vus 1 fois) »), chaque fichier renommé avec SON pseudo : « amine (00001)_plage.jpg ». Si un pseudo a déjà son dossier, il y va.
+
+## v115
+- « Toute la galerie » : les dossiers de captures et d'enregistrements d'écran (Screenshots, ScreenRecorder, Captures, Enregistrements…) ne sont jamais touchés, même si un nom de fichier ressemble à un pseudo.
+
+## v115
+- « Once » = pseudo vu une seule fois dans TOUTE la galerie, aussi quand on trie un seul dossier.
+- Captures et enregistrements d'écran (dossiers Screenshots, ScreenRecorder, Captures d'écran…) : jamais touchés en mode « Toute la galerie ».

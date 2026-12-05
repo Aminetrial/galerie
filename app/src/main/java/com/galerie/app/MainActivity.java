@@ -2725,7 +2725,7 @@ public class MainActivity extends Activity {
                 this::undoNumbered);
         actionRow("Nettoyer les noms (@ et « (1) »)", "Dossiers : « @amine » et « amine (1) » deviennent « amine » (contenu réuni si « amine » existe). Fichiers : « @amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…).",
                 this::stripAtFolders);
-        actionRow("Créer des dossiers selon le pseudo", "Toute la galerie ou un dossier : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine). Les noms sans pseudo (IMG, Screenshot, Snapchat…) ne sont pas touchés. Rangé dans le dossier exact du pseudo (ou créé), renommé « amine (00001)_plage » en gardant vos mots-clés ; vous vérifiez avant.",
+        actionRow("Créer des dossiers selon le pseudo", "Toute la galerie ou un dossier : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine). Les noms sans pseudo (IMG, Snapchat…) et les captures / enregistrements d'écran ne sont jamais touchés. Rangé dans le dossier exact du pseudo (ou créé), renommé « amine (00001)_plage » en gardant vos mots-clés ; vous vérifiez avant.",
                 this::pickFolderByName);
 
         section("Onglets");

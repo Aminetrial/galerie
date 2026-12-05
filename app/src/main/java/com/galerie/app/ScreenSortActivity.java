@@ -52,6 +52,8 @@ public class ScreenSortActivity extends Activity {
         int scoreN;
         final List<MediaItem> items = new ArrayList<>();
         final Set<String> keys = new HashSet<>();
+        final Map<MediaItem, String> pseudoOf = new HashMap<>();   // ligne « Once » : le pseudo de chaque fichier
+        boolean once;
     }
 
     private static final class Result {
@@ -322,7 +324,7 @@ public class ScreenSortActivity extends Activity {
 
     private void updateSourceLabel() {
         if (allGallery) {
-            sourceView.setText("📁 Toute la galerie (Download, Pictures, DCIM…)\nSeuls les fichiers dont le nom contient un pseudo · nouveaux dossiers dans " + new File(sourceDir).getName() + "/");
+            sourceView.setText("📁 Toute la galerie (Download, Pictures, DCIM…)\nSeuls les fichiers dont le nom contient un pseudo (captures et enregistrements d'écran exclus) · nouveaux dossiers dans " + new File(sourceDir).getName() + "/");
             sourceView.setOnClickListener(null);
             return;
         }
@@ -414,8 +416,10 @@ public class ScreenSortActivity extends Activity {
         final String src = sourceDir;
         final List<MediaItem> items = new ArrayList<>();
         final boolean all = allGallery;
+        // pour « Once » : combien de fois chaque pseudo apparaît dans TOUTE la galerie (nom des fichiers)
+        final List<MediaItem> everything = byName && !all ? new ArrayList<>(MediaRepo.get().all) : null;
         for (MediaItem m : MediaRepo.get().all) {
-            if (all) { if (!m.path.contains("/.Galerie-coffre")) items.add(m); continue; }
+            if (all) { if (!m.path.contains("/.Galerie-coffre") && !isCaptureFolder(m.path)) items.add(m); continue; }
             File p = new File(m.path).getParentFile();
             if (p != null && p.getAbsolutePath().equals(src)) items.add(m);
         }
@@ -431,7 +435,7 @@ public class ScreenSortActivity extends Activity {
             Result r = null;
             String err = null;
             try {
-                r = build(app, src, items, existing, byName, all);
+                r = build(app, src, items, existing, byName, all, everything);
             } catch (Throwable t) {
                 err = t.toString();
             }
@@ -480,7 +484,8 @@ public class ScreenSortActivity extends Activity {
         return null;
     }
 
-    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing, boolean byName, boolean all) {
+    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing, boolean byName, boolean all,
+                                List<MediaItem> everything) {
         Result res = new Result();
         res.total = items.size();
         Map<String, String[]> cache = ScreenSort.loadCache(c);
@@ -513,6 +518,18 @@ public class ScreenSortActivity extends Activity {
             }
             scores.put(m, sc);
         }
+        Map<String, Integer> globalCount = null;
+        if (everything != null) {   // un seul dossier trié : « vu une seule fois » = dans toute la galerie
+            globalCount = new HashMap<>();
+            for (MediaItem m : everything) {
+                if (m.path.contains("/.Galerie-coffre") || isCaptureFolder(m.path)) continue;
+                String gp = ScreenSort.pseudoFromName(m.path, known);
+                if (gp == null) continue;
+                String k = ScreenSort.fold(gp);
+                Integer n = globalCount.get(k);
+                globalCount.put(k, n == null ? 1 : n + 1);
+            }
+        }
         Map<String, Row> byDest = new LinkedHashMap<>();
         final boolean renumOn = c.getSharedPreferences("galerie", android.content.Context.MODE_PRIVATE).getBoolean("ss_renum", true);
         int alreadyDone = 0;
@@ -523,11 +540,20 @@ public class ScreenSortActivity extends Activity {
             String dest = chosenFor(chosen, g.keys);
             boolean isChosen = dest != null;
             if (dest == null) dest = existingFor(existing, g.name);
-            if (dest == null) {
-                File base = new File(src);
-                if (byName && !all && base.getParentFile() != null) base = base.getParentFile(); // à côté de « Divers », pas dedans
-                dest = new File(base, g.name).getAbsolutePath();
+            File base = new File(src);
+            if (byName && !all && base.getParentFile() != null) base = base.getParentFile(); // à côté de « Divers », pas dedans
+            boolean toOnce = false;
+            boolean seenOnce = g.items.size() == 1;
+            if (seenOnce && globalCount != null) {
+                Integer n = globalCount.get(ScreenSort.fold(g.name));
+                seenOnce = n == null || n <= 1;
             }
+            if (dest == null && seenOnce) {   // pseudo vu une seule fois dans toute la galerie : dossier « Once »
+                String onceDir = existingFor(existing, "Once");
+                dest = onceDir != null ? onceDir : new File(base, "Once").getAbsolutePath();
+                toOnce = true;
+            }
+            if (dest == null) dest = new File(base, g.name).getAbsolutePath();
             Row r = byDest.get(dest);
             if (r == null) {
                 r = new Row();
@@ -537,11 +563,14 @@ public class ScreenSortActivity extends Activity {
                 byDest.put(dest, r);
             }
             r.chosen |= isChosen;
+            r.once |= toOnce;
             for (MediaItem m : g.items) {
                 File f = new File(m.path);
+                String ps = toOnce ? g.name : r.label;
                 // déjà dans son dossier et déjà bien nommé : rien à faire, on ne le montre pas
-                if (dest.equals(f.getParent()) && (!renumOn || PseudoRename.isFormatted(f.getName(), r.label))) { alreadyDone++; continue; }
+                if (dest.equals(f.getParent()) && (!renumOn || PseudoRename.isFormatted(f.getName(), ps))) { alreadyDone++; continue; }
                 r.items.add(m);
+                if (toOnce) r.pseudoOf.put(m, g.name);
             }
             r.keys.addAll(g.keys);
             for (MediaItem m : g.items) {
@@ -613,7 +642,18 @@ public class ScreenSortActivity extends Activity {
     // ------------------------------------------------------------------ affichage
 
     private boolean hidden(Row r) {
-        return r.items.size() < 2 && !r.existing && !r.chosen && !includeSingles;
+        return r.items.size() < 2 && !r.existing && !r.chosen && !r.once && !includeSingles;
+    }
+
+    /** Dossiers de captures / enregistrements d'écran : jamais touchés par « Toute la galerie ». */
+    static boolean isCaptureFolder(String path) {
+        File parent = new File(path).getParentFile();
+        if (parent == null) return false;
+        String p = parent.getAbsolutePath().toLowerCase(java.util.Locale.ROOT).replace(' ', '_').replace('-', '_');
+        String[] bad = {"screenshot", "screen_shot", "screenrecord", "screen_record", "screenrecorder", "screen_recording",
+                "capture", "captures_d", "enregistrement", "record", "scrnshot", "screencast"};
+        for (String b : bad) if (p.contains(b)) return true;
+        return false;
     }
 
     private boolean matchesFilter(Row r) {
@@ -774,7 +814,7 @@ public class ScreenSortActivity extends Activity {
         txt.setOrientation(LinearLayout.VERTICAL);
         txt.setPadding(0, 0, dp(8), 0);
         TextView a = new TextView(this);
-        a.setText(r.label + "  ·  " + r.items.size() + (r.items.size() > 1 ? " captures" : " capture") + "  ✎");
+        a.setText(r.label + (r.once ? " (pseudos vus 1 fois)" : "") + "  ·  " + r.items.size() + (r.items.size() > 1 ? " médias" : " média") + "  ✎");
         a.setTextColor(on ? Ui.TEXT : Ui.MUTED);
         a.setTextSize(16);
         a.setTypeface(null, Typeface.BOLD);
@@ -1009,6 +1049,8 @@ public class ScreenSortActivity extends Activity {
             nr.label = r.label;
             nr.existing = r.existing;
             nr.chosen = r.chosen;
+            nr.once = r.once;
+            nr.pseudoOf.putAll(r.pseudoOf);
             for (MediaItem m : items) if (!drop.contains(m.path)) nr.items.add(m);
             dlg.dismiss();
             if (nr.items.isEmpty()) return;
@@ -1311,16 +1353,21 @@ public class ScreenSortActivity extends Activity {
                     continue;
                 }
                 // « pseudo (00001) » : on continue après le plus grand numéro déjà dans le dossier, du plus ancien au plus récent
-                String pseudo = dest.getName();
-                int[] next = { renum ? PseudoRename.maxNumber(dest, pseudo) : 0 };
+                Map<String, int[]> nextBy = new HashMap<>();   // un compteur par pseudo (dossier « Once » : plusieurs pseudos)
                 List<MediaItem> ordered = new ArrayList<>(r.items);
                 if (renum) Collections.sort(ordered, (a, b) -> Long.compare(a.date, b.date));
                 for (MediaItem m : ordered) {
                     File src = new File(m.path);
                     if (!src.exists()) { gone.add(m); continue; }
+                    String pseudo = r.pseudoOf.containsKey(m) ? r.pseudoOf.get(m) : dest.getName();
                     boolean sameDir = dest.equals(src.getParentFile());
                     // déjà dans le bon dossier et (renommage coupé, ou déjà « pseudo (00001) ») : rien à faire
                     if (sameDir && (!renum || PseudoRename.isFormatted(src.getName(), pseudo))) continue;
+                    int[] next = nextBy.get(pseudo.toLowerCase(java.util.Locale.ROOT));
+                    if (next == null) {
+                        next = new int[]{ renum ? PseudoRename.maxNumber(dest, pseudo) : 0 };
+                        nextBy.put(pseudo.toLowerCase(java.util.Locale.ROOT), next);
+                    }
                     File dst = renum ? PseudoRename.nextFree(dest, pseudo, PseudoRename.keywordSuffix(src.getName(), knownWords),
                                     PseudoRename.ext(src.getName()), next)
                             : FileUtil.uniqueFile(dest, src.getName());
