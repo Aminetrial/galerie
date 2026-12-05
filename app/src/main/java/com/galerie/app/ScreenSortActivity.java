@@ -480,7 +480,7 @@ public class ScreenSortActivity extends Activity {
             scores.put(m, sc);
         }
         Map<String, Row> byDest = new LinkedHashMap<>();
-        for (ScreenSort.Group g : ScreenSort.group(found)) {
+        for (ScreenSort.Group g : ScreenSort.group(found, !byName)) {
             boolean ignored = false;
             for (String k : g.keys) if (ignore.contains(k)) { ignored = true; break; }
             if (ignored) { res.ignored += g.items.size(); continue; }

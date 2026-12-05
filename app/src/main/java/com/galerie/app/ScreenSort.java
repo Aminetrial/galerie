@@ -267,7 +267,12 @@ public final class ScreenSort {
         return p;
     }
 
-    public static List<Group> group(Map<MediaItem, String> pseudoByItem) {
+    public static List<Group> group(Map<MediaItem, String> pseudoByItem) { return group(pseudoByItem, true); }
+
+    private static String digitsOf(String s) { return s.replaceAll("\\D+", ""); }
+
+    /** fuzzy = réunir les écritures presque pareilles (erreurs de lecture) ; false = noms exacts (nom des fichiers). */
+    public static List<Group> group(Map<MediaItem, String> pseudoByItem, boolean fuzzy) {
         // 1) par pseudo exact (après fold)
         Map<String, List<MediaItem>> byKey = new HashMap<>();
         Map<String, Map<String, Integer>> spellings = new HashMap<>();
@@ -298,6 +303,8 @@ public final class ScreenSort {
             for (String r : reps) {
                 int len = Math.min(r.length(), k.length());
                 int maxD = len >= 10 ? 2 : len >= 6 ? 1 : 0;
+                if (!fuzzy) break;
+                if (!digitsOf(r).equals(digitsOf(k))) continue;   // amine93 ≠ amine94 : chiffres différents = pseudos différents
                 if (maxD > 0 && Math.abs(r.length() - k.length()) <= maxD && distance(r, k) <= maxD) { target = r; break; }
             }
             if (target == null) {

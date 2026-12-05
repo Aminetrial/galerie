@@ -413,3 +413,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Plus jamais de dossier « (1) » : le pseudo tiré du nom ignore « (1) », « [2] », « - Copie », « copy » ; un nom de dossier proposé n'a jamais de numéro entre parenthèses.
 - Dossier existant : seulement le nom exact (majuscules, accents et @ ignorés), plus de dossier « presque pareil ». Sinon un dossier au nom du pseudo est créé.
 - Réglages → Dossiers → « Nettoyer les noms (@ et « (1) ») » : « amine (1) » → « amine » (contenu réuni si « amine » existe).
+
+## v109
+- Les chiffres qui font partie du pseudo sont gardés : amine93_72847282.mp4 → « amine93 » (avant : « amine »). Seuls sont retirés les chiffres séparés (_2, _72847282), les longs numéros collés (amine72847282 → amine) et les marques de copie « (1) ».
+- Nom des fichiers : regroupement exact (amine93 et amine94 restent séparés). Lecture des images : les écritures presque pareilles sont réunies seulement si leurs chiffres sont identiques.

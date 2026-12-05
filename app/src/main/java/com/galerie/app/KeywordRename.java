@@ -36,7 +36,9 @@ public final class KeywordRename {
 
     private static final String PREF = "rename_words";
     public static final int MAX_WORDS = 40;
-    private static final Pattern TRAILING_DIGITS = Pattern.compile("^(.*?)[_\\- .]?\\d+$");
+    // chiffres de fin retirés seulement s'ils sont séparés (amine_72847282, amine_2) ou longs (amine72847282) :
+    // « amine93 » garde ses chiffres, ils font partie du pseudo
+    private static final Pattern TRAILING_DIGITS = Pattern.compile("^(.*?)(?:[_\\- .]\\d+|\\d{5,})$");
 
     // ------------------------------------------------------------------ mots enregistrés
 
