@@ -844,7 +844,13 @@ public class ScreenSortActivity extends Activity {
         if (self == null && (moving || isRunning())) return;
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(16), dp(8), dp(16), 0);
+        box.setPadding(dp(16), dp(4), dp(16), 0);
+        TextView expl = new TextView(this);
+        expl.setText("Touchez un dossier : les captures iront dedans. Tapez un nom pour chercher ou créer un dossier.");
+        expl.setTextColor(Ui.MUTED);
+        expl.setTextSize(13);
+        expl.setPadding(0, 0, 0, dp(4));
+        box.addView(expl);
         final EditText q = new EditText(this);
         q.setSingleLine(true);
         q.setHint("🔍  Pseudo ou dossier…");
@@ -892,7 +898,7 @@ public class ScreenSortActivity extends Activity {
                 if (o == self || seen.contains(o.dest)) continue;
                 String rn = rowNorm.get(i);
                 if (!n.isEmpty() && !rn.contains(n)) continue;
-                if (rn.startsWith(n + "\n")) exact = true;
+                if (typed.equalsIgnoreCase(new File(o.dest).getName())) exact = true;
                 seen.add(o.dest);
                 pseudos.add(destRow(o.items.isEmpty() ? null : o.items.get(0), o.label,
                         o.items.size() + " capture(s) · fusionner", v -> pick.picked(new File(o.dest))));
@@ -902,21 +908,27 @@ public class ScreenSortActivity extends Activity {
                 String an = albNorm.get(i);
                 if (!n.isEmpty() && !an.contains(n)) continue;
                 if (seen.contains(al.path)) continue;
-                if (an.equals(n)) exact = true;
+                if (typed.equalsIgnoreCase(al.name)) exact = true;
                 seen.add(al.path);
                 folders.add(destRow(al.cover(), al.name,
                         al.items.size() + " média(s) · dossier existant", v -> pick.picked(new File(al.path))));
             }
-            if (!exact && !n.isEmpty()) for (String an : albNorm) if (an.equals(n)) { exact = true; break; }
+            if (self != null && typed.equalsIgnoreCase(new File(self.dest).getName())) exact = true;
+            if (self != null && (n.isEmpty() || SearchIndex.norm(new File(self.dest).getName()).contains(n))) {
+                list.addView(destHeader("Dossier prévu"));
+                list.addView(destRow(self.items.isEmpty() ? null : self.items.get(0), "✓ " + new File(self.dest).getName(),
+                        (self.existing ? "dossier existant" : "nouveau dossier") + " · garder celui-ci", v -> d.dismiss()));
+            }
             if (!typed.isEmpty() && !exact && FileUtil.isValidName(typed)) {
                 final File nf = new File(sourceDir, typed);
-                list.addView(destRow(null, "➕ Nouveau dossier « " + typed + " »", "créé à côté des captures", v -> pick.picked(nf)));
+                list.addView(destRow(null, "➕ Créer le dossier « " + typed + " »", "et y ranger les captures", v -> pick.picked(nf)));
             }
             if (!pseudos.isEmpty()) { list.addView(destHeader("Pseudos détectés")); for (View v : pseudos) list.addView(v); }
             if (!folders.isEmpty()) { list.addView(destHeader("Dossiers de la galerie")); for (View v : folders) list.addView(v); }
-            if (pseudos.isEmpty() && folders.isEmpty() && typed.isEmpty()) {
+            if (pseudos.isEmpty() && folders.isEmpty()) {
                 TextView e = new TextView(this);
-                e.setText("Aucun dossier");
+                e.setText(typed.isEmpty() ? "Aucun autre dossier" : "Aucun autre dossier ne contient « " + typed + " »");
+                e.setPadding(dp(2), dp(10), 0, dp(6));
                 e.setTextColor(Ui.MUTED);
                 list.addView(e);
             }
@@ -962,10 +974,21 @@ public class ScreenSortActivity extends Activity {
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
         iv.setBackground(Ui.rect(this, Ui.CARD, 8));
         iv.setClipToOutline(true);
-        if (cover != null) thumbs.load(cover, iv);
         LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
         ip.setMargins(0, 0, dp(10), 0);
-        row.addView(iv, ip);
+        if (cover != null) {
+            thumbs.load(cover, iv);
+            row.addView(iv, ip);
+        } else {
+            String icon = name.startsWith("➕") ? "➕" : name.startsWith("📂") ? "📂" : "📁";
+            if (name.startsWith("➕") || name.startsWith("📂")) name = name.substring(name.indexOf(' ') + 1);
+            TextView ic = new TextView(this);
+            ic.setText(icon);
+            ic.setTextSize(22);
+            ic.setGravity(Gravity.CENTER);
+            ic.setBackground(Ui.rect(this, Ui.CARD, 8));
+            row.addView(ic, ip);
+        }
         LinearLayout txt = new LinearLayout(this);
         txt.setOrientation(LinearLayout.VERTICAL);
         TextView a = new TextView(this);

@@ -363,3 +363,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v95
 - Trier par pseudo : recherche bien plus rapide. Les noms sont préparés une seule fois, la liste attend la fin de la frappe, et seuls les 15 pseudos et 25 dossiers les plus proches sont affichés (avec miniatures).
+
+## v96
+- Fenêtre 📁 de « Trier par pseudo » : le dossier prévu est affiché en premier (« ✓ … · garder celui-ci ») au lieu d'être caché ; « ➕ Créer le dossier « … » » apparaît dès que le nom tapé n'existe pas exactement ; message clair quand rien ne correspond ; icônes au lieu de carrés vides.
