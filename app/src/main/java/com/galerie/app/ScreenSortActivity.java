@@ -109,6 +109,12 @@ public class ScreenSortActivity extends Activity {
 
         col.addView(sectionTitle("Dossier de vos captures"), lp());
         sourceDir = getSharedPreferences("galerie", MODE_PRIVATE).getString("ss_source", null);
+        // ouvert depuis un dossier (ex. « Divers ») : on trie ce dossier-là, sans changer le dossier habituel
+        String extraSrc = getIntent().getStringExtra("source");
+        if (extraSrc != null && new File(extraSrc).isDirectory()) {
+            sourceDir = extraSrc;
+            title.setText("Trier « " + new File(extraSrc).getName() + " » par pseudo");
+        }
         sourceView = new TextView(this);
         sourceView.setTextColor(Ui.TEXT);
         sourceView.setTextSize(15);

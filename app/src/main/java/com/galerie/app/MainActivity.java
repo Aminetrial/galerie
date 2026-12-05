@@ -51,6 +51,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -1735,7 +1736,14 @@ public class MainActivity extends Activity {
         if (selectedAlbums.size() > 1) pm.getMenu().add(0, 3, 0, "Fusionner les dossiers…");
         pm.getMenu().add(0, 4, 0, "Masquer (coffre-fort)");
         pm.getMenu().add(0, 5, 0, "Renommer avec des mots-clés…");
+        if (selectedAlbums.size() == 1) pm.getMenu().add(0, 6, 0, "Trier ce dossier par pseudo…");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 6) {
+                String dir = selectedAlbums.iterator().next();
+                endSelection();
+                sortFolderByPseudo(dir);
+                return true;
+            }
             if (it.getItemId() == 5) {
                 List<MediaItem> items = selectionUnion();
                 if (items.isEmpty()) { toast("Aucune photo ni vidéo dans ces dossiers"); return true; }
@@ -2039,6 +2047,206 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    // ================================================================== dossiers à 1 seul média
+
+    /** Liste les dossiers qui ne contiennent qu'un média et propose de tous les réunir dans un même dossier. */
+    private void regroupSingles() {
+        final List<MediaRepo.Album> singles = new ArrayList<>();
+        for (MediaRepo.Album al : repo.albums) {
+            if (al.items.size() != 1 || al.path.contains("/.Galerie-coffre")) continue;
+            singles.add(al);
+        }
+        if (singles.isEmpty()) { toast("Aucun dossier avec un seul média"); return; }
+        Collections.sort(singles, (x, y) -> x.name.compareToIgnoreCase(y.name));
+        final Set<String> off = new HashSet<>();
+        final String[] targetPath = { null }; // null = nouveau dossier dans Images
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(4), dp(18), 0);
+        TextView expl = new TextView(this);
+        expl.setText("Ces dossiers n'ont qu'une photo ou vidéo. Les cochés seront vidés dans un seul dossier, puis supprimés s'ils sont vides.");
+        expl.setTextColor(Ui.MUTED);
+        expl.setTextSize(13);
+        box.addView(expl);
+
+        TextView tl = new TextView(this);
+        tl.setText("Dossier de destination");
+        tl.setTextColor(Ui.TEXT);
+        tl.setTextSize(14);
+        tl.setTypeface(null, android.graphics.Typeface.BOLD);
+        tl.setPadding(0, dp(10), 0, 0);
+        box.addView(tl);
+        LinearLayout trow = new LinearLayout(this);
+        trow.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setText("Divers");
+        name.setSelectAllOnFocus(true);
+        trow.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView pickBtn = new TextView(this);
+        pickBtn.setText("📁 Existant…");
+        pickBtn.setTextColor(Ui.ACCENT);
+        pickBtn.setTextSize(14);
+        pickBtn.setPadding(dp(10), dp(10), 0, dp(10));
+        trow.addView(pickBtn);
+        box.addView(trow);
+        final TextView where = new TextView(this);
+        where.setTextColor(Ui.MUTED);
+        where.setTextSize(12);
+        box.addView(where);
+        final File pictures = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES);
+        final Runnable showWhere = () -> where.setText(targetPath[0] != null
+                ? "Dans le dossier existant : " + targetPath[0].replace(android.os.Environment.getExternalStorageDirectory().getAbsolutePath() + "/", "")
+                : "Nouveau dossier (ou existant du même nom) dans " + pictures.getName() + "/");
+        showWhere.run();
+        name.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable s) {
+                if (targetPath[0] != null && !s.toString().equals(new File(targetPath[0]).getName())) { targetPath[0] = null; showWhere.run(); }
+            }
+        });
+
+        final TextView all = new TextView(this);
+        all.setTextColor(Ui.ACCENT);
+        all.setTextSize(14);
+        all.setPadding(0, dp(12), 0, dp(6));
+        box.addView(all);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final List<TextView> checks = new ArrayList<>();
+        final Runnable[] update = new Runnable[1];
+        for (final MediaRepo.Album al : singles) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(4), 0, dp(4));
+            final TextView cb = new TextView(this);
+            cb.setTextSize(22);
+            cb.setGravity(Gravity.CENTER);
+            checks.add(cb);
+            row.addView(cb, new LinearLayout.LayoutParams(dp(36), dp(44)));
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Ui.rect(this, Ui.CARD, 8));
+            iv.setClipToOutline(true);
+            if (al.cover() != null) thumbs.load(al.cover(), iv);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
+            ip.setMargins(dp(4), 0, dp(10), 0);
+            row.addView(iv, ip);
+            TextView nm = new TextView(this);
+            nm.setText(al.name);
+            nm.setTextColor(Ui.TEXT);
+            nm.setTextSize(15);
+            nm.setSingleLine(true);
+            nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            row.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+            row.setOnClickListener(v -> {
+                if (!off.remove(al.path)) off.add(al.path);
+                update[0].run();
+            });
+            iv.setOnClickListener(v -> {           // miniature = voir le média
+                ArrayList<String> ps = new ArrayList<>();
+                ps.add(al.cover().path);
+                ViewerActivity.sPaths = ps;
+                Intent it = new Intent(this, ViewerActivity.class);
+                it.putExtra("index", 0);
+                it.putExtra("random", false);
+                startActivity(it);
+            });
+            list.addView(row);
+        }
+        ScrollView sc = new ScrollView(this);
+        sc.addView(list);
+        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.42f)));
+
+        final AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("Dossiers à 1 seul média (" + singles.size() + ")")
+                .setView(box)
+                .setPositiveButton("Regrouper", null)
+                .setNegativeButton("Annuler", null)
+                .create();
+        update[0] = () -> {
+            int on = 0;
+            for (int i = 0; i < singles.size(); i++) {
+                boolean c = !off.contains(singles.get(i).path);
+                if (c) on++;
+                checks.get(i).setText(c ? "☑" : "☐");
+                checks.get(i).setTextColor(c ? Ui.ACCENT : Ui.MUTED);
+            }
+            all.setText(on == singles.size() ? "Tout décocher" : "Tout cocher");
+            if (d.getButton(AlertDialog.BUTTON_POSITIVE) != null)
+                d.getButton(AlertDialog.BUTTON_POSITIVE).setText("Regrouper " + on);
+        };
+        all.setOnClickListener(v -> {
+            if (off.isEmpty()) for (MediaRepo.Album al : singles) off.add(al.path); else off.clear();
+            update[0].run();
+        });
+        pickBtn.setOnClickListener(v -> FolderPicker.show(this, pictures, "Regrouper dans…", dir -> {
+            targetPath[0] = dir.getAbsolutePath();
+            name.setText(dir.getName());
+            showWhere.run();
+        }));
+        d.setOnShowListener(x -> {
+            update[0].run();
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String n = name.getText().toString().trim();
+                String target = targetPath[0] != null ? targetPath[0] : new File(pictures, n).getAbsolutePath();
+                if (targetPath[0] == null && !FileUtil.isValidName(n)) { toast("Nom de dossier invalide"); return; }
+                List<MediaRepo.Album> work = new ArrayList<>();
+                for (MediaRepo.Album al : singles) if (!off.contains(al.path) && !al.path.equals(target)) work.add(al);
+                if (work.isEmpty()) { toast("Aucun dossier coché"); return; }
+                d.dismiss();
+                doRegroupSingles(work, target);
+            });
+        });
+        d.show();
+    }
+
+    private void doRegroupSingles(final List<MediaRepo.Album> work, final String target) {
+        final List<String[]> moved = new ArrayList<>();
+        final List<String> sources = new ArrayList<>();
+        for (MediaRepo.Album al : work) sources.add(al.path);
+        runWithProgress("Regroupement…", work.size(), tick -> {
+            File t = new File(target);
+            if (!t.isDirectory()) t.mkdirs();
+            int i = 0;
+            for (MediaRepo.Album al : work) {
+                MediaItem m = al.cover();
+                if (m != null) {
+                    File src = new File(m.path);
+                    if (src.exists()) {
+                        File dst = FileUtil.uniqueFile(t, src.getName());
+                        if (src.renameTo(dst) || FileUtil.copyThenDelete(src, dst))
+                            moved.add(new String[]{src.getAbsolutePath(), dst.getAbsolutePath()});
+                    }
+                }
+                FolderMerge.deleteIfEmpty(new File(al.path)); // seulement s'il ne reste rien d'autre dedans
+                i++;
+                if (i % 5 == 0 || i == work.size()) tick.accept(i);
+            }
+        }, () -> {
+            FolderMerge.applyToRepo(this, repo, moved, sources, target);
+            MediaRepo.markRecentDest(this, target);
+            rebuildRows();
+            toast(moved.size() + (moved.size() > 1 ? " médias regroupés" : " média regroupé") + " dans « " + new File(target).getName() + " »");
+            if (moved.isEmpty()) return;
+            new AlertDialog.Builder(this)
+                    .setTitle("Trier « " + new File(target).getName() + " » par pseudo ?")
+                    .setMessage("L'appli lit le pseudo écrit sur chaque image et propose un dossier par pseudo. Rien n'est déplacé sans votre accord.")
+                    .setPositiveButton("Trier par pseudo", (dd, w) -> sortFolderByPseudo(target))
+                    .setNegativeButton("Plus tard", null)
+                    .show();
+        });
+    }
+
+    /** Ouvre « Trier par pseudo » sur ce dossier (lecture du pseudo écrit sur les images). */
+    private void sortFolderByPseudo(String dir) {
+        Intent it = new Intent(this, ScreenSortActivity.class);
+        it.putExtra("source", dir);
+        startActivity(it);
+    }
+
     // ================================================================== menu principal
 
     /** Écran de fusion : dossiers aux noms proches + tous les dossiers, à cocher librement. */
@@ -2286,6 +2494,8 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, DuplicatesActivity.class)));
         actionRow("Fusionner des dossiers", "Cochez les dossiers que vous voulez réunir, voyez leur contenu, puis fusionnez. Les dossiers aux noms proches (même début ou même fin sur 5 lettres, ou ressemblance de 75 %) sont proposés en haut.",
                 this::showSimilarFolders);
+        actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
+                this::regroupSingles);
 
         section("Onglets");
         switchRow("Vidéos dans l'onglet Photos", "Affiche aussi les vidéos avec les photos.",

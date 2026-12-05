@@ -366,3 +366,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v96
 - Fenêtre 📁 de « Trier par pseudo » : le dossier prévu est affiché en premier (« ✓ … · garder celui-ci ») au lieu d'être caché ; « ➕ Créer le dossier « … » » apparaît dès que le nom tapé n'existe pas exactement ; message clair quand rien ne correspond ; icônes au lieu de carrés vides.
+
+## v97
+- Réglages → Dossiers → « Regrouper les dossiers à 1 seul média » : liste des dossiers qui n'ont qu'une photo/vidéo (miniature = voir), tout coché par défaut, décochez ceux à garder. Destination : « Divers » dans Images (nom modifiable) ou un dossier existant (📁). Les dossiers vidés sont supprimés.
+
+## v98
+- Après « Regrouper les dossiers à 1 seul média » : proposition de trier ce dossier par pseudo (lecture du pseudo écrit sur les images).
+- Albums : appui long sur un dossier → ⋮ → « Trier ce dossier par pseudo… » (n'importe quel dossier, sans changer le dossier de captures habituel).
