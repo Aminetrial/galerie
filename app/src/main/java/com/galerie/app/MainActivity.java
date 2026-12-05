@@ -1736,8 +1736,17 @@ public class MainActivity extends Activity {
         if (selectedAlbums.size() > 1) pm.getMenu().add(0, 3, 0, "Fusionner les dossiers…");
         pm.getMenu().add(0, 4, 0, "Masquer (coffre-fort)");
         pm.getMenu().add(0, 5, 0, "Renommer avec des mots-clés…");
-        if (selectedAlbums.size() == 1) pm.getMenu().add(0, 6, 0, "Trier ce dossier par pseudo…");
+        if (selectedAlbums.size() == 1) {
+            pm.getMenu().add(0, 6, 0, "Trier ce dossier par pseudo (lire les images)…");
+            pm.getMenu().add(0, 7, 0, "Dossiers selon le pseudo (nom des fichiers)…");
+        }
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 7) {
+                String dir = selectedAlbums.iterator().next();
+                endSelection();
+                sortFolderByName(dir);
+                return true;
+            }
             if (it.getItemId() == 6) {
                 String dir = selectedAlbums.iterator().next();
                 endSelection();
@@ -2233,9 +2242,10 @@ public class MainActivity extends Activity {
             toast(moved.size() + (moved.size() > 1 ? " médias regroupés" : " média regroupé") + " dans « " + new File(target).getName() + " »");
             if (moved.isEmpty()) return;
             new AlertDialog.Builder(this)
-                    .setTitle("Trier « " + new File(target).getName() + " » par pseudo ?")
-                    .setMessage("L'appli lit le pseudo écrit sur chaque image et propose un dossier par pseudo. Rien n'est déplacé sans votre accord.")
-                    .setPositiveButton("Trier par pseudo", (dd, w) -> sortFolderByPseudo(target))
+                    .setTitle("Créer des dossiers selon le pseudo ?")
+                    .setMessage("« Nom des fichiers » : amine_72847282.mp4 → dossier « amine » (photos et vidéos, mots-clés ignorés).\n« Lire les images » : le pseudo écrit sur les captures.\nVous vérifiez avant tout déplacement.")
+                    .setPositiveButton("Nom des fichiers", (dd, w) -> sortFolderByName(target))
+                    .setNeutralButton("Lire les images", (dd, w) -> sortFolderByPseudo(target))
                     .setNegativeButton("Plus tard", null)
                     .show();
         });
@@ -2257,6 +2267,20 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("Annuler", null)
                 .show();
+    }
+
+    private void pickFolderByName() {
+        File pics = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES);
+        File divers = new File(pics, "Divers");
+        FolderPicker.show(this, divers.isDirectory() ? divers : pics, "Dossier à ranger par pseudo…", dir -> sortFolderByName(dir.getAbsolutePath()));
+    }
+
+    /** Ouvre le tri sur ce dossier, pseudo pris dans le nom des fichiers (photos + vidéos). */
+    private void sortFolderByName(String dir) {
+        Intent it = new Intent(this, ScreenSortActivity.class);
+        it.putExtra("source", dir);
+        it.putExtra("by_name", true);
+        startActivity(it);
     }
 
     /** Ouvre « Trier par pseudo » sur ce dossier (lecture du pseudo écrit sur les images). */
@@ -2515,8 +2539,8 @@ public class MainActivity extends Activity {
                 this::showSimilarFolders);
         actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
                 this::regroupSingles);
-        actionRow("Remettre les médias regroupés dans leurs dossiers", "Annule les regroupements : chaque média retourne dans son dossier d'origine (le dossier est recréé). Suit aussi les médias rangés ou renommés depuis.",
-                this::restoreRegroup);
+        actionRow("Créer des dossiers selon le pseudo", "Choisissez un dossier (ex. « Divers ») : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine ; vos mots-clés sont ignorés). Un dossier par pseudo, existant ou créé à côté ; vous vérifiez avant de ranger.",
+                this::pickFolderByName);
 
         section("Onglets");
         switchRow("Vidéos dans l'onglet Photos", "Affiche aussi les vidéos avec les photos.",

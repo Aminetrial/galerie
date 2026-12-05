@@ -3,6 +3,7 @@ package com.galerie.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
@@ -57,7 +58,7 @@ public class ScreenSortActivity extends Activity {
         final List<Row> rows = new ArrayList<>();
         final List<MediaItem> toRead = new ArrayList<>();
         final List<MediaItem> unknown = new ArrayList<>();   // captures sans pseudo lisible
-        int total, withPseudo, none, ignored;
+        int total, withPseudo, none, ignored, skipped;
     }
 
     private TextView sourceView, statusView, autoView;
@@ -72,6 +73,8 @@ public class ScreenSortActivity extends Activity {
     private Result result;
     private int computeToken = 0;
     private String rowFilter = "";
+    private boolean byName = false;        // pseudo pris dans le nom des fichiers (photos + vidéos), sans lecture
+    private boolean customSource = false;  // dossier choisi pour cette fois (le dossier de captures habituel ne change pas)
     private Runnable filterRun = () -> { };
 
     private int dp(int v) { return Ui.dp(this, v); }
@@ -111,9 +114,11 @@ public class ScreenSortActivity extends Activity {
         sourceDir = getSharedPreferences("galerie", MODE_PRIVATE).getString("ss_source", null);
         // ouvert depuis un dossier (ex. « Divers ») : on trie ce dossier-là, sans changer le dossier habituel
         String extraSrc = getIntent().getStringExtra("source");
+        byName = getIntent().getBooleanExtra("by_name", false);
         if (extraSrc != null && new File(extraSrc).isDirectory()) {
             sourceDir = extraSrc;
-            title.setText("Trier « " + new File(extraSrc).getName() + " » par pseudo");
+            customSource = true;
+            title.setText(byName ? "Dossiers selon le nom des fichiers" : "Trier « " + new File(extraSrc).getName() + " » par pseudo");
         }
         sourceView = new TextView(this);
         sourceView.setTextColor(Ui.TEXT);
@@ -163,6 +168,12 @@ public class ScreenSortActivity extends Activity {
         batt.setPadding(dp(4), dp(4), dp(4), dp(4));
         batt.setOnClickListener(v -> openBatterySettings());
         col.addView(batt, lp());
+        if (byName) {   // rien à lire : le pseudo vient du nom du fichier
+            includeSingles = true;   // dans « Divers », beaucoup de pseudos n'ont qu'un média
+            autoView.setVisibility(View.GONE);
+            analyzeBtn.setVisibility(View.GONE);
+            batt.setVisibility(View.GONE);
+        }
 
         col.addView(sectionTitle("À ranger"), lp());
         final EditText filter = new EditText(this);
@@ -303,7 +314,7 @@ public class ScreenSortActivity extends Activity {
                 : Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES);
         FolderPicker.show(this, start, "Dossier de vos captures", dest -> {
             sourceDir = dest.getAbsolutePath();
-            getSharedPreferences("galerie", MODE_PRIVATE).edit().putString("ss_source", sourceDir).apply();
+            if (!customSource) getSharedPreferences("galerie", MODE_PRIVATE).edit().putString("ss_source", sourceDir).apply();
             updateSourceLabel();
             ScreenSortService.state = null;
             unchecked.clear();
@@ -384,7 +395,7 @@ public class ScreenSortActivity extends Activity {
             Result r = null;
             String err = null;
             try {
-                r = build(app, src, items, existing);
+                r = build(app, src, items, existing, byName);
             } catch (Throwable t) {
                 err = t.toString();
             }
@@ -433,7 +444,7 @@ public class ScreenSortActivity extends Activity {
         return null;
     }
 
-    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing) {
+    private static Result build(android.content.Context c, String src, List<MediaItem> items, Map<String, String> existing, boolean byName) {
         Result res = new Result();
         res.total = items.size();
         Map<String, String[]> cache = ScreenSort.loadCache(c);
@@ -442,8 +453,10 @@ public class ScreenSortActivity extends Activity {
         Map<MediaItem, String> found = new HashMap<>();
         Map<MediaItem, Float> scores = new HashMap<>();
         List<String> known = KeywordRename.words(c);
+        Set<String> skip = loadSkip(c);
         for (MediaItem m : items) {
-            if (m.video) {                 // vidéo : pseudo pris dans le nom du fichier
+            if (skip.contains(m.path)) { res.skipped++; continue; }   // écarté à la vérification
+            if (m.video || byName) {       // vidéo (ou mode « nom des fichiers ») : pseudo pris dans le nom
                 String vp = ScreenSort.pseudoFromName(m.path, known);
                 if (vp == null) { res.none++; res.unknown.add(m); }
                 else { found.put(m, vp); scores.put(m, 4f); }
@@ -471,7 +484,11 @@ public class ScreenSortActivity extends Activity {
             String dest = chosenFor(chosen, g.keys);
             boolean isChosen = dest != null;
             if (dest == null) dest = existingFor(existing, g.name);
-            if (dest == null) dest = new File(src, g.name).getAbsolutePath();
+            if (dest == null) {
+                File base = new File(src);
+                if (byName && base.getParentFile() != null) base = base.getParentFile(); // à côté de « Divers », pas dedans
+                dest = new File(base, g.name).getAbsolutePath();
+            }
             Row r = byDest.get(dest);
             if (r == null) {
                 r = new Row();
@@ -595,6 +612,7 @@ public class ScreenSortActivity extends Activity {
             if (result.none > 0) sb.append(" · ").append(result.none).append(" sans pseudo");
             if (result.ignored > 0) sb.append(" · ").append(result.ignored).append(" ignorée(s)");
             if (!result.toRead.isEmpty()) sb.append(" · ").append(result.toRead.size()).append(" pas encore lues");
+            if (result.skipped > 0) sb.append(" · ").append(result.skipped).append(" écartée(s)");
             sb.append(shown == 0 ? "\nRien à ranger pour l'instant." : "\nToucher un nom pour renommer ou ignorer · 📁 = choisir le dossier ou fusionner.");
             statusView.setText(sb.toString());
         }
@@ -608,6 +626,12 @@ public class ScreenSortActivity extends Activity {
             moveBtn.setVisibility(View.VISIBLE);
         } else moveBtn.setVisibility(View.GONE);
         undoBtn.setVisibility(!isRunning() && ScreenSort.hasLastMove(this) ? View.VISIBLE : View.GONE);
+        if (!isRunning() && result.skipped > 0) {
+            Button back = button("Remettre les " + result.skipped + " médias écartés dans la liste", false);
+            back.setTextSize(13);
+            back.setOnClickListener(v -> { saveSkip(new HashSet<>()); compute(); });
+            resultBox.addView(back, lp(44));
+        }
     }
 
     /** Bloc des captures dont le pseudo n'a pas pu être lu : on peut les voir et les ranger à la main. */
@@ -734,7 +758,14 @@ public class ScreenSortActivity extends Activity {
             more.setGravity(Gravity.CENTER);
             strip.addView(more, new LinearLayout.LayoutParams(dp(40), dp(52)));
         }
-        strip.setOnClickListener(v -> openItems(r.items));
+        TextView chk = new TextView(this);
+        chk.setText("Vérifier ›");
+        chk.setTextColor(Ui.ACCENT);
+        chk.setTextSize(13);
+        chk.setGravity(Gravity.CENTER);
+        chk.setPadding(dp(6), 0, dp(6), 0);
+        strip.addView(chk, new LinearLayout.LayoutParams(-2, dp(52)));
+        strip.setOnClickListener(v -> openReview(r));
         txt.addView(strip);
         row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
 
@@ -775,18 +806,177 @@ public class ScreenSortActivity extends Activity {
         startActivity(it);
     }
 
+    // ------------------------------------------------------------------ vérifier avant de ranger
+
+    private static final String SKIP_PREF = "ss_skip";
+
+    static Set<String> loadSkip(android.content.Context c) {
+        return new HashSet<>(c.getSharedPreferences("galerie", MODE_PRIVATE).getStringSet(SKIP_PREF, new HashSet<>()));
+    }
+
+    private void saveSkip(Set<String> s) {
+        getSharedPreferences("galerie", MODE_PRIVATE).edit().putStringSet(SKIP_PREF, new HashSet<>(s)).apply();
+    }
+
+    /** Écran plein : toutes les images et vidéos d'une ligne. Toucher = écarter, appui long = voir en grand. */
+    private void openReview(final Row r) {
+        if (r.items.isEmpty()) return;
+        final List<MediaItem> items = new ArrayList<>(r.items);
+        final Set<String> drop = new HashSet<>();
+        final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        root.setFitsSystemWindows(true);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackgroundColor(Ui.BAR);
+        top.addView(Ui.iconButton(this, R.drawable.ic_back, v -> dlg.dismiss()), new LinearLayout.LayoutParams(dp(48), dp(56)));
+        LinearLayout tt = new LinearLayout(this);
+        tt.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(this);
+        title.setText(r.label);
+        title.setTextColor(Ui.TEXT);
+        title.setTextSize(18);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        tt.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText("→ " + new File(r.dest).getName() + (r.existing ? " (dossier existant)" : " (nouveau dossier)"));
+        sub.setTextColor(r.existing ? 0xFF6FD08C : Ui.MUTED);
+        sub.setTextSize(12);
+        tt.addView(sub);
+        top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
+
+        TextView hint = new TextView(this);
+        hint.setText("Toucher = écarter (reste à sa place) · appui long = voir en grand");
+        hint.setTextColor(Ui.MUTED);
+        hint.setTextSize(13);
+        hint.setPadding(dp(12), dp(8), dp(12), dp(8));
+        root.addView(hint);
+
+        final int cols = 4;
+        final int cell = getResources().getDisplayMetrics().widthPixels / cols;
+        final androidx.recyclerview.widget.RecyclerView rv = new androidx.recyclerview.widget.RecyclerView(this);
+        rv.setLayoutManager(new androidx.recyclerview.widget.GridLayoutManager(this, cols));
+        rv.setHasFixedSize(true);
+        final TextView info = new TextView(this);
+        final Button go = button("", true);
+        final Runnable update = () -> {
+            int keep = items.size() - drop.size();
+            info.setText(keep + " à ranger" + (drop.isEmpty() ? "" : " · " + drop.size() + " écarté(s)"));
+            go.setText(keep > 0 ? "Ranger " + keep : "Fermer");
+        };
+        rv.setAdapter(new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            @Override
+            public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int type) {
+                android.widget.FrameLayout f = new android.widget.FrameLayout(ScreenSortActivity.this);
+                f.setLayoutParams(new android.view.ViewGroup.LayoutParams(-1, cell));
+                f.setPadding(dp(1), dp(1), dp(1), dp(1));
+                ImageView iv = new ImageView(ScreenSortActivity.this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setBackgroundColor(Ui.CARD);
+                f.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                TextView badge = new TextView(ScreenSortActivity.this);
+                badge.setTextColor(Color.WHITE);
+                badge.setTextSize(12);
+                badge.setShadowLayer(4, 0, 0, Color.BLACK);
+                badge.setPadding(dp(5), dp(3), dp(5), dp(3));
+                f.addView(badge, new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START));
+                TextView mark = new TextView(ScreenSortActivity.this);
+                mark.setText("✕");
+                mark.setTextColor(Color.WHITE);
+                mark.setTextSize(30);
+                mark.setGravity(Gravity.CENTER);
+                mark.setBackgroundColor(0xB0000000);
+                f.addView(mark, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                return new androidx.recyclerview.widget.RecyclerView.ViewHolder(f) { };
+            }
+
+            @Override
+            public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder vh, int pos) {
+                final MediaItem m = items.get(pos);
+                android.widget.FrameLayout f = (android.widget.FrameLayout) vh.itemView;
+                thumbs.load(m, (ImageView) f.getChildAt(0));
+                ((TextView) f.getChildAt(1)).setText(m.video ? "▶ vidéo" : "");
+                f.getChildAt(2).setVisibility(drop.contains(m.path) ? View.VISIBLE : View.GONE);
+                f.setOnClickListener(v -> {
+                    if (!drop.remove(m.path)) drop.add(m.path);
+                    int at = vh.getBindingAdapterPosition();
+                    if (at >= 0) notifyItemChanged(at);
+                    update.run();
+                });
+                f.setOnLongClickListener(v -> {
+                    ArrayList<String> ps = new ArrayList<>();
+                    for (MediaItem x : items) ps.add(x.path);
+                    ViewerActivity.sPaths = ps;
+                    Intent it = new Intent(ScreenSortActivity.this, ViewerActivity.class);
+                    it.putExtra("index", Math.max(0, vh.getBindingAdapterPosition()));
+                    it.putExtra("random", false);
+                    startActivity(it);
+                    return true;
+                });
+            }
+
+            @Override
+            public int getItemCount() { return items.size(); }
+        });
+        root.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setBackgroundColor(Ui.BAR);
+        bottom.setPadding(dp(12), dp(8), dp(12), dp(8));
+        info.setTextColor(Ui.TEXT);
+        info.setTextSize(14);
+        bottom.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        bottom.addView(go, new LinearLayout.LayoutParams(-2, dp(46)));
+        root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+        update.run();
+
+        // écartés = mémorisés : ils ne reviennent plus dans cette ligne (jusqu'à « les remettre »)
+        final boolean[] moving2 = {false};
+        dlg.setOnDismissListener(x -> {
+            if (drop.isEmpty()) return;
+            Set<String> s = loadSkip(this);
+            s.addAll(drop);
+            saveSkip(s);
+            if (!moving2[0]) compute();   // sinon le rangement recalcule la liste à la fin
+        });
+        go.setOnClickListener(v -> {
+            moving2[0] = true;
+            Row nr = new Row();
+            nr.dest = r.dest;
+            nr.label = r.label;
+            nr.existing = r.existing;
+            nr.chosen = r.chosen;
+            for (MediaItem m : items) if (!drop.contains(m.path)) nr.items.add(m);
+            dlg.dismiss();
+            if (nr.items.isEmpty()) return;
+            List<Row> l = new ArrayList<>();
+            l.add(nr);
+            doMove(l);
+        });
+        dlg.setContentView(root);
+        dlg.show();
+    }
+
     // ------------------------------------------------------------------ corriger une ligne
 
     private void rowMenu(View anchor, final Row r) {
         PopupMenu pm = new PopupMenu(this, anchor);
-        pm.getMenu().add(0, 1, 0, "Voir les captures");
+        pm.getMenu().add(0, 1, 0, "Vérifier (tout voir, écarter)…");
         pm.getMenu().add(0, 2, 0, "Renommer le dossier…");
         pm.getMenu().add(0, 3, 0, "Choisir le dossier / fusionner (recherche)…");
         if (r.chosen) pm.getMenu().add(0, 5, 0, "Revenir au dossier proposé");
         pm.getMenu().add(0, 6, 0, "Ignorer ce pseudo");
         pm.setOnMenuItemClickListener(it -> {
             switch (it.getItemId()) {
-                case 1: openItems(r.items); break;
+                case 1: openReview(r); break;
                 case 2: renameRow(r); break;
                 case 3: chooseDest(r); break;
                 case 5: setDest(r, null); break;

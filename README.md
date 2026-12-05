@@ -380,3 +380,11 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v100
 - Trier par pseudo : les vidéos sont aussi rangées, d'après le pseudo dans leur nom de fichier (amine_72847282.mp4 → amine ; mots-clés et chiffres de fin retirés). Elles rejoignent les images du même pseudo. Les noms sans pseudo (VID_2024…, Snapchat-…, chiffres seuls) vont dans « Sans pseudo lisible ».
+
+## v101
+- Trier par pseudo : « Vérifier › » sur chaque ligne (ou toucher les miniatures) ouvre un écran plein avec TOUTES les images et vidéos de ce pseudo (grille rapide, ▶ = vidéo). Toucher = écarter (✕, ne sera pas déplacé), appui long = voir en grand. « Ranger N » range seulement ce qui reste.
+- Les médias écartés sont mémorisés (ils ne reviennent plus dans la liste) ; bouton « Remettre les N médias écartés dans la liste » en bas.
+
+## v102
+- Réglages → Dossiers : « Remettre les médias regroupés » remplacé par « Créer des dossiers selon le pseudo » : on choisit un dossier (ex. Divers), le pseudo est pris dans le nom de chaque photo ET vidéo (mots-clés ignorés), un dossier par pseudo (existant, ou créé à côté du dossier trié). Vérification (Vérifier ›) avant tout déplacement ; pseudos vus une seule fois affichés d'office.
+- Après un regroupement : choix « Nom des fichiers » ou « Lire les images ». Albums ⋮ : « Dossiers selon le pseudo (nom des fichiers)… ».
