@@ -398,3 +398,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v104
 - Trier par pseudo : miniatures des lignes chargées comme dans l'écran « Vérifier » (qui marchait), et 40 pseudos affichés à la fois (« Afficher plus ») pour qu'elles apparaissent vite.
+
+## v105
+- Trier par pseudo : les pseudos avec le plus de médias sont tout en haut (avant : dossiers existants d'abord).

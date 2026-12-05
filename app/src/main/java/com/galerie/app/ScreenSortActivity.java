@@ -516,9 +516,9 @@ public class ScreenSortActivity extends Activity {
         res.withPseudo = found.size() - res.ignored;
         for (Row r : byDest.values()) r.conf = r.scoreN == 0 ? 0f : r.scoreSum / r.scoreN;
         List<Row> rows = new ArrayList<>(byDest.values());
-        Collections.sort(rows, (a, b) -> {
-            if (a.existing != b.existing) return a.existing ? -1 : 1;
-            return b.items.size() - a.items.size();
+        Collections.sort(rows, (a, b) -> {   // le plus de médias en haut
+            int d = b.items.size() - a.items.size();
+            return d != 0 ? d : a.label.compareToIgnoreCase(b.label);
         });
         res.rows.addAll(rows);
         return res;
