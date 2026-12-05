@@ -417,3 +417,20 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v109
 - Les chiffres qui font partie du pseudo sont gardés : amine93_72847282.mp4 → « amine93 » (avant : « amine »). Seuls sont retirés les chiffres séparés (_2, _72847282), les longs numéros collés (amine72847282 → amine) et les marques de copie « (1) ».
 - Nom des fichiers : regroupement exact (amine93 et amine94 restent séparés). Lecture des images : les écritures presque pareilles sont réunies seulement si leurs chiffres sont identiques.
+
+## v110
+- Format de nom « pseudo (00001).jpg ».
+- Trier par pseudo : case « En rangeant, renommer en « pseudo (00001) » » (cochée par défaut) : chaque média rangé prend le numéro suivant du dossier (après le plus grand déjà présent), du plus ancien au plus récent. « Annuler le dernier rangement » remet aussi les anciens noms.
+- Albums : appui long sur un ou plusieurs dossiers → ⋮ → « Renommer en « dossier (00001) »… » : aperçu, puis renommage (fichiers déjà au format gardés).
+- Mots-clés : « amine (00001) » est bien reconnu comme pseudo « amine ».
+
+## v111
+- Recherche dans les images : l'analyse suit désormais chaque fichier renommé ou rangé (Trier par pseudo, « dossier (00001) », nettoyage des @…) au lieu d'être perdue.
+- Réglages → Dossiers → « Annuler le dernier renommage « (00001) » ».
+
+## v112
+- Mots-clés gardés : « amine_plage_soiree.jpg » → « amine (00006)_plage_soiree.jpg » (rangement et « Renommer en dossier (00001) »). Les renommages par mots-clés gardent le numéro.
+- « Créer des dossiers selon le pseudo » : choix « Toute la galerie » (Download, Pictures, DCIM…) ou « Un seul dossier ». Toute la galerie : seuls les fichiers dont le nom contient un pseudo sont proposés (IMG, Screenshot, Snapchat, received, photo… jamais touchés) ; dossier exact du pseudo s'il existe, sinon créé dans Pictures. Les fichiers déjà dans leur dossier et déjà bien nommés n'apparaissent pas.
+
+## v113
+- Historique complet des rangements : chaque fichier rangé garde son dossier et son nom d'origine (même s'il est rangé, renommé ou re-rangé plusieurs fois). Bouton « Tout remettre comme avant (N fichiers rangés) » dans Trier par pseudo : tout retourne à son endroit et son nom d'origine, quel que soit le nombre de rangements faits.

@@ -38,6 +38,7 @@ public final class KeywordRename {
     public static final int MAX_WORDS = 40;
     // chiffres de fin retirés seulement s'ils sont séparés (amine_72847282, amine_2) ou longs (amine72847282) :
     // « amine93 » garde ses chiffres, ils font partie du pseudo
+    private static final Pattern PAREN_NUM = Pattern.compile("^(.*?)\\s*\\(\\d+\\)$");   // « amine (00001) »
     private static final Pattern TRAILING_DIGITS = Pattern.compile("^(.*?)(?:[_\\- .]\\d+|\\d{5,})$");
 
     // ------------------------------------------------------------------ mots enregistrés
@@ -96,7 +97,7 @@ public final class KeywordRename {
 
     /**
      * Garde le début du nom (le pseudo) : retire les chiffres de fin et les mots-clés déjà mis
-     * (amine_72847282 → amine ; amine_plage_soiree_2 → amine). Le premier morceau n'est jamais retiré.
+     * (amine_72847282 → amine ; amine (00001)_plage → amine (00001)). Le premier morceau n'est jamais retiré.
      */
     static String prefix(String base, List<String> known) {
         String p = base;
@@ -126,6 +127,8 @@ public final class KeywordRename {
         boolean changed = true;
         while (changed && !p.isEmpty()) {
             changed = false;
+            Matcher pn = PAREN_NUM.matcher(p);
+            if (pn.matches()) { p = pn.group(1); changed = true; continue; }
             Matcher m = TRAILING_DIGITS.matcher(p);
             if (m.matches()) { p = m.group(1); changed = true; continue; }
             for (String k : known) {

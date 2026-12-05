@@ -101,6 +101,16 @@ public final class SearchIndex {
     /** Positionné par l'écran de recherche quand le modèle mode est présent. */
     static volatile Map<String, ClipIndex.Rec> clipIdx;
 
+    /** Plusieurs renommages / déplacements d'un coup : l'analyse (et le modèle mode) suit chaque fichier, puis on enregistre. */
+    public static void movedAll(final Context c, List<String> olds, List<String> news) {
+        if (olds == null || news == null || olds.isEmpty()) return;
+        for (int i = 0; i < olds.size() && i < news.size(); i++) moved(c, olds.get(i), news.get(i));
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try { save(app); ClipIndex.flush(app); } catch (Throwable ignored) { }
+        }, "index-suivre").start();
+    }
+
     /** Après un renommage / déplacement : l'analyse suit le fichier. */
     public static void moved(Context c, String oldPath, String newPath) {
         ClipIndex.moved(c, oldPath, newPath);

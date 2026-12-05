@@ -244,7 +244,12 @@ public final class ScreenSort {
             "screenrecorder", "screenrecord", "screen", "recording", "record", "enregistrement", "capture", "screenshot",
             "snapchat", "snap", "tiktok", "snaptik", "ssstik", "musicaldown", "instagram", "insta", "reel", "reels",
             "whatsapp", "wa", "telegram", "facebook", "fb", "twitter", "x", "download", "telechargement", "savefrom",
-            "y2mate", "inshot", "capcut", "trim", "edit", "export", "output", "temp", "tmp", "new", "copie", "copy"));
+            "y2mate", "inshot", "capcut", "trim", "edit", "export", "output", "temp", "tmp", "new", "copie", "copy",
+            "received", "photo", "photos", "pic", "pics", "picture", "wallpaper", "file", "fichier", "document", "doc", "scan",
+            "mms", "signal", "messenger", "viber", "skype", "discord", "pinterest", "imgur", "gif", "sticker", "thumb",
+            "thumbnail", "cover", "avatar", "profile", "story", "stories", "status", "camera", "cam", "burst", "portrait",
+            "panorama", "pano", "selfie", "lmc", "gcam", "mvimg", "picsart", "snapseed", "lightroom", "canva", "remini",
+            "faceapp", "beautycam", "meitu", "b612", "vsco", "photoroom", "collage", "edited", "untitled", "sans titre"));
 
     /**
      * Pseudo lu dans le nom d'une vidéo : amine_72847282.mp4 → amine ; amine_plage_2.mp4 → amine.
@@ -399,7 +404,62 @@ public final class ScreenSort {
     }
 
     /** Mémorise le dernier rangement (ancien chemin, nouveau chemin) pour pouvoir l'annuler. */
+    // ------------------------------------------------------------------ historique complet (tout remettre comme avant)
+
+    private static File journalFile(Context c) { return new File(c.getFilesDir(), "move_journal.tsv"); }
+
+    /** chemin actuel → chemin d'origine (avant le tout premier rangement) */
+    public static synchronized Map<String, String> loadJournal(Context c) {
+        Map<String, String> m = new LinkedHashMap<>();
+        File f = journalFile(c);
+        if (!f.isFile()) return m;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] p = line.split("\t", 2);
+                if (p.length == 2 && !p[0].equals(p[1])) m.put(p[0], p[1]);
+            }
+        } catch (IOException ignored) { }
+        return m;
+    }
+
+    private static void saveJournal(Context c, Map<String, String> m) {
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(journalFile(c)), StandardCharsets.UTF_8)) {
+            for (Map.Entry<String, String> e : m.entrySet()) {
+                if (e.getKey().equals(e.getValue())) continue;
+                w.write(e.getKey().replace('\t', ' ') + "\t" + e.getValue().replace('\t', ' ') + "\n");
+            }
+        } catch (IOException ignored) { }
+    }
+
+    /** Après un rangement : on retient d'où vient chaque fichier (le tout premier endroit). */
+    private static void journalRecord(Context c, List<String> olds, List<String> news) {
+        Map<String, String> m = loadJournal(c);
+        for (int i = 0; i < olds.size() && i < news.size(); i++) {
+            if (m.containsKey(news.get(i))) continue;          // déjà suivi (rangé avant) : on garde l'origine
+            m.put(news.get(i), olds.get(i));
+        }
+        saveJournal(c, m);
+    }
+
+    /** Renommage / déplacement ailleurs : le suivi suit le fichier. */
+    private static void journalRenamed(Context c, List<String> olds, List<String> news) {
+        if (!journalFile(c).isFile()) return;
+        Map<String, String> m = loadJournal(c);
+        boolean changed = false;
+        for (int i = 0; i < olds.size() && i < news.size(); i++) {
+            String orig = m.remove(olds.get(i));
+            if (orig != null) { m.put(news.get(i), orig); changed = true; }
+        }
+        if (changed) saveJournal(c, m);
+    }
+
+    public static synchronized int journalCount(Context c) { return loadJournal(c).size(); }
+
+    public static synchronized void clearJournal(Context c) { journalFile(c).delete(); }
+
     public static synchronized void saveLastMove(Context c, List<String> oldPaths, List<String> newPaths) {
+        journalRecord(c, oldPaths, newPaths);
         try (Writer w = new OutputStreamWriter(new FileOutputStream(lastMoveFile(c)), StandardCharsets.UTF_8)) {
             for (int i = 0; i < oldPaths.size(); i++) {
                 w.write(oldPaths.get(i).replace('\t', ' ') + "\t" + newPaths.get(i).replace('\t', ' ') + "\n");
@@ -461,6 +521,8 @@ public final class ScreenSort {
     /** Après un déplacement : la mémoire suit les fichiers (pas de nouvelle lecture). */
     public static synchronized void renameInCache(Context c, List<String> oldPaths, List<String> newPaths) {
         Regroup.renamed(c, oldPaths, newPaths);
+        journalRenamed(c, oldPaths, newPaths);
+        SearchIndex.movedAll(c, oldPaths, newPaths);   // recherche dans les images : l'analyse suit le fichier
         Map<String, String[]> m = loadCache(c);
         for (int i = 0; i < oldPaths.size(); i++) {
             String[] v = m.remove(oldPaths.get(i));

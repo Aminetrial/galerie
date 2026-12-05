@@ -1501,9 +1501,6 @@ public class MainActivity extends Activity {
                 touched.add(p[1]);
             }
             ScreenSort.renameInCache(this, olds, news);
-            for (String[] p : done) SearchIndex.moved(this, p[0], p[1]); // l'analyse suit le fichier renommé
-            final android.content.Context app = getApplicationContext();
-            new Thread(() -> SearchIndex.save(app), "index-sauver").start();
             MediaRepo.scan(this, touched);
             rebuildRows();
             int fail = plan.size() - done.size();
@@ -1740,7 +1737,14 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 6, 0, "Trier ce dossier par pseudo (lire les images)…");
             pm.getMenu().add(0, 7, 0, "Dossiers selon le pseudo (nom des fichiers)…");
         }
+        pm.getMenu().add(0, 8, 0, "Renommer en « dossier (00001) »…");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 8) {
+                List<String> dirs = new ArrayList<>(selectedAlbums);
+                endSelection();
+                renameNumbered(dirs);
+                return true;
+            }
             if (it.getItemId() == 7) {
                 String dir = selectedAlbums.iterator().next();
                 endSelection();
@@ -2365,10 +2369,92 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Renomme les médias de ces dossiers en « nomDuDossier (00001).ext » (déjà au format : gardés). */
+    private void renameNumbered(final List<String> dirs) {
+        final List<String[]> plan = new ArrayList<>();
+        for (String d : dirs) {
+            MediaRepo.Album al = null;
+            for (MediaRepo.Album a : repo.albums) if (a.path.equals(d)) { al = a; break; }
+            if (al == null) continue;
+            String pseudo = cleanFolder(al.name);
+            plan.addAll(PseudoRename.planFolder(new File(d), pseudo, al.items, KeywordRename.words(this)));
+        }
+        if (plan.isEmpty()) { toast("Tout est déjà au format « dossier (00001) »"); return; }
+        StringBuilder ex = new StringBuilder();
+        for (int i = 0; i < plan.size() && i < 6; i++)
+            ex.append(new File(plan.get(i)[0]).getName()).append("\n   →  ").append(new File(plan.get(i)[1]).getName()).append('\n');
+        if (plan.size() > 6) ex.append("…\n");
+        ex.append("\nVos mots-clés sont gardés après le numéro. Les fichiers déjà au bon format gardent leur numéro. Du plus ancien (00001) au plus récent.");
+        new AlertDialog.Builder(this)
+                .setTitle("Renommer " + plan.size() + (plan.size() > 1 ? " fichiers ?" : " fichier ?"))
+                .setMessage(ex.toString())
+                .setPositiveButton("Renommer", (dd, w) -> {
+                    final List<String[]> done = new ArrayList<>();
+                    runWithProgress("Renommage…", plan.size(), tick -> {
+                        done.addAll(PseudoRename.apply(plan, tick));
+                        PseudoRename.saveLast(getApplicationContext(), done);   // pour pouvoir annuler
+                        List<String> o = new ArrayList<>(), n = new ArrayList<>();
+                        for (String[] p : done) { o.add(p[0]); n.add(p[1]); }
+                        if (!o.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), o, n);
+                    }, () -> {
+                        for (String[] p : done) Favorites.rename(p[0], p[1]);
+                        FolderMerge.applyToRepo(this, repo, done, new ArrayList<>(), "");
+                        rebuildRows();
+                        toast(done.size() + (done.size() > 1 ? " fichiers renommés" : " fichier renommé")
+                                + (done.size() < plan.size() ? " · " + (plan.size() - done.size()) + " impossible(s)" : ""));
+                    });
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    /** Remet les noms d'avant le dernier « Renommer en « dossier (00001) » ». */
+    private void undoNumbered() {
+        final List<String[]> last = PseudoRename.loadLast(this);
+        if (last.isEmpty()) { toast("Aucun renommage à annuler"); return; }
+        new AlertDialog.Builder(this)
+                .setTitle("Remettre les anciens noms ?")
+                .setMessage(last.size() + (last.size() > 1 ? " fichiers reprennent" : " fichier reprend") + " le nom qu'ils avaient avant le dernier renommage « (00001) ».")
+                .setPositiveButton("Remettre", (dd, w) -> {
+                    final List<String[]> back = new ArrayList<>();
+                    for (String[] p : last) back.add(new String[]{p[1], p[0]});
+                    final List<String[]> done = new ArrayList<>();
+                    runWithProgress("Anciens noms…", back.size(), tick -> {
+                        done.addAll(PseudoRename.apply(back, tick));
+                        List<String> o = new ArrayList<>(), n = new ArrayList<>();
+                        for (String[] p : done) { o.add(p[0]); n.add(p[1]); }
+                        if (!o.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), o, n);
+                        PseudoRename.clearLast(getApplicationContext());
+                    }, () -> {
+                        for (String[] p : done) Favorites.rename(p[0], p[1]);
+                        FolderMerge.applyToRepo(this, repo, done, new ArrayList<>(), "");
+                        rebuildRows();
+                        toast(done.size() + " nom(s) remis");
+                    });
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
     private void pickFolderByName() {
-        File pics = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES);
-        File divers = new File(pics, "Divers");
-        FolderPicker.show(this, divers.isDirectory() ? divers : pics, "Dossier à ranger par pseudo…", dir -> sortFolderByName(dir.getAbsolutePath()));
+        final File pics = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES);
+        final File divers = new File(pics, "Divers");
+        new AlertDialog.Builder(this)
+                .setTitle("Créer des dossiers selon le pseudo")
+                .setItems(new String[]{
+                        "Toute la galerie (Download, Pictures, DCIM…)",
+                        "Un seul dossier…"}, (d, w) -> {
+                    if (w == 0) {
+                        Intent it = new Intent(this, ScreenSortActivity.class);
+                        it.putExtra("by_name", true);
+                        it.putExtra("all", true);
+                        startActivity(it);
+                    } else {
+                        FolderPicker.show(this, divers.isDirectory() ? divers : pics, "Dossier à ranger par pseudo…", dir -> sortFolderByName(dir.getAbsolutePath()));
+                    }
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
     }
 
     /** Ouvre le tri sur ce dossier, pseudo pris dans le nom des fichiers (photos + vidéos). */
@@ -2635,9 +2721,11 @@ public class MainActivity extends Activity {
                 this::showSimilarFolders);
         actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
                 this::regroupSingles);
+        actionRow("Annuler le dernier renommage « (00001) »", "Remet les noms d'avant le dernier « Renommer en « dossier (00001) » » (Albums → appui long → ⋮).",
+                this::undoNumbered);
         actionRow("Nettoyer les noms (@ et « (1) »)", "Dossiers : « @amine » et « amine (1) » deviennent « amine » (contenu réuni si « amine » existe). Fichiers : « @amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…).",
                 this::stripAtFolders);
-        actionRow("Créer des dossiers selon le pseudo", "Choisissez un dossier (ex. « Divers ») : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine ; vos mots-clés sont ignorés). Un dossier par pseudo, existant ou créé à côté ; vous vérifiez avant de ranger.",
+        actionRow("Créer des dossiers selon le pseudo", "Toute la galerie ou un dossier : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine). Les noms sans pseudo (IMG, Screenshot, Snapchat…) ne sont pas touchés. Rangé dans le dossier exact du pseudo (ou créé), renommé « amine (00001)_plage » en gardant vos mots-clés ; vous vérifiez avant.",
                 this::pickFolderByName);
 
         section("Onglets");
