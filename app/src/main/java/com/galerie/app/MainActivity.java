@@ -2900,7 +2900,7 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, DuplicatesActivity.class)));
         actionRow("Fusionner des dossiers", "Cochez les dossiers que vous voulez réunir, voyez leur contenu, puis fusionnez. Les dossiers aux noms proches (même début ou même fin sur 5 lettres, ou ressemblance de 75 %) sont proposés en haut.",
                 this::showSimilarFolders);
-        actionRow("Inspo : médias sans personne", "Tous les médias de tous les dossiers où il n'y a aucune personne. Vous sélectionnez ce que vous voulez, puis 📁 pour les déplacer. Aussi en tapant « inspo » dans Rechercher dans les images.",
+        actionRow("Inspo : médias sans personne", "Tous les médias de tous les dossiers (sauf épinglés) où il n'y a aucune personne. Vous sélectionnez ce que vous voulez, puis 📁 pour les déplacer. Aussi en tapant « inspo » dans Rechercher dans les images.",
                 () -> {
                     Intent it = new Intent(this, SearchActivity.class);
                     it.putExtra("query", "inspo");

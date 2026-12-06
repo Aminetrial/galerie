@@ -604,7 +604,11 @@ public class SearchActivity extends Activity {
             ClipFeedback.Ex ex = ClipFeedback.get(app, q);
             final List<SearchIndex.Hit> r = new ArrayList<>();
             java.util.Set<String> in = new java.util.HashSet<>();
-            for (MediaItem m : all) if (ex.pos.contains(m.path)) { r.add(new SearchIndex.Hit(m, 90f, "👍 exemple")); in.add(m.path); }
+            java.util.Set<String> pinned = new java.util.HashSet<>(Pins.list(app));
+            for (MediaItem m : all) {
+                File par = new File(m.path).getParentFile();
+                if (ex.pos.contains(m.path) && (par == null || !pinned.contains(par.getAbsolutePath()))) { r.add(new SearchIndex.Hit(m, 90f, "👍 exemple")); in.add(m.path); }
+            }
             for (MediaItem m : found) if (!ex.neg.contains(m.path) && in.add(m.path)) r.add(new SearchIndex.Hit(m, 50f, "sans personne"));
             h.post(() -> {
                 if (t != token || isFinishing()) return;

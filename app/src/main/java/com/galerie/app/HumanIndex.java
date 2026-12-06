@@ -99,13 +99,20 @@ public final class HumanIndex {
         return SearchIndexService.personCoverage(bmp) >= 0.03f;
     }
 
-    /** Médias sans personne, déjà regardés (les plus récents d'abord). */
+    /** Média rangé dans un dossier épinglé ? (Inspo n'y touche pas) */
+    private static boolean inPinned(Set<String> pinned, String path) {
+        File p = new File(path).getParentFile();
+        return p != null && pinned.contains(p.getAbsolutePath());
+    }
+
+    /** Médias sans personne, déjà regardés (les plus récents d'abord), hors dossiers épinglés. */
     public static List<MediaItem> inspo(Context c, List<MediaItem> all) {
         Map<String, long[]> idx = load(c);
         Map<String, SearchIndex.Entry> labels = SearchIndex.load(c);
+        Set<String> pinned = new HashSet<>(Pins.list(c));
         List<MediaItem> out = new ArrayList<>();
         for (MediaItem m : all) {
-            if (m.path.contains("/.Galerie-coffre")) continue;
+            if (m.path.contains("/.Galerie-coffre") || inPinned(pinned, m.path)) continue;
             long[] v = idx.get(m.path);
             if (v == null || v[1] != 0) continue;
             SearchIndex.Entry e = labels.get(m.path);
@@ -119,8 +126,9 @@ public final class HumanIndex {
     /** Médias pas encore regardés pour Inspo. */
     public static List<MediaItem> todo(Context c, List<MediaItem> all) {
         Map<String, long[]> idx = load(c);
+        Set<String> pinned = new HashSet<>(Pins.list(c));
         List<MediaItem> out = new ArrayList<>();
-        for (MediaItem m : all) if (!m.path.contains("/.Galerie-coffre") && !isFresh(idx, m)) out.add(m);
+        for (MediaItem m : all) if (!m.path.contains("/.Galerie-coffre") && !inPinned(pinned, m.path) && !isFresh(idx, m)) out.add(m);
         java.util.Collections.sort(out, (a, b) -> Long.compare(b.date, a.date));
         return out;
     }
