@@ -695,7 +695,7 @@ public class ScreenSortActivity extends Activity {
             if (result.ignored > 0) sb.append(" · ").append(result.ignored).append(" ignorée(s)");
             if (!result.toRead.isEmpty()) sb.append(" · ").append(result.toRead.size()).append(" pas encore lues");
             if (result.skipped > 0) sb.append(" · ").append(result.skipped).append(" écartée(s)");
-            sb.append(shown == 0 ? "\nRien à ranger pour l'instant." : "\nToucher un nom pour renommer ou ignorer · 📁 = choisir le dossier ou fusionner.");
+            sb.append(shown == 0 ? "\nRien à ranger pour l'instant." : "\nToucher une carte = voir et trier · pastille → = changer de dossier · ⋮ = renommer, ignorer.");
             statusView.setText(sb.toString());
         }
         if (singles > 0) {
@@ -704,7 +704,7 @@ public class ScreenSortActivity extends Activity {
             singlesBtn.setVisibility(View.VISIBLE);
         } else singlesBtn.setVisibility(View.GONE);
         if (toMove > 0) {
-            moveBtn.setText("Tout ranger (cochés) · " + toMove + (toMove > 1 ? " captures" : " capture"));
+            moveBtn.setText("Tout ranger · " + toMove + (toMove > 1 ? " médias" : " média"));
             moveBtn.setVisibility(View.VISIBLE);
         } else moveBtn.setVisibility(View.GONE);
         undoBtn.setVisibility(!isRunning() && ScreenSort.hasLastMove(this) ? View.VISIBLE : View.GONE);
@@ -777,7 +777,7 @@ public class ScreenSortActivity extends Activity {
 
     private void pickUnknownDest(final List<MediaItem> items) {
         if (moving) { toast("Un rangement est déjà en cours, patientez"); return; }
-        destDialog("Ranger les captures sans pseudo dans…", null, dest -> {
+        quickDest("Ranger les captures sans pseudo dans…", null, dest -> {
             Row r = new Row();
             r.dest = dest.getAbsolutePath();
             r.label = dest.getName();
@@ -790,91 +790,86 @@ public class ScreenSortActivity extends Activity {
         });
     }
 
+    /** Carte d'un pseudo : nom + nombre, 4 miniatures, pastille du dossier (toucher = changer), bouton Ranger. */
     private View rowView(final Row r, final boolean on) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.rect(this, Ui.CARD, 12));
-        row.setPadding(0, dp(6), 0, dp(6));
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rect(this, Ui.CARD, 14));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setOnClickListener(v -> openReview(r));
+        card.setOnLongClickListener(v -> { rowMenu(v, r); return true; });
 
-        TextView box = new TextView(this);
-        box.setText(on ? "☑" : "☐");
-        box.setTextSize(24);
-        box.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
-        box.setGravity(Gravity.CENTER);
-        box.setOnClickListener(v -> {
-            if (on) unchecked.add(r.dest); else unchecked.remove(r.dest);
-            showResults();
-        });
-        row.addView(box, new LinearLayout.LayoutParams(dp(48), dp(56)));
-
-        LinearLayout txt = new LinearLayout(this);
-        txt.setOrientation(LinearLayout.VERTICAL);
-        txt.setPadding(0, 0, dp(8), 0);
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         TextView a = new TextView(this);
-        a.setText(r.label + (r.once ? " (pseudos vus 1 fois)" : "") + "  ·  " + r.items.size() + (r.items.size() > 1 ? " médias" : " média") + "  ✎");
-        a.setTextColor(on ? Ui.TEXT : Ui.MUTED);
-        a.setTextSize(16);
+        a.setText(r.label);
+        a.setTextColor(Ui.TEXT);
+        a.setTextSize(17);
         a.setTypeface(null, Typeface.BOLD);
         a.setSingleLine(true);
         a.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        a.setOnClickListener(v -> rowMenu(v, r));
-        txt.addView(a);
-        TextView b = new TextView(this);
-        b.setText(r.existing ? "→ dossier existant" : "→ nouveau dossier");
-        b.setTextColor(r.existing ? 0xFF6FD08C : Ui.MUTED);
-        b.setTextSize(12);
-        txt.addView(b);
-        TextView cf = new TextView(this);
-        cf.setText(r.conf >= 4f ? "● lecture sûre" : "● à vérifier");
-        cf.setTextColor(r.conf >= 4f ? 0xFF6FD08C : 0xFFE6A23C);
-        cf.setTextSize(12);
-        txt.addView(cf);
+        head.addView(a, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView n = new TextView(this);
+        n.setText(r.items.size() + (r.items.size() > 1 ? " médias" : " média") + (r.conf > 0 && r.conf < 4f ? " · à vérifier" : ""));
+        n.setTextColor(r.conf > 0 && r.conf < 4f ? 0xFFE6A23C : Ui.MUTED);
+        n.setTextSize(13);
+        head.addView(n);
+        TextView menu = new TextView(this);
+        menu.setText("⋮");
+        menu.setTextColor(Ui.MUTED);
+        menu.setTextSize(20);
+        menu.setPadding(dp(10), 0, dp(2), 0);
+        menu.setOnClickListener(v -> rowMenu(v, r));
+        head.addView(menu);
+        card.addView(head);
+
         LinearLayout strip = new LinearLayout(this);
-        strip.setOrientation(LinearLayout.HORIZONTAL);
-        strip.setPadding(0, dp(6), 0, 0);
-        for (int i = 0; i < Math.min(3, r.items.size()); i++) {
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(Ui.rect(this, Ui.BG, 6));
-            iv.setClipToOutline(true);
-            thumbs.load(r.items.get(i), iv);
-            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(52), dp(52));
-            ip.setMargins(0, 0, dp(6), 0);
-            strip.addView(iv, ip);
+        strip.setPadding(0, dp(8), 0, dp(8));
+        int shown = Math.min(4, r.items.size());
+        for (int i = 0; i < 4; i++) {
+            android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(0, dp(66), 1);
+            fp.setMargins(i == 0 ? 0 : dp(4), 0, 0, 0);
+            if (i < shown) {
+                ImageView iv = new ImageView(this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setBackground(Ui.rect(this, Ui.BG, 8));
+                iv.setClipToOutline(true);
+                thumbs.load(r.items.get(i), iv);
+                f.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                if (i == 3 && r.items.size() > 4) {
+                    TextView more = new TextView(this);
+                    more.setText("+" + (r.items.size() - 3));
+                    more.setTextColor(Color.WHITE);
+                    more.setTextSize(15);
+                    more.setTypeface(null, Typeface.BOLD);
+                    more.setGravity(Gravity.CENTER);
+                    more.setBackground(Ui.rect(this, 0x99000000, 8));
+                    f.addView(more, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                }
+            }
+            strip.addView(f, fp);
         }
-        if (r.items.size() > 3) {
-            TextView more = new TextView(this);
-            more.setText("+" + (r.items.size() - 3));
-            more.setTextColor(Ui.MUTED);
-            more.setTextSize(13);
-            more.setGravity(Gravity.CENTER);
-            strip.addView(more, new LinearLayout.LayoutParams(dp(40), dp(52)));
-        }
-        TextView chk = new TextView(this);
-        chk.setText("Vérifier ›");
-        chk.setTextColor(Ui.ACCENT);
-        chk.setTextSize(13);
-        chk.setGravity(Gravity.CENTER);
-        chk.setPadding(dp(6), 0, dp(6), 0);
-        strip.addView(chk, new LinearLayout.LayoutParams(-2, dp(52)));
-        strip.setOnClickListener(v -> openReview(r));
-        txt.addView(strip);
-        row.addView(txt, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(strip);
 
-        TextView dir = new TextView(this);
-        dir.setText("📁");
-        dir.setTextSize(20);
-        dir.setGravity(Gravity.CENTER);
-        dir.setBackground(Ui.rect(this, Ui.BG, 10));
-        dir.setOnClickListener(v -> chooseDest(r));
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(42), dp(38));
-        dlp.setMargins(0, 0, dp(6), 0);
-        row.addView(dir, dlp);
-
+        LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        TextView chip = new TextView(this);
+        String dn = new File(r.dest).getName();
+        chip.setText("→ " + dn + (r.existing ? "  (existe)" : "  (nouveau)") + "  ▾");
+        chip.setTextSize(13);
+        chip.setSingleLine(true);
+        chip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        chip.setTextColor(r.existing ? 0xFF085041 : Ui.TEXT);
+        chip.setBackground(Ui.rect(this, r.existing ? 0xFFE1F5EE : 0xFF2C313B, 16));
+        chip.setPadding(dp(12), dp(7), dp(12), dp(7));
+        chip.setOnClickListener(v -> chooseDest(r));
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
+        cp.setMargins(0, 0, dp(10), 0);
+        foot.addView(chip, cp);
         Button one = button("Ranger", true);
-        one.setTextSize(13);
-        one.setPadding(dp(12), 0, dp(12), 0);
+        one.setTextSize(14);
+        one.setPadding(dp(16), 0, dp(16), 0);
         one.setMinWidth(0);
         one.setMinimumWidth(0);
         one.setOnClickListener(v -> {
@@ -882,10 +877,13 @@ public class ScreenSortActivity extends Activity {
             l.add(r);
             doMove(l);
         });
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(-2, dp(38));
-        op.setMargins(0, 0, dp(10), 0);
-        row.addView(one, op);
-        return row;
+        foot.addView(one, new LinearLayout.LayoutParams(-2, dp(40)));
+        card.addView(foot);
+
+        LinearLayout wrap = new LinearLayout(this);   // marge entre les cartes
+        wrap.setPadding(0, 0, 0, dp(8));
+        wrap.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        return wrap;
     }
 
     private void openItems(List<MediaItem> items) {
@@ -1091,7 +1089,7 @@ public class ScreenSortActivity extends Activity {
             final List<MediaItem> chosen = new ArrayList<>();
             for (MediaItem m : items) if (sel.contains(m.path)) chosen.add(m);
             if (chosen.isEmpty()) return;
-            destDialog("Déplacer " + chosen.size() + (chosen.size() > 1 ? " médias" : " média") + " vers…", null, dir -> {
+            quickDest("Déplacer " + chosen.size() + (chosen.size() > 1 ? " médias" : " média") + " vers…", r.dest, dir -> {
                 Row nr = new Row();
                 nr.dest = dir.getAbsolutePath();
                 nr.label = dir.getName();
@@ -1221,7 +1219,136 @@ public class ScreenSortActivity extends Activity {
 
     /** Choisir où ranger une ligne : autre pseudo (fusion), dossier existant, nouveau dossier — avec recherche. */
     private void chooseDest(final Row r) {
-        destDialog("Ranger « " + r.label + " » dans…", r, dir -> setDest(r, dir.getAbsolutePath()));
+        quickDest("Ranger « " + r.label + " » dans…", r.dest, dir -> setDest(r, dir.getAbsolutePath()));
+    }
+
+    // ------------------------------------------------------------------ panneau « Déplacer vers… » (récents + recherche)
+
+    private static final String RECENT_DEST = "ss_recent_dest";
+
+    private List<String> recentDests() {
+        String s = getSharedPreferences("galerie", MODE_PRIVATE).getString(RECENT_DEST, "");
+        List<String> out = new ArrayList<>();
+        for (String p : s.split("\n")) if (!p.isEmpty() && !out.contains(p)) out.add(p);
+        return out;
+    }
+
+    private void pushRecentDest(String path) {
+        List<String> r = recentDests();
+        r.remove(path);
+        r.add(0, path);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < r.size() && i < 12; i++) sb.append(r.get(i)).append('\n');
+        getSharedPreferences("galerie", MODE_PRIVATE).edit().putString(RECENT_DEST, sb.toString()).apply();
+    }
+
+    /** Panneau en bas : pseudos/dossiers récents en un toucher, ou recherche (pseudos détectés + dossiers de la galerie). */
+    private void quickDest(String title, final String current, final DestCb cb) {
+        final android.app.Dialog d = new android.app.Dialog(this);
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Ui.rect(this, 0xFF1C1F25, 18));
+        box.setPadding(dp(16), dp(14), dp(16), dp(16));
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(Ui.TEXT);
+        t.setTextSize(17);
+        t.setTypeface(null, Typeface.BOLD);
+        box.addView(t);
+        final EditText q = new EditText(this);
+        q.setSingleLine(true);
+        q.setHint("🔍  Pseudo ou dossier…");
+        q.setHintTextColor(Ui.MUTED);
+        q.setTextColor(Ui.TEXT);
+        q.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        q.setBackground(Ui.rect(this, 0xFF262A31, 10));
+        q.setPadding(dp(12), dp(9), dp(12), dp(9));
+        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, -2);
+        ql.setMargins(0, dp(10), 0, dp(8));
+        box.addView(q, ql);
+        final TextView sec = new TextView(this);
+        sec.setTextColor(Ui.MUTED);
+        sec.setTextSize(12);
+        box.addView(sec);
+        final FlowLayout chips = new FlowLayout(this, dp(7));
+        ScrollView sc = new ScrollView(this);
+        sc.addView(chips);
+        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.30f)));
+
+        // noms préparés une fois
+        final List<String> paths = new ArrayList<>(), names = new ArrayList<>(), norms = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        if (result != null) for (Row o : result.rows) if (o.dest != null && seen.add(o.dest)) {
+            paths.add(o.dest); names.add(new File(o.dest).getName()); norms.add(SearchIndex.norm(new File(o.dest).getName()));
+        }
+        for (MediaRepo.Album al : MediaRepo.get().albums) if (seen.add(al.path) && !al.path.contains("/.Galerie-coffre")) {
+            paths.add(al.path); names.add(al.name); norms.add(SearchIndex.norm(al.name));
+        }
+        final DestCb pick = dir -> {
+            if (dir.getAbsolutePath().equals(sourceDir) && !allGallery) { toast("Choisissez un autre dossier que celui des captures"); return; }
+            d.dismiss();
+            cb.picked(dir);
+        };
+        final Runnable fill = () -> {
+            chips.removeAllViews();
+            String typed = q.getText().toString().trim();
+            String n = SearchIndex.norm(typed);
+            if (n.isEmpty()) {
+                sec.setText("Récents");
+                List<String> rec = recentDests();
+                for (String p : rec) if (!p.equals(current)) chips.addView(destChip(new File(p).getName(), false, v -> pick.picked(new File(p))));
+                if (rec.isEmpty()) sec.setText("Tapez un pseudo ou un nom de dossier");
+            } else {
+                sec.setText("Résultats");
+                boolean exact = false;
+                int c = 0;
+                for (int i = 0; i < paths.size() && c < 30; i++) {
+                    if (!norms.get(i).contains(n) || paths.get(i).equals(current)) continue;
+                    if (names.get(i).equalsIgnoreCase(typed)) exact = true;
+                    final String p = paths.get(i);
+                    chips.addView(destChip(names.get(i), new File(p).isDirectory(), v -> pick.picked(new File(p))));
+                    c++;
+                }
+                if (!exact && FileUtil.isValidName(typed)) {
+                    File base = new File(sourceDir != null ? sourceDir : android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES).getAbsolutePath());
+                    if (byName && !allGallery && base.getParentFile() != null) base = base.getParentFile();
+                    final File nf = new File(base, typed);
+                    chips.addView(destChip("+ Créer « " + typed + " »", false, v -> pick.picked(nf)));
+                }
+            }
+            chips.addView(destChip("📂 Parcourir…", false, v -> {
+                d.dismiss();
+                FolderPicker.show(this, new File(sourceDir != null ? sourceDir : "/storage/emulated/0"), "Choisir le dossier", cb::picked);
+            }));
+        };
+        q.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+            public void onTextChanged(CharSequence x, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable x) { h.removeCallbacks(fill); h.postDelayed(fill, 200); }
+        });
+        d.setOnDismissListener(x -> h.removeCallbacks(fill));
+        fill.run();
+        d.setContentView(box);
+        if (d.getWindow() != null) {
+            d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            d.getWindow().setGravity(Gravity.BOTTOM);
+            d.getWindow().setLayout(-1, -2);
+            d.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        d.show();
+    }
+
+    private TextView destChip(String text, boolean existing, View.OnClickListener click) {
+        TextView c = new TextView(this);
+        c.setText(text);
+        c.setTextSize(15);
+        c.setSingleLine(true);
+        c.setTextColor(existing ? 0xFF085041 : Ui.TEXT);
+        c.setBackground(Ui.rect(this, existing ? 0xFFE1F5EE : 0xFF2C313B, 18));
+        c.setPadding(dp(14), dp(8), dp(14), dp(8));
+        c.setOnClickListener(click);
+        return c;
     }
 
     private void destDialog(String title, final Row self, final DestCb cb) {
@@ -1469,6 +1596,9 @@ public class ScreenSortActivity extends Activity {
             }
             ScreenSort.renameInCache(app, oldPaths, newPaths);
             if (!oldPaths.isEmpty()) ScreenSort.saveLastMove(app, oldPaths, newPaths);
+            final List<String> usedDests = new ArrayList<>();
+            for (Row r : work) if (!usedDests.contains(r.dest)) usedDests.add(r.dest);
+            h.post(() -> { for (int k = usedDests.size() - 1; k >= 0; k--) pushRecentDest(usedDests.get(k)); });
             for (Row r : work) {
                 if (r.items.isEmpty()) continue;
                 MediaRepo.markRecentDest(app, r.dest);

@@ -462,3 +462,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v120
 - Trier par pseudo : ranger / déplacer marche aussi pendant que la lecture des captures tourne (avant : rien ne se passait, sans message). Si un rangement est déjà en cours : message « patientez ».
 - « Sans pseudo lisible » → « Voir » (ou les miniatures) ouvre le même écran que « Vérifier » : toucher = ouvrir l'image / la vidéo, appui long = sélectionner, « Déplacer… » vers le pseudo ou dossier cherché, « Écarter ».
+
+## v121
+- Trier par pseudo, nouvel écran : une carte par pseudo (nom, nombre de médias, 4 miniatures, pastille « → dossier (existe / nouveau) ▾ », bouton Ranger). Toucher la carte = voir et trier ; ⋮ ou appui long = renommer / ignorer. Plus de cases à cocher : « Tout ranger · N ».
+- « Déplacer vers… » / changer de dossier : panneau en bas avec les dossiers récents en un toucher, recherche instantanée (pseudos + dossiers de la galerie), « + Créer « … » », « 📂 Parcourir… ».
