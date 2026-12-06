@@ -248,7 +248,9 @@ public class SearchActivity extends Activity {
             if (sel.isEmpty()) return;
             KeywordRename.show(this, new ArrayList<>(sel), this::applyRename);
         });
-        for (View b : new View[]{selCount, upB, downB, words}) {
+        Button moveB = smallButton("📁", false);
+        moveB.setOnClickListener(v -> moveSelected());
+        for (View b : new View[]{selCount, upB, downB, words, moveB}) {
             if (b instanceof Button) { ((Button) b).setMinWidth(0); ((Button) b).setMinimumWidth(0); ((Button) b).setPadding(dp(4), 0, dp(4), 0); ((Button) b).setTextSize(13); }
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(44), 1);
             bp.setMargins(dp(3), 0, dp(3), 0);
@@ -379,7 +381,14 @@ public class SearchActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        SearchIndexService.listener = () -> h.post(this::updateIndexCard);
+        SearchIndexService.listener = () -> h.post(() -> {
+            updateIndexCard();
+            // Inspo : quand l'analyse avance / se termine, la liste se complète
+            if (lastQuery != null && isInspo(lastQuery) && sel.isEmpty()) {
+                SearchIndexService.State st = SearchIndexService.state;
+                if (st == null || !st.running || st.done % 100 == 0) search();
+            }
+        });
         updateIndexCard();
     }
 
@@ -535,6 +544,7 @@ public class SearchActivity extends Activity {
         }
         lastAction = this::search;
         lastQuery = q;
+        if (isInspo(q)) { inspoSearch(q); return; }
         final int t = ++token;
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche…");
@@ -572,6 +582,112 @@ public class SearchActivity extends Activity {
                 statusView.setVisibility(r.isEmpty() ? View.VISIBLE : View.GONE);
             });
         }, "recherche").start();
+    }
+
+    // ------------------------------------------------------------------ Inspo : médias sans personne
+
+    static boolean isInspo(String q) {
+        String n = SearchIndex.norm(q == null ? "" : q.trim());
+        return n.equals("inspo") || n.equals("inspi") || n.equals("inspiration") || n.equals("sans personne");
+    }
+
+    /** « inspo » : tous les médias sans personne, dans tous les dossiers. 👍 / 👎 affinent comme pour un mot. */
+    private void inspoSearch(final String q) {
+        final int t = ++token;
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        statusView.setText("Recherche des médias sans personne…");
+        statusView.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            final android.content.Context app = getApplicationContext();
+            List<MediaItem> found = HumanIndex.inspo(app, all);
+            final int todo = HumanIndex.todo(app, all).size();
+            ClipFeedback.Ex ex = ClipFeedback.get(app, q);
+            final List<SearchIndex.Hit> r = new ArrayList<>();
+            java.util.Set<String> in = new java.util.HashSet<>();
+            for (MediaItem m : all) if (ex.pos.contains(m.path)) { r.add(new SearchIndex.Hit(m, 90f, "👍 exemple")); in.add(m.path); }
+            for (MediaItem m : found) if (!ex.neg.contains(m.path) && in.add(m.path)) r.add(new SearchIndex.Hit(m, 50f, "sans personne"));
+            h.post(() -> {
+                if (t != token || isFinishing()) return;
+                hits.clear();
+                hits.addAll(r);
+                adapter.notifyDataSetChanged();
+                resultTitle.setText("INSPO · " + r.size() + " MÉDIA" + (r.size() > 1 ? "S" : "") + " SANS PERSONNE");
+                showFeedbackLine();
+                boolean running = SearchIndexService.isRunning();
+                if (todo > 0) {
+                    statusView.setText(running ? "Analyse en cours… la liste se complète toute seule"
+                            : "▶ " + todo + " médias pas encore regardés : touchez ici pour les regarder (rapide, en arrière-plan)");
+                    statusView.setTextColor(running ? Ui.MUTED : Ui.ACCENT);
+                    statusView.setOnClickListener(running ? null : v -> startInspoScan());
+                    statusView.setVisibility(View.VISIBLE);
+                } else {
+                    statusView.setOnClickListener(null);
+                    statusView.setTextColor(Ui.MUTED);
+                    statusView.setText(r.isEmpty() ? "Aucun média sans personne." : "");
+                    statusView.setVisibility(r.isEmpty() ? View.VISIBLE : View.GONE);
+                }
+            });
+        }, "inspo").start();
+    }
+
+    private void startInspoScan() {
+        if (SearchIndexService.isRunning()) { toast("Une analyse est déjà en cours"); return; }
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 78);
+        }
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {
+            final List<MediaItem> todo = HumanIndex.todo(getApplicationContext(), all);
+            h.post(() -> {
+                if (todo.isEmpty()) { toast("Tout est déjà regardé"); return; }
+                try {
+                    SearchIndexService.start(this, todo, true);
+                    toast("Inspo : " + todo.size() + " médias à regarder, en arrière-plan");
+                } catch (Throwable t) {
+                    toast("Impossible de lancer l'analyse");
+                }
+                h.postDelayed(this::updateIndexCard, 400);
+                h.postDelayed(this::search, 600);
+            });
+        }, "inspo-lancer").start();
+    }
+
+    // ------------------------------------------------------------------ déplacer la sélection
+
+    private void moveSelected() {
+        if (sel.isEmpty()) return;
+        final List<MediaItem> items = new ArrayList<>(sel);
+        File pics = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES);
+        FolderPicker.show(this, pics, "Déplacer " + items.size() + (items.size() > 1 ? " médias" : " média") + " vers…", dir -> {
+            statusView.setText("Déplacement…");
+            statusView.setVisibility(View.VISIBLE);
+            final List<String[]> moved = new ArrayList<>();
+            new Thread(() -> {
+                try {
+                    if (!dir.isDirectory()) dir.mkdirs();
+                    for (MediaItem m : items) {
+                        File src = new File(m.path);
+                        if (!src.exists() || dir.equals(src.getParentFile())) continue;
+                        File dst = FileUtil.uniqueFile(dir, src.getName());
+                        if (src.renameTo(dst) || FileUtil.copyThenDelete(src, dst)) moved.add(new String[]{src.getAbsolutePath(), dst.getAbsolutePath()});
+                    }
+                    List<String> o = new ArrayList<>(), n = new ArrayList<>();
+                    for (String[] p : moved) { o.add(p[0]); n.add(p[1]); }
+                    if (!o.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), o, n);   // analyses suivent
+                } catch (Throwable t) {
+                    CrashLog.note("Déplacer depuis la recherche : " + t);
+                }
+                h.post(() -> {
+                    FolderMerge.applyToRepo(this, MediaRepo.get(), moved, new ArrayList<>(), "");
+                    MediaRepo.get().dirty = true;
+                    sel.clear();
+                    refreshSel();
+                    toast(moved.size() + (moved.size() > 1 ? " médias déplacés" : " média déplacé") + " dans « " + dir.getName() + " »");
+                    if (lastAction != null) lastAction.run();
+                });
+            }, "deplacer").start();
+        });
     }
 
     // ------------------------------------------------------------------ images qui ressemblent

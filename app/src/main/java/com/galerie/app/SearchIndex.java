@@ -112,6 +112,7 @@ public final class SearchIndex {
                 for (int i = 0; i < o.size() && i < n.size(); i++) moved(app, o.get(i), n.get(i));
                 save(app);
                 ClipIndex.flush(app);
+                HumanIndex.save(app);
             } catch (Throwable ignored) { }
         }, "index-suivre").start();
     }
@@ -119,6 +120,7 @@ public final class SearchIndex {
     /** Après un renommage / déplacement : l'analyse suit le fichier. */
     public static synchronized void moved(Context c, String oldPath, String newPath) {
         ClipIndex.moved(c, oldPath, newPath);
+        HumanIndex.moved(c, oldPath, newPath);
         ClipFeedback.moved(c, oldPath, newPath);
         Map<String, Entry> idx = load(c);
         Entry e = idx.remove(oldPath);

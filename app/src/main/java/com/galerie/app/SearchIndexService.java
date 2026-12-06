@@ -57,6 +57,7 @@ public class SearchIndexService extends Service {
 
     public static volatile State state;
     public static volatile List<MediaItem> pendingItems;
+    public static volatile boolean pendingHumanOnly;   // Inspo : seulement « y a-t-il une personne ? » (rapide)
     public static volatile Listener listener;
 
     public static boolean isRunning() {
@@ -64,8 +65,11 @@ public class SearchIndexService extends Service {
         return s != null && s.running;
     }
 
-    public static void start(Context c, List<MediaItem> items) {
+    public static void start(Context c, List<MediaItem> items) { start(c, items, false); }
+
+    public static void start(Context c, List<MediaItem> items, boolean humanOnly) {
         pendingItems = new ArrayList<>(items);
+        pendingHumanOnly = humanOnly;
         Intent i = new Intent(c, SearchIndexService.class);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
@@ -139,6 +143,8 @@ public class SearchIndexService extends Service {
             final List<MediaItem> items = new ArrayList<>();
             List<MediaItem> pre = pendingItems;
             pendingItems = null;
+            final boolean humanOnly = pendingHumanOnly;
+            pendingHumanOnly = false;
             if (pre != null) items.addAll(pre);
             st.total = items.size();
             fire();
@@ -153,6 +159,19 @@ public class SearchIndexService extends Service {
                         if (i >= items.size()) break;
                         MediaItem m = items.get(i);
                         try {
+                            if (humanOnly) {   // Inspo : juste « personne ou pas »
+                                Bitmap b = loadBitmap(m, 512);
+                                if (b != null) {
+                                    try { HumanIndex.put(ctx, m.path, new File(m.path).lastModified(), HumanIndex.detect(b)); }
+                                    finally { b.recycle(); }
+                                }
+                                int dn = done.incrementAndGet();
+                                st.done = dn;
+                                if (dn % 5 == 0 || dn == items.size()) fire();
+                                if (dn % 20 == 0) notifyRun("Inspo… " + dn + " / " + items.size(), dn, items.size());
+                                if (dn % 200 == 0) HumanIndex.save(ctx);
+                                continue;
+                            }
                             if (labelers[wi] == null) {
                                 labelers[wi] = ImageLabeling.getClient(new ImageLabelerOptions.Builder().setConfidenceThreshold(0.6f).build());
                                 recs[wi] = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
@@ -166,12 +185,13 @@ public class SearchIndexService extends Service {
                         st.done = dn;
                         if (dn % 3 == 0 || dn == items.size()) fire();
                         if (dn % 10 == 0) notifyRun("Analyse… " + dn + " / " + items.size(), dn, items.size());
-                        if (dn % 50 == 0) { SearchIndex.save(ctx); ClipIndex.flush(ctx); }
+                        if (dn % 50 == 0) { SearchIndex.save(ctx); ClipIndex.flush(ctx); HumanIndex.save(ctx); }
                     }
                 }, "index-recherche-" + w);
                 ws[w].start();
             }
             for (Thread t : ws) t.join();
+            HumanIndex.save(ctx);
             SearchIndex.save(ctx);
             ClipIndex.flush(ctx);
         } catch (Throwable t) {
@@ -205,6 +225,7 @@ public class SearchIndexService extends Service {
             e.hash = SearchIndex.dhash(bmp);
             e.hasHash = true;
             e.colors = SearchIndex.colors(bmp);
+            try { HumanIndex.put(ctx, m.path, e.mtime, HumanIndex.detect(bmp)); } catch (Throwable ignored) { }
             // modèle mode (si choisi) : seulement la personne, fond grisé
             if (ClipModel.use(ctx)) {
                 Bitmap person = personOnly(bmp);
@@ -238,6 +259,26 @@ public class SearchIndexService extends Service {
                     .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build());
         }
         return segmenter;
+    }
+
+    /** Part de l'image couverte par une personne (0 à 1). */
+    static float personCoverage(Bitmap src) {
+        try {
+            float k = Math.min(1f, 384f / Math.max(src.getWidth(), src.getHeight()));
+            Bitmap s = k < 1f ? Bitmap.createScaledBitmap(src, Math.max(1, Math.round(src.getWidth() * k)),
+                    Math.max(1, Math.round(src.getHeight() * k)), true) : src;
+            SegmentationMask mask = Tasks.await(segmenter().process(InputImage.fromBitmap(s, 0)), 30, TimeUnit.SECONDS);
+            if (s != src) s.recycle();
+            int mw = mask.getWidth(), mh = mask.getHeight();
+            java.nio.ByteBuffer bb = mask.getBuffer();
+            bb.rewind();
+            java.nio.FloatBuffer fb = bb.asFloatBuffer();
+            int n = Math.min(mw * mh, fb.remaining()), fg = 0;
+            for (int i = 0; i < n; i++) if (fb.get(i) > 0.6f) fg++;
+            return n == 0 ? 0f : (float) fg / n;
+        } catch (Throwable t) {
+            return 0f;
+        }
     }
 
     /**

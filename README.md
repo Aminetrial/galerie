@@ -480,3 +480,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v125
 - « Regrouper les petits dossiers » : choix de 1 à 9 médias (ou moins).
+
+## v126
+- Inspo : taper « inspo » dans Rechercher dans les images (ou Réglages → « Inspo : médias sans personne ») affiche tous les médias de tous les dossiers sans aucune personne. Détection sur le téléphone (silhouette + étiquettes), mémorisée ; « ▶ N médias pas encore regardés » lance une analyse rapide en arrière-plan, la liste se complète toute seule. 👍 / 👎 affinent ; la nouvelle analyse complète note aussi la présence de personnes.
+- Rechercher dans les images : bouton 📁 dans la barre de sélection pour déplacer les médias choisis vers un dossier (les analyses suivent).
