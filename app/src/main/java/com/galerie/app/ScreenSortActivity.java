@@ -918,6 +918,7 @@ public class ScreenSortActivity extends Activity {
         final List<MediaItem> items = new ArrayList<>(r.items);
         final Set<String> drop = new HashSet<>();
         final Set<String> sel = new HashSet<>();
+        final boolean[] selMode = {false};   // bouton « Sélectionner » : toucher = cocher
         final android.app.Dialog dlg = new android.app.Dialog(this, android.R.style.Theme_Material_NoActionBar);
 
         LinearLayout root = new LinearLayout(this);
@@ -946,6 +947,13 @@ public class ScreenSortActivity extends Activity {
         sub.setTextSize(12);
         tt.addView(sub);
         top.addView(tt, new LinearLayout.LayoutParams(0, -2, 1));
+        final TextView selBtn = new TextView(this);
+        selBtn.setTextSize(15);
+        selBtn.setTypeface(null, Typeface.BOLD);
+        selBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(-2, -2);
+        sbl.setMargins(0, 0, dp(10), 0);
+        top.addView(selBtn, sbl);
         root.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
 
         final TextView hint = new TextView(this);
@@ -1011,7 +1019,7 @@ public class ScreenSortActivity extends Activity {
                 f.setOnClickListener(v -> {
                     int at = vh.getBindingAdapterPosition();
                     if (at < 0) return;
-                    if (!sel.isEmpty()) {                   // en sélection : toucher = cocher / décocher
+                    if (selMode[0] || !sel.isEmpty()) {     // en sélection : toucher = cocher / décocher
                         if (!sel.remove(m.path)) sel.add(m.path);
                         notifyItemChanged(at);
                         update[0].run();
@@ -1028,6 +1036,7 @@ public class ScreenSortActivity extends Activity {
                 f.setOnLongClickListener(v -> {
                     int at = vh.getBindingAdapterPosition();
                     if (at < 0) return true;
+                    selMode[0] = true;
                     if (!sel.remove(m.path)) sel.add(m.path);
                     v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
                     notifyItemChanged(at);
@@ -1043,43 +1052,63 @@ public class ScreenSortActivity extends Activity {
         root.addView(rv, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout bottom = new LinearLayout(this);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setBackgroundColor(Ui.BAR);
-        bottom.setPadding(dp(12), dp(8), dp(12), dp(8));
+        bottom.setPadding(dp(12), dp(8), dp(12), dp(10));
         info.setTextColor(Ui.TEXT);
         info.setTextSize(14);
-        bottom.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(46));
-        bp.setMargins(dp(6), 0, 0, 0);
-        bottom.addView(dropSel, bp);
-        bottom.addView(moveSel, bp);
-        bottom.addView(go, new LinearLayout.LayoutParams(-2, dp(46)));
+        info.setPadding(dp(2), 0, 0, dp(6));
+        bottom.addView(info);
+        LinearLayout btns = new LinearLayout(this);
+        final Button pickBtn = button("Choisir des médias", false);
+        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(48), 1);
+        b1.setMargins(0, 0, dp(8), 0);
+        btns.addView(pickBtn, b1);
+        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(48), 1);
+        b2.setMargins(0, 0, dp(8), 0);
+        btns.addView(dropSel, b2);
+        btns.addView(moveSel, new LinearLayout.LayoutParams(0, dp(48), 1));
+        btns.addView(go, new LinearLayout.LayoutParams(0, dp(48), 1));
+        bottom.addView(btns);
         root.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
 
         update[0] = () -> {
             int keep = 0;
             for (MediaItem m : items) if (!drop.contains(m.path)) keep++;
-            boolean selecting = !sel.isEmpty();
+            boolean selecting = selMode[0] || !sel.isEmpty();
+            selBtn.setText(selecting ? "Terminé" : "Sélectionner");
+            selBtn.setTextColor(selecting ? 0xFF0F1115 : Ui.ACCENT);
+            selBtn.setBackground(Ui.rect(ScreenSortActivity.this, selecting ? Ui.ACCENT : 0x00000000, 18));
             if (selecting) {
-                info.setText(sel.size() + " sélectionné(s)");
-                hint.setText("Toucher = cocher / décocher · Déplacer = choisir un pseudo ou un dossier (recherche)");
+                info.setText(sel.isEmpty() ? "Touchez les médias à déplacer ou à écarter" : sel.size() + " sélectionné(s)");
+                hint.setText("Toucher = cocher / décocher");
             } else {
-                info.setText(keep + " à ranger" + (drop.isEmpty() ? "" : " · " + drop.size() + " écarté(s)"));
-                hint.setText("Toucher = ouvrir · appui long = sélectionner (puis déplacer ou écarter)");
+                String dn = r.dest == null ? null : new File(r.dest).getName();
+                info.setText(keep + " à ranger" + (dn != null ? " dans « " + dn + " »" : "") + (drop.isEmpty() ? "" : " · " + drop.size() + " écarté(s)"));
+                hint.setText("Toucher = ouvrir en grand · « Sélectionner » pour en déplacer certains ailleurs");
             }
-            dropSel.setText("Écarter");
-            moveSel.setText("Déplacer…");
+            dropSel.setText(sel.isEmpty() ? "Écarter" : "Écarter " + sel.size());
+            moveSel.setText(sel.isEmpty() ? "Déplacer vers…" : "Déplacer " + sel.size() + " vers…");
+            dropSel.setAlpha(sel.isEmpty() ? 0.5f : 1f);
+            moveSel.setAlpha(sel.isEmpty() ? 0.5f : 1f);
             dropSel.setVisibility(selecting ? View.VISIBLE : View.GONE);
             moveSel.setVisibility(selecting ? View.VISIBLE : View.GONE);
+            pickBtn.setVisibility(selecting ? View.GONE : View.VISIBLE);
             go.setVisibility(selecting || r.dest == null ? View.GONE : View.VISIBLE);   // « sans pseudo » : pas de dossier prévu
-            go.setText(keep > 0 ? "Ranger " + keep : "Fermer");
+            go.setText(keep > 0 ? "Ranger les " + keep : "Fermer");
         };
+        final Runnable enterSel = () -> { selMode[0] = true; ad.notifyDataSetChanged(); update[0].run(); };
+        final Runnable leaveSel = () -> { selMode[0] = false; sel.clear(); ad.notifyDataSetChanged(); update[0].run(); };
+        selBtn.setOnClickListener(v -> { if (selMode[0] || !sel.isEmpty()) leaveSel.run(); else enterSel.run(); });
+        pickBtn.setOnClickListener(v -> enterSel.run());
         update[0].run();
 
         // Écarter la sélection (✕ : reste à sa place) ; re-sélectionner un écarté puis Écarter = le remettre
         dropSel.setOnClickListener(v -> {
+            if (sel.isEmpty()) { toast("Touchez d'abord les médias à écarter"); return; }
             for (String p : sel) { if (!drop.remove(p)) drop.add(p); }
             sel.clear();
+            selMode[0] = false;
             ad.notifyDataSetChanged();
             update[0].run();
         });
@@ -1088,7 +1117,7 @@ public class ScreenSortActivity extends Activity {
             if (moving) { toast("Un rangement est en cours, patientez"); return; }
             final List<MediaItem> chosen = new ArrayList<>();
             for (MediaItem m : items) if (sel.contains(m.path)) chosen.add(m);
-            if (chosen.isEmpty()) return;
+            if (chosen.isEmpty()) { toast("Touchez d'abord les médias à déplacer"); return; }
             quickDest("Déplacer " + chosen.size() + (chosen.size() > 1 ? " médias" : " média") + " vers…", r.dest, dir -> {
                 Row nr = new Row();
                 nr.dest = dir.getAbsolutePath();
@@ -1097,6 +1126,7 @@ public class ScreenSortActivity extends Activity {
                 nr.chosen = true;
                 nr.items.addAll(chosen);
                 for (MediaItem m : chosen) { items.remove(m); sel.remove(m.path); drop.remove(m.path); }
+                selMode[0] = false;
                 ad.notifyDataSetChanged();
                 update[0].run();
                 List<Row> l = new ArrayList<>();
@@ -1116,8 +1146,9 @@ public class ScreenSortActivity extends Activity {
             if (!moving2[0] && !moving) compute();   // sinon le rangement recalcule la liste à la fin
         });
         dlg.setOnKeyListener((d, code, ev) -> {      // retour : quitte d'abord la sélection
-            if (code == android.view.KeyEvent.KEYCODE_BACK && ev.getAction() == android.view.KeyEvent.ACTION_UP && !sel.isEmpty()) {
+            if (code == android.view.KeyEvent.KEYCODE_BACK && ev.getAction() == android.view.KeyEvent.ACTION_UP && (selMode[0] || !sel.isEmpty())) {
                 sel.clear();
+                selMode[0] = false;
                 ad.notifyDataSetChanged();
                 update[0].run();
                 return true;
@@ -1242,85 +1273,187 @@ public class ScreenSortActivity extends Activity {
         getSharedPreferences("galerie", MODE_PRIVATE).edit().putString(RECENT_DEST, sb.toString()).apply();
     }
 
-    /** Panneau en bas : pseudos/dossiers récents en un toucher, ou recherche (pseudos détectés + dossiers de la galerie). */
+    private static final class DestTile {
+        String name, path, sub;
+        MediaItem cover;
+        String icon;          // « ➕ » / « 📂 » pour les tuiles spéciales
+        Runnable action;
+    }
+
+    /**
+     * Panneau « Déplacer vers… » façon galerie : les dossiers en vignettes (miniature, nom, nombre),
+     * récents d'abord, recherche en haut, « Créer » et « Parcourir ».
+     */
     private void quickDest(String title, final String current, final DestCb cb) {
         final android.app.Dialog d = new android.app.Dialog(this);
         d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(Ui.rect(this, 0xFF1C1F25, 18));
-        box.setPadding(dp(16), dp(14), dp(16), dp(16));
+        box.setPadding(dp(12), dp(14), dp(12), dp(12));
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextColor(Ui.TEXT);
         t.setTextSize(17);
         t.setTypeface(null, Typeface.BOLD);
+        t.setPadding(dp(4), 0, 0, 0);
         box.addView(t);
         final EditText q = new EditText(this);
         q.setSingleLine(true);
-        q.setHint("🔍  Pseudo ou dossier…");
+        q.setHint("🔍  Chercher un pseudo ou un dossier…");
         q.setHintTextColor(Ui.MUTED);
         q.setTextColor(Ui.TEXT);
         q.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         q.setBackground(Ui.rect(this, 0xFF262A31, 10));
         q.setPadding(dp(12), dp(9), dp(12), dp(9));
         LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, -2);
-        ql.setMargins(0, dp(10), 0, dp(8));
+        ql.setMargins(0, dp(10), 0, dp(6));
         box.addView(q, ql);
         final TextView sec = new TextView(this);
         sec.setTextColor(Ui.MUTED);
         sec.setTextSize(12);
+        sec.setPadding(dp(4), dp(2), 0, dp(4));
         box.addView(sec);
-        final FlowLayout chips = new FlowLayout(this, dp(7));
-        ScrollView sc = new ScrollView(this);
-        sc.addView(chips);
-        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.30f)));
 
-        // noms préparés une fois
-        final List<String> paths = new ArrayList<>(), names = new ArrayList<>(), norms = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        if (result != null) for (Row o : result.rows) if (o.dest != null && seen.add(o.dest)) {
-            paths.add(o.dest); names.add(new File(o.dest).getName()); norms.add(SearchIndex.norm(new File(o.dest).getName()));
-        }
-        for (MediaRepo.Album al : MediaRepo.get().albums) if (seen.add(al.path) && !al.path.contains("/.Galerie-coffre")) {
-            paths.add(al.path); names.add(al.name); norms.add(SearchIndex.norm(al.name));
-        }
+        final int cols = 3;
+        final int tileW = (getResources().getDisplayMetrics().widthPixels - dp(24)) / cols;
+        final List<DestTile> tiles = new ArrayList<>();
+        final androidx.recyclerview.widget.RecyclerView rv = new androidx.recyclerview.widget.RecyclerView(this);
+        rv.setLayoutManager(new androidx.recyclerview.widget.GridLayoutManager(this, cols));
+        final androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder> ad =
+                new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            @Override
+            public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int type) {
+                LinearLayout cell = new LinearLayout(ScreenSortActivity.this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(4), dp(4), dp(4), dp(6));
+                cell.setLayoutParams(new android.view.ViewGroup.LayoutParams(-1, -2));
+                android.widget.FrameLayout f = new android.widget.FrameLayout(ScreenSortActivity.this);
+                ImageView iv = new ImageView(ScreenSortActivity.this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setBackground(Ui.rect(ScreenSortActivity.this, 0xFF2C313B, 10));
+                iv.setClipToOutline(true);
+                f.addView(iv, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                TextView ic = new TextView(ScreenSortActivity.this);
+                ic.setTextSize(30);
+                ic.setGravity(Gravity.CENTER);
+                f.addView(ic, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                cell.addView(f, new LinearLayout.LayoutParams(-1, tileW - dp(8)));
+                TextView nm = new TextView(ScreenSortActivity.this);
+                nm.setTextColor(Ui.TEXT);
+                nm.setTextSize(13);
+                nm.setSingleLine(true);
+                nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                nm.setPadding(dp(2), dp(4), 0, 0);
+                cell.addView(nm);
+                TextView sb = new TextView(ScreenSortActivity.this);
+                sb.setTextColor(Ui.MUTED);
+                sb.setTextSize(11);
+                sb.setSingleLine(true);
+                sb.setPadding(dp(2), 0, 0, 0);
+                cell.addView(sb);
+                return new androidx.recyclerview.widget.RecyclerView.ViewHolder(cell) { };
+            }
+
+            @Override
+            public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder vh, int pos) {
+                final DestTile dt = tiles.get(pos);
+                LinearLayout cell = (LinearLayout) vh.itemView;
+                android.widget.FrameLayout f = (android.widget.FrameLayout) cell.getChildAt(0);
+                ImageView iv = (ImageView) f.getChildAt(0);
+                TextView ic = (TextView) f.getChildAt(1);
+                if (dt.cover != null) { thumbs.load(dt.cover, iv); ic.setText(""); }
+                else { iv.setImageDrawable(null); iv.setTag(null); ic.setText(dt.icon != null ? dt.icon : "📁"); }
+                ((TextView) cell.getChildAt(1)).setText(dt.name);
+                ((TextView) cell.getChildAt(2)).setText(dt.sub == null ? "" : dt.sub);
+                cell.setOnClickListener(v -> dt.action.run());
+            }
+
+            @Override
+            public int getItemCount() { return tiles.size(); }
+        };
+        rv.setAdapter(ad);
+        box.addView(rv, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.50f)));
+
+        // tous les dossiers possibles, préparés une fois (pseudos détectés + dossiers de la galerie)
+        final List<DestTile> allTiles = new ArrayList<>();
+        final java.util.Map<String, DestTile> byPath = new HashMap<>();
+        final List<String> norms = new ArrayList<>();
         final DestCb pick = dir -> {
             if (dir.getAbsolutePath().equals(sourceDir) && !allGallery) { toast("Choisissez un autre dossier que celui des captures"); return; }
             d.dismiss();
             cb.picked(dir);
         };
+        List<MediaRepo.Album> albs = new ArrayList<>(MediaRepo.get().albums);
+        Collections.sort(albs, (x, y) -> y.items.size() - x.items.size());
+        for (MediaRepo.Album al : albs) {
+            if (al.path.contains("/.Galerie-coffre") || al.path.equals(current)) continue;
+            DestTile dt = new DestTile();
+            dt.name = al.name;
+            dt.path = al.path;
+            dt.cover = al.cover();
+            dt.sub = al.items.size() + (al.items.size() > 1 ? " médias" : " média");
+            dt.action = () -> pick.picked(new File(dt.path));
+            allTiles.add(dt);
+            byPath.put(dt.path, dt);
+        }
+        if (result != null) for (Row o : result.rows) {
+            if (o.dest == null || byPath.containsKey(o.dest) || o.dest.equals(current)) continue;
+            DestTile dt = new DestTile();
+            dt.name = new File(o.dest).getName();
+            dt.path = o.dest;
+            dt.cover = o.items.isEmpty() ? null : o.items.get(0);
+            dt.sub = "nouveau dossier";
+            dt.action = () -> pick.picked(new File(dt.path));
+            allTiles.add(dt);
+            byPath.put(dt.path, dt);
+        }
+        for (DestTile dt : allTiles) norms.add(SearchIndex.norm(dt.name));
+        final DestTile browse = new DestTile();
+        browse.name = "Parcourir…";
+        browse.icon = "📂";
+        browse.sub = "n'importe où";
+        browse.action = () -> {
+            d.dismiss();
+            FolderPicker.show(this, new File(sourceDir != null ? sourceDir : "/storage/emulated/0"), "Choisir le dossier", cb::picked);
+        };
+
         final Runnable fill = () -> {
-            chips.removeAllViews();
+            tiles.clear();
             String typed = q.getText().toString().trim();
             String n = SearchIndex.norm(typed);
             if (n.isEmpty()) {
-                sec.setText("Récents");
                 List<String> rec = recentDests();
-                for (String p : rec) if (!p.equals(current)) chips.addView(destChip(new File(p).getName(), false, v -> pick.picked(new File(p))));
-                if (rec.isEmpty()) sec.setText("Tapez un pseudo ou un nom de dossier");
-            } else {
-                sec.setText("Résultats");
-                boolean exact = false;
-                int c = 0;
-                for (int i = 0; i < paths.size() && c < 30; i++) {
-                    if (!norms.get(i).contains(n) || paths.get(i).equals(current)) continue;
-                    if (names.get(i).equalsIgnoreCase(typed)) exact = true;
-                    final String p = paths.get(i);
-                    chips.addView(destChip(names.get(i), new File(p).isDirectory(), v -> pick.picked(new File(p))));
-                    c++;
+                int r0 = 0;
+                for (String p : rec) {
+                    DestTile dt = byPath.get(p);
+                    if (dt != null && r0 < 6) { tiles.add(dt); r0++; }
                 }
+                sec.setText(r0 > 0 ? "Récents, puis tous les dossiers" : "Tous les dossiers (les plus remplis d'abord)");
+                for (DestTile dt : allTiles) if (!tiles.contains(dt) && tiles.size() < 300) tiles.add(dt);
+            } else {
+                boolean exact = false;
+                for (int i = 0; i < allTiles.size() && tiles.size() < 120; i++) {
+                    if (!norms.get(i).contains(n)) continue;
+                    if (allTiles.get(i).name.equalsIgnoreCase(typed)) exact = true;
+                    tiles.add(allTiles.get(i));
+                }
+                sec.setText(tiles.isEmpty() ? "Aucun dossier ne contient « " + typed + " »" : tiles.size() + " dossier(s)");
                 if (!exact && FileUtil.isValidName(typed)) {
                     File base = new File(sourceDir != null ? sourceDir : android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES).getAbsolutePath());
                     if (byName && !allGallery && base.getParentFile() != null) base = base.getParentFile();
                     final File nf = new File(base, typed);
-                    chips.addView(destChip("+ Créer « " + typed + " »", false, v -> pick.picked(nf)));
+                    DestTile cr = new DestTile();
+                    cr.name = "Créer « " + typed + " »";
+                    cr.icon = "➕";
+                    cr.sub = "nouveau dossier";
+                    cr.action = () -> pick.picked(nf);
+                    tiles.add(0, cr);
                 }
             }
-            chips.addView(destChip("📂 Parcourir…", false, v -> {
-                d.dismiss();
-                FolderPicker.show(this, new File(sourceDir != null ? sourceDir : "/storage/emulated/0"), "Choisir le dossier", cb::picked);
-            }));
+            tiles.add(browse);
+            ad.notifyDataSetChanged();
+            rv.scrollToPosition(0);
         };
         q.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence x, int a, int b, int c) {}

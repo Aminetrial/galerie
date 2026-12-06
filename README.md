@@ -466,3 +466,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v121
 - Trier par pseudo, nouvel écran : une carte par pseudo (nom, nombre de médias, 4 miniatures, pastille « → dossier (existe / nouveau) ▾ », bouton Ranger). Toucher la carte = voir et trier ; ⋮ ou appui long = renommer / ignorer. Plus de cases à cocher : « Tout ranger · N ».
 - « Déplacer vers… » / changer de dossier : panneau en bas avec les dossiers récents en un toucher, recherche instantanée (pseudos + dossiers de la galerie), « + Créer « … » », « 📂 Parcourir… ».
+
+## v122
+- « Vérifier » : bouton « Sélectionner » en haut (plus besoin de deviner l'appui long). En bas : « Choisir des médias » / « Ranger les N » ; en sélection : « Écarter N » / « Déplacer N vers… ». Retour ou « Terminé » = quitter la sélection.
+- « Déplacer vers… » façon galerie : grille de dossiers avec miniature, nom et nombre de médias (récents d'abord, puis les plus remplis), recherche en haut, tuiles « ➕ Créer « … » » et « 📂 Parcourir… ».
