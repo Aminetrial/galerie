@@ -2071,11 +2071,13 @@ public class MainActivity extends Activity {
     /** Liste les dossiers qui ne contiennent qu'un média et propose de tous les réunir dans un même dossier. */
     /** Choix du seuil : dossiers de 1, 2, 3 ou 4 médias (ou moins). */
     private void regroupSingles() {
-        final String[] labels = {"1 seul média", "2 médias ou moins", "3 médias ou moins", "4 médias ou moins"};
+        final String[] labels = new String[9];   // 1 à 9 médias
+        labels[0] = "1 seul média";
+        for (int k = 2; k <= 9; k++) labels[k - 1] = k + " médias ou moins";
         int last = prefs().getInt("regroup_max", 1);
         new AlertDialog.Builder(this)
                 .setTitle("Regrouper les petits dossiers")
-                .setSingleChoiceItems(labels, Math.max(0, Math.min(3, last - 1)), (d, w) -> {
+                .setSingleChoiceItems(labels, Math.max(0, Math.min(8, last - 1)), (d, w) -> {
                     d.dismiss();
                     prefs().edit().putInt("regroup_max", w + 1).apply();
                     regroupSmall(w + 1);
@@ -2251,7 +2253,7 @@ public class MainActivity extends Activity {
             if (!t.isDirectory()) t.mkdirs();
             int i = 0;
             for (MediaRepo.Album al : work) {
-                for (MediaItem m : new ArrayList<>(al.items)) {   // tous les médias du dossier (1 à 4)
+                for (MediaItem m : new ArrayList<>(al.items)) {   // tous les médias du dossier
                     File src = new File(m.path);
                     if (src.exists()) {
                         File dst = FileUtil.uniqueFile(t, src.getName());
@@ -2898,7 +2900,7 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, DuplicatesActivity.class)));
         actionRow("Fusionner des dossiers", "Cochez les dossiers que vous voulez réunir, voyez leur contenu, puis fusionnez. Les dossiers aux noms proches (même début ou même fin sur 5 lettres, ou ressemblance de 75 %) sont proposés en haut.",
                 this::showSimilarFolders);
-        actionRow("Regrouper les petits dossiers", "Dossiers de 1, 2, 3 ou 4 médias (au choix) réunis dans un même dossier (« Divers » par défaut, ou un dossier existant). Épinglés et dossiers d'applis jamais touchés ; vous décochez ceux à garder.",
+        actionRow("Regrouper les petits dossiers", "Dossiers de 1 à 9 médias (au choix) réunis dans un même dossier (« Divers » par défaut, ou un dossier existant). Épinglés et dossiers d'applis jamais touchés ; vous décochez ceux à garder.",
                 this::regroupSingles);
         actionRow("Renommer selon le dossier « pseudo (00001) »", "Tous vos dossiers de pseudos : chaque média prend le nom de son dossier (amine (00001)_plage.jpg, mots-clés gardés). Les dossiers d'applis (DownAll, WhatsApp, Instagram, Snap, Screen…, Camera, Download…) et les dossiers épinglés ne sont pas touchés. Aperçu et cases à décocher avant.",
                 this::renameAllPseudoFolders);

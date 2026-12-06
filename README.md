@@ -477,3 +477,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v124
 - Réglages → Dossiers → « Regrouper les petits dossiers » : on choisit 1, 2, 3 ou 4 médias (ou moins) ; tous les médias de ces dossiers vont dans « Divers » (ou un dossier choisi). Dossiers épinglés, dossiers d'applis (Camera, WhatsApp, Screenshots…) et Divers lui-même jamais proposés. Nombre de médias affiché par dossier ; miniature = voir tout le dossier. Les analyses de recherche suivent les fichiers.
+
+## v125
+- « Regrouper les petits dossiers » : choix de 1 à 9 médias (ou moins).
