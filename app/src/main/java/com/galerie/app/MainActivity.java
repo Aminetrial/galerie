@@ -2069,13 +2069,32 @@ public class MainActivity extends Activity {
     // ================================================================== dossiers à 1 seul média
 
     /** Liste les dossiers qui ne contiennent qu'un média et propose de tous les réunir dans un même dossier. */
+    /** Choix du seuil : dossiers de 1, 2, 3 ou 4 médias (ou moins). */
     private void regroupSingles() {
+        final String[] labels = {"1 seul média", "2 médias ou moins", "3 médias ou moins", "4 médias ou moins"};
+        int last = prefs().getInt("regroup_max", 1);
+        new AlertDialog.Builder(this)
+                .setTitle("Regrouper les petits dossiers")
+                .setSingleChoiceItems(labels, Math.max(0, Math.min(3, last - 1)), (d, w) -> {
+                    d.dismiss();
+                    prefs().edit().putInt("regroup_max", w + 1).apply();
+                    regroupSmall(w + 1);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void regroupSmall(final int max) {
+        final File diversDir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "Divers");
         final List<MediaRepo.Album> singles = new ArrayList<>();
         for (MediaRepo.Album al : repo.albums) {
-            if (al.items.size() != 1 || al.path.contains("/.Galerie-coffre")) continue;
+            if (al.items.isEmpty() || al.items.size() > max || al.path.contains("/.Galerie-coffre")) continue;
+            if (Pins.is(this, al.path)) continue;                         // épinglés : jamais
+            if (isAppFolder(al.path, al.name)) continue;                  // Camera, WhatsApp, Screenshots… : jamais
+            if (al.path.equals(diversDir.getAbsolutePath())) continue;    // le dossier Divers lui-même
             singles.add(al);
         }
-        if (singles.isEmpty()) { toast("Aucun dossier avec un seul média"); return; }
+        if (singles.isEmpty()) { toast("Aucun dossier de " + max + (max > 1 ? " médias ou moins" : " média")); return; }
         Collections.sort(singles, (x, y) -> x.name.compareToIgnoreCase(y.name));
         final Set<String> off = new HashSet<>();
         final String[] targetPath = { null }; // null = nouveau dossier dans Images
@@ -2084,7 +2103,8 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(4), dp(18), 0);
         TextView expl = new TextView(this);
-        expl.setText("Ces dossiers n'ont qu'une photo ou vidéo. Les cochés seront vidés dans un seul dossier, puis supprimés s'ils sont vides.");
+        expl.setText((max == 1 ? "Ces dossiers n'ont qu'une photo ou vidéo." : "Ces dossiers ont " + max + " médias ou moins.")
+                + " Les cochés seront vidés dans un seul dossier, puis supprimés s'ils sont vides. Épinglés et dossiers d'applis (Camera, WhatsApp, Screenshots…) ne sont jamais proposés.");
         expl.setTextColor(Ui.MUTED);
         expl.setTextSize(13);
         box.addView(expl);
@@ -2154,7 +2174,7 @@ public class MainActivity extends Activity {
             ip.setMargins(dp(4), 0, dp(10), 0);
             row.addView(iv, ip);
             TextView nm = new TextView(this);
-            nm.setText(al.name);
+            nm.setText(al.name + "  ·  " + al.items.size());
             nm.setTextColor(Ui.TEXT);
             nm.setTextSize(15);
             nm.setSingleLine(true);
@@ -2164,9 +2184,9 @@ public class MainActivity extends Activity {
                 if (!off.remove(al.path)) off.add(al.path);
                 update[0].run();
             });
-            iv.setOnClickListener(v -> {           // miniature = voir le média
+            iv.setOnClickListener(v -> {           // miniature = voir les médias du dossier
                 ArrayList<String> ps = new ArrayList<>();
-                ps.add(al.cover().path);
+                for (MediaItem x : al.items) ps.add(x.path);
                 ViewerActivity.sPaths = ps;
                 Intent it = new Intent(this, ViewerActivity.class);
                 it.putExtra("index", 0);
@@ -2180,7 +2200,7 @@ public class MainActivity extends Activity {
         box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.42f)));
 
         final AlertDialog d = new AlertDialog.Builder(this)
-                .setTitle("Dossiers à 1 seul média (" + singles.size() + ")")
+                .setTitle((max == 1 ? "Dossiers à 1 seul média (" : "Dossiers de " + max + " médias ou moins (") + singles.size() + ")")
                 .setView(box)
                 .setPositiveButton("Regrouper", null)
                 .setNegativeButton("Annuler", null)
@@ -2231,8 +2251,7 @@ public class MainActivity extends Activity {
             if (!t.isDirectory()) t.mkdirs();
             int i = 0;
             for (MediaRepo.Album al : work) {
-                MediaItem m = al.cover();
-                if (m != null) {
+                for (MediaItem m : new ArrayList<>(al.items)) {   // tous les médias du dossier (1 à 4)
                     File src = new File(m.path);
                     if (src.exists()) {
                         File dst = FileUtil.uniqueFile(t, src.getName());
@@ -2245,6 +2264,9 @@ public class MainActivity extends Activity {
                 if (i % 5 == 0 || i == work.size()) tick.accept(i);
             }
             Regroup.record(getApplicationContext(), moved); // pour pouvoir tout remettre en dossiers plus tard
+            List<String> o = new ArrayList<>(), n = new ArrayList<>();
+            for (String[] p : moved) { o.add(p[0]); n.add(p[1]); }
+            if (!o.isEmpty()) ScreenSort.renameInCache(getApplicationContext(), o, n);   // analyses et pseudos lus suivent les fichiers
         }, () -> {
             FolderMerge.applyToRepo(this, repo, moved, sources, target);
             MediaRepo.markRecentDest(this, target);
@@ -2876,7 +2898,7 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, DuplicatesActivity.class)));
         actionRow("Fusionner des dossiers", "Cochez les dossiers que vous voulez réunir, voyez leur contenu, puis fusionnez. Les dossiers aux noms proches (même début ou même fin sur 5 lettres, ou ressemblance de 75 %) sont proposés en haut.",
                 this::showSimilarFolders);
-        actionRow("Regrouper les dossiers à 1 seul média", "Trouve les dossiers qui ne contiennent qu'une photo ou vidéo et les réunit dans un même dossier (« Divers » par défaut, ou un dossier existant). Vous décochez ceux à garder.",
+        actionRow("Regrouper les petits dossiers", "Dossiers de 1, 2, 3 ou 4 médias (au choix) réunis dans un même dossier (« Divers » par défaut, ou un dossier existant). Épinglés et dossiers d'applis jamais touchés ; vous décochez ceux à garder.",
                 this::regroupSingles);
         actionRow("Renommer selon le dossier « pseudo (00001) »", "Tous vos dossiers de pseudos : chaque média prend le nom de son dossier (amine (00001)_plage.jpg, mots-clés gardés). Les dossiers d'applis (DownAll, WhatsApp, Instagram, Snap, Screen…, Camera, Download…) et les dossiers épinglés ne sont pas touchés. Aperçu et cases à décocher avant.",
                 this::renameAllPseudoFolders);

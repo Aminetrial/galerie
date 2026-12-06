@@ -474,3 +474,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v123
 - Fluidité : grille principale plus fluide (taille fixe, plus de cases gardées en mémoire au défilement). « Trier par pseudo » ne recalcule plus toute la liste à chaque retour (visionneuse…) si la galerie n'a pas changé : position gardée, retour instantané. Le suivi de l'analyse « Rechercher dans les images » après un renommage se fait entièrement en arrière-plan (plus de petit gel).
 - Stabilité : une erreur pendant un rangement ou une annulation ne ferme plus l'appli (message, liste recalculée, erreur notée dans le Journal de diagnostic). Index de recherche protégé contre les accès simultanés.
+
+## v124
+- Réglages → Dossiers → « Regrouper les petits dossiers » : on choisit 1, 2, 3 ou 4 médias (ou moins) ; tous les médias de ces dossiers vont dans « Divers » (ou un dossier choisi). Dossiers épinglés, dossiers d'applis (Camera, WhatsApp, Screenshots…) et Divers lui-même jamais proposés. Nombre de médias affiché par dossier ; miniature = voir tout le dossier. Les analyses de recherche suivent les fichiers.
