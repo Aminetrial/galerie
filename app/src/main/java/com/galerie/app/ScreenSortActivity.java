@@ -76,6 +76,7 @@ public class ScreenSortActivity extends Activity {
     private Result result;
     private int computeToken = 0;
     private String rowFilter = "";
+    private int computedVersion = -1;      // version de la galerie au dernier calcul
     private int rowLimit = 40;             // lignes affichées (le reste avec « Afficher plus »)
     private boolean byName = false;        // pseudo pris dans le nom des fichiers (photos + vidéos), sans lecture
     private boolean customSource = false;
@@ -259,8 +260,8 @@ public class ScreenSortActivity extends Activity {
         if (isRunning()) {
             recomputeAfterRun = true;
             renderProgress();
-        } else {
-            compute();
+        } else if (result == null || MediaRepo.get().version != computedVersion) {
+            compute();   // la galerie a changé (ou premier affichage) ; sinon on garde la liste et sa position
         }
     }
 
@@ -454,6 +455,7 @@ public class ScreenSortActivity extends Activity {
                     MediaRepo.get().dirty = true;
                 }
                 result = fr;
+                computedVersion = MediaRepo.get().version;
                 showResults();
             });
         }, "tri-liste").start();
@@ -1673,6 +1675,25 @@ public class ScreenSortActivity extends Activity {
                 .show();
     }
 
+    /** Une erreur pendant un rangement ne ferme plus l'appli : message, état remis à zéro, liste recalculée. */
+    private Runnable safe(final Runnable body) {
+        return () -> {
+            try {
+                body.run();
+            } catch (Throwable t) {
+                try { CrashLog.note("Trier par pseudo : " + android.util.Log.getStackTraceString(t)); } catch (Throwable ignored) { }
+                h.post(() -> {
+                    moving = false;
+                    progress.setIndeterminate(false);
+                    progress.setVisibility(View.GONE);
+                    toast("Erreur pendant le rangement (" + t.getClass().getSimpleName() + "). Rien n'est supprimé ; la liste est recalculée.");
+                    MediaRepo.get().dirty = true;
+                    compute();
+                });
+            }
+        };
+    }
+
     private void doMove(final List<Row> work) {
         if (moving) { toast("Un rangement est déjà en cours, patientez"); return; }
         moving = true;
@@ -1682,7 +1703,7 @@ public class ScreenSortActivity extends Activity {
         final android.content.Context app = getApplicationContext();
         final boolean renum = getSharedPreferences("galerie", MODE_PRIVATE).getBoolean("ss_renum", true);
         final List<String> knownWords = KeywordRename.words(this);
-        new Thread(() -> {
+        new Thread(safe(() -> {
             final List<MediaItem> moved = new ArrayList<>();
             final List<String> oldPaths = new ArrayList<>();
             final List<String> newPaths = new ArrayList<>();
@@ -1769,7 +1790,7 @@ public class ScreenSortActivity extends Activity {
                 }
                 compute();
             });
-        }, "rangement").start();
+        }), "rangement").start();
     }
 
     /** Annule le dernier rangement : chaque capture revient à son emplacement d'origine. */
@@ -1810,7 +1831,7 @@ public class ScreenSortActivity extends Activity {
         progress.setIndeterminate(true);
         statusView.setText("Annulation…");
         final android.content.Context app = getApplicationContext();
-        new Thread(() -> {
+        new Thread(safe(() -> {
             final List<String> fromNew = new ArrayList<>();
             final List<String> toOld = new ArrayList<>();
             int failed = 0;
@@ -1849,6 +1870,6 @@ public class ScreenSortActivity extends Activity {
                         + (fFailed > 0 ? " · " + fFailed + " impossible(s)" : ""));
                 compute();
             });
-        }, "annulation").start();
+        }), "annulation").start();
     }
 }

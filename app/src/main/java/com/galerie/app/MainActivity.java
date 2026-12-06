@@ -550,6 +550,10 @@ public class MainActivity extends Activity {
         rv.setPadding(dp(4), 0, dp(4), dp(8));
         rv.setClipToPadding(false);
         rv.setItemAnimator(null);
+        rv.setHasFixedSize(true);               // défilement plus fluide : la grille ne se re-mesure pas à chaque image
+        rv.setItemViewCacheSize(30);
+        rv.getRecycledViewPool().setMaxRecycledViews(T_MEDIA, 60);
+        rv.getRecycledViewPool().setMaxRecycledViews(T_ALBUM, 30);
         setupDragSelect();
         content.addView(rv, new FrameLayout.LayoutParams(-1, -1));
 

@@ -104,15 +104,20 @@ public final class SearchIndex {
     /** Plusieurs renommages / déplacements d'un coup : l'analyse (et le modèle mode) suit chaque fichier, puis on enregistre. */
     public static void movedAll(final Context c, List<String> olds, List<String> news) {
         if (olds == null || news == null || olds.isEmpty()) return;
-        for (int i = 0; i < olds.size() && i < news.size(); i++) moved(c, olds.get(i), news.get(i));
+        final List<String> o = new ArrayList<>(olds), n = new ArrayList<>(news);
         final Context app = c.getApplicationContext();
+        // tout en arrière-plan : charger l'index peut prendre du temps, l'écran ne doit pas se figer
         new Thread(() -> {
-            try { save(app); ClipIndex.flush(app); } catch (Throwable ignored) { }
+            try {
+                for (int i = 0; i < o.size() && i < n.size(); i++) moved(app, o.get(i), n.get(i));
+                save(app);
+                ClipIndex.flush(app);
+            } catch (Throwable ignored) { }
         }, "index-suivre").start();
     }
 
     /** Après un renommage / déplacement : l'analyse suit le fichier. */
-    public static void moved(Context c, String oldPath, String newPath) {
+    public static synchronized void moved(Context c, String oldPath, String newPath) {
         ClipIndex.moved(c, oldPath, newPath);
         ClipFeedback.moved(c, oldPath, newPath);
         Map<String, Entry> idx = load(c);

@@ -470,3 +470,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v122
 - « Vérifier » : bouton « Sélectionner » en haut (plus besoin de deviner l'appui long). En bas : « Choisir des médias » / « Ranger les N » ; en sélection : « Écarter N » / « Déplacer N vers… ». Retour ou « Terminé » = quitter la sélection.
 - « Déplacer vers… » façon galerie : grille de dossiers avec miniature, nom et nombre de médias (récents d'abord, puis les plus remplis), recherche en haut, tuiles « ➕ Créer « … » » et « 📂 Parcourir… ».
+
+## v123
+- Fluidité : grille principale plus fluide (taille fixe, plus de cases gardées en mémoire au défilement). « Trier par pseudo » ne recalcule plus toute la liste à chaque retour (visionneuse…) si la galerie n'a pas changé : position gardée, retour instantané. Le suivi de l'analyse « Rechercher dans les images » après un renommage se fait entièrement en arrière-plan (plus de petit gel).
+- Stabilité : une erreur pendant un rangement ou une annulation ne ferme plus l'appli (message, liste recalculée, erreur notée dans le Journal de diagnostic). Index de recherche protégé contre les accès simultanés.
