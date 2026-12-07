@@ -536,3 +536,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Bouton 🔄 à côté de la recherche :
   - sans mot : liste de vos mots-clés écrits dans les noms (avec leur nombre), toucher = chercher ;
   - avec un mot : « Actualiser » — propose d'analyser les images qui manquent, puis relance la recherche toute seule à la fin (vos 🏷 / 👍 / 👎 / 🧠 appliqués à toute la galerie) ; ou « Juste actualiser ».
+
+## v139
+- Rechercher dans les images : le bouton 👍 devient « 🏷 + mot » : le mot cherché est ajouté directement au nom des images choisies (« amine (00004).jpg » → « amine (00004)_plage.jpg », numéro et autres mots gardés). Elles deviennent des exemples permanents pour ce mot (en tête, 🧠 apprentissage, liste 🔄), le mot rejoint votre liste de mots-clés, et un ancien 👎 sur elles est retiré.

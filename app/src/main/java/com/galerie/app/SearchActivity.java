@@ -271,8 +271,8 @@ public class SearchActivity extends Activity {
             for (SearchIndex.Hit x : hits) sel.add(x.item);
             refreshSel();
         });
-        upB = smallButton("👍 Bon", false);
-        upB.setOnClickListener(v -> markSelected(true));
+        upB = smallButton("🏷 Mot", false);
+        upB.setOnClickListener(v -> tagSelected());   // 👍 remplacé : le mot cherché est ajouté au nom des fichiers
         downB = smallButton("👎 Pas ça", false);
         downB.setOnClickListener(v -> markSelected(false));
         Button words = smallButton("🏷 Mots", true);
@@ -332,6 +332,46 @@ public class SearchActivity extends Activity {
         return b;
     }
 
+    /** Les mots de la recherche, propres, prêts à mettre dans un nom de fichier. */
+    private List<String> queryWords() {
+        List<String> out = new ArrayList<>();
+        if (lastQuery == null) return out;
+        for (String w : lastQuery.trim().split("\\s+")) {
+            String c = KeywordRename.clean(w);
+            if (!c.isEmpty() && !out.contains(c)) out.add(c);
+        }
+        return out;
+    }
+
+    /**
+     * « 🏷 + mot » : le mot cherché est ajouté au nom des images choisies (amine (00004) → amine (00004)_plage).
+     * Elles deviennent des exemples permanents (🏷) pour ce mot, visibles partout, et le 🧠 en tient compte.
+     */
+    private void tagSelected() {
+        final List<String> words = queryWords();
+        if (words.isEmpty() || sel.isEmpty()) { toast("Faites d'abord une recherche par mot"); return; }
+        List<String> known = KeywordRename.words(this);
+        boolean changed = false;
+        for (String w : words) {
+            boolean has = false;
+            for (String k : known) if (k.equalsIgnoreCase(w)) { has = true; break; }
+            if (!has && known.size() < KeywordRename.MAX_WORDS) { known.add(w); changed = true; }
+        }
+        if (changed) KeywordRename.saveWords(this, known);   // le mot rejoint votre liste de mots-clés
+        List<MediaItem> items = new ArrayList<>(sel);
+        List<String> paths = new ArrayList<>();
+        for (MediaItem m : items) paths.add(m.path);
+        ClipFeedback.unmark(this, lastQuery, paths);          // plus un « pas ça »
+        List<String[]> plan = KeywordRename.planAppend(items, words, known);
+        if (plan.isEmpty()) {
+            toast("Déjà nommées avec « " + android.text.TextUtils.join(" ", words) + " »");
+            sel.clear();
+            refreshSel();
+            return;
+        }
+        applyRename(plan);
+    }
+
     /** 👍 bon exemple / 👎 pas ça, pour la recherche en cours. */
     private void markSelected(boolean good) {
         if (lastQuery == null || sel.isEmpty()) { toast("Faites d'abord une recherche par mot"); return; }
@@ -365,7 +405,7 @@ public class SearchActivity extends Activity {
                 .append(lo.removed > 0 ? ", " + lo.removed + " écartées" : "");
         else if (lo != null && lo.nPos < 2 && DinoModel.available(this)) sb.append(sb.length() > 0 ? " · " : "").append("🧠 2 👍 minimum pour apprendre");
         if (ex.pos.isEmpty() && ex.neg.isEmpty()) {
-            fbView.setText((sb.length() > 0 ? sb + "\n" : "") + "Appui long → 👍 Bon (remonte ses semblables) / 👎 Pas ça (masque ses semblables)");
+            fbView.setText((sb.length() > 0 ? sb + "\n" : "") + "Appui long → 🏷 + mot (ajoute le mot au nom : exemple permanent) / 👎 Pas ça (masque ses semblables)");
             fbView.setTextColor(sb.length() > 0 ? Ui.ACCENT : Ui.MUTED);
         } else {
             fbView.setText(sb + "   (toucher pour oublier)");
@@ -378,6 +418,10 @@ public class SearchActivity extends Activity {
         adapter.notifyDataSetChanged();
         selBar.setVisibility(sel.isEmpty() ? View.GONE : View.VISIBLE);
         upB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
+        if (lastQuery != null) {
+            String w = lastQuery.trim();
+            upB.setText("🏷 + " + (w.length() > 10 ? w.substring(0, 9) + "…" : w));
+        }
         downB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
         selCount.setText(sel.size() + " ✓ · Tout");
         if (wordsB != null) {
