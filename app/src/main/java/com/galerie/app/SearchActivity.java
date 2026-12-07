@@ -328,7 +328,8 @@ public class SearchActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         if (ro != null && ro.keyword != null && ro.keywordFiles > 0) sb.append("🏷 ").append(ro.keywordFiles).append(" fichier(s) « ").append(ro.keyword).append(" » en tête · ");
         if (!ex.pos.isEmpty()) sb.append(ex.pos.size()).append(" 👍");
-        if (ro != null && ro.addedSimilar > 0) sb.append(" (+").append(ro.addedSimilar).append(" semblables)");
+        if (ro != null && ro.addedSimilar > 0) sb.append(" (+").append(ro.addedSimilar).append(" semblables")
+                .append(ro.moreSimilar > 0 ? ", " + ro.moreSimilar + " en attente" : "").append(")");
         if (!ex.pos.isEmpty() || (ro != null && ro.addedSimilar > 0)) sb.append(" · ");
         if (!ex.neg.isEmpty()) sb.append(ex.neg.size()).append(" 👎");
         if (ro != null && ro.hiddenSimilar > 0) sb.append(" (+").append(ro.hiddenSimilar).append(" semblables masqués)");
@@ -595,16 +596,19 @@ public class SearchActivity extends Activity {
         statusView.setVisibility(View.VISIBLE);
         new Thread(() -> {
             final List<SearchIndex.Hit> r;
+            int clipN = -1;
             if (clip()) {
                 prepareClip();
                 // Mode (IA) : uniquement le modèle mode (+ vos mots-clés comme références), rien des autres IA
                 r = ClipSearch.search(getApplicationContext(), q, all);
+                clipN = ClipIndex.load(getApplicationContext()).size();   // combien d'images le mode IA connaît
             } else {
                 // vos exemples : 🏷 mot-clé et 👍 en tête (+ semblables), 👎 et semblables masqués
                 Refine.Out ro = Refine.apply(getApplicationContext(), q, SearchIndex.search(getApplicationContext(), q, all), all);
                 r = ro.hits;
                 lastRefine = ro;
             }
+            final int fClipN = clipN, allN = all.size();
             h.post(() -> {
                 if (t != token || isFinishing()) return;
                 hits.clear();
@@ -612,10 +616,14 @@ public class SearchActivity extends Activity {
                 adapter.notifyDataSetChanged();
                 resultTitle.setText(r.size() + (r.size() > 1 ? " RÉSULTATS" : " RÉSULTAT") + " POUR « " + q.toUpperCase() + " »");
                 showFeedbackLine();
-                statusView.setText(r.isEmpty()
+                String msg = r.isEmpty()
                         ? "Rien trouvé. Essayez un autre mot, ou en anglais. Les images pas encore analysées ne sont pas cherchées."
-                        : "");
-                statusView.setVisibility(r.isEmpty() ? View.VISIBLE : View.GONE);
+                        : "";
+                if (fClipN >= 0 && fClipN < allN * 0.8f)   // mode IA : il ne cherche que dans les images analysées en mode
+                    msg = "Mode IA : il ne connaît que " + fClipN + " / " + allN + " images (celles analysées en mode). ▶ Analyser (📁 Dossiers) pour plus de résultats."
+                            + (r.isEmpty() ? "" : "");
+                statusView.setText(msg);
+                statusView.setVisibility(msg.isEmpty() ? View.GONE : View.VISIBLE);
             });
         }, "recherche").start();
     }

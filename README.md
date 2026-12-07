@@ -498,3 +498,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v129
 - Vérifier ses exemples : toucher la ligne des exemples → « 👍 Voir les bons exemples », « 👎 Voir les pas ça », « 🙈 Voir les semblables masqués », « Oublier tout ». Dans ces listes : appui long → changer 👍/👎 ou « ✕ Retirer » ; pour un masqué, 👍 pour le garder. Retour (ou toucher la ligne) = revenir aux résultats.
+
+## v130
+- Rapide : les « semblables » ne se basent plus sur des étiquettes vagues (texte, écran, police…) ; il faut presque la même image, ou au moins 2 contenus précis en commun. Ajouts plafonnés (60). Fini le « tout et n'importe quoi ».
+- Mode IA : un 👎 masque seulement les images vraiment proches de CE 👎 (et plus proches de lui que de vos 👍) ; plus de pénalité « moyenne » qui faisait disparaître presque tout. Message si le mode IA ne connaît qu'une partie des images.
+
+## v131
+- Semblables ajoutés : ce sont maintenant les 60 PLUS ressemblants (avant : les 60 premiers trouvés). Quand vous en marquez 👍/👎, les suivants prennent leur place ; la ligne d'exemples indique combien sont « en attente ».

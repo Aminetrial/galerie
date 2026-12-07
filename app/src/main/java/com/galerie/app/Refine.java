@@ -24,7 +24,7 @@ public final class Refine {
 
     public static final class Out {
         public final List<SearchIndex.Hit> hits = new ArrayList<>();
-        public int hiddenSimilar, addedSimilar, keywordFiles;
+        public int hiddenSimilar, addedSimilar, keywordFiles, moreSimilar;   // moreSimilar = semblables en attente (au-delà de 60)
         public final List<MediaItem> hidden = new ArrayList<>();   // semblables à un 👎, masqués
         public String keyword;
     }
@@ -37,8 +37,14 @@ public final class Refine {
         Map<String, Float> colors;   // couleur → part
     }
 
-    private static final float NEG_T = 0.82f, POS_ADD_T = 0.86f;
-    private static final int MAX_REFS = 150;
+    private static final float NEG_T = 0.84f, POS_ADD_T = 0.90f;
+    private static final int MAX_REFS = 150, MAX_ADDED = 60;
+
+    /** Étiquettes trop vagues pour dire que deux images se ressemblent (presque toutes les captures les ont). */
+    private static final Set<String> VAGUE = new HashSet<>(java.util.Arrays.asList(
+            "text", "font", "poster", "screenshot", "document", "paper", "pattern", "rectangle", "circle", "line",
+            "material", "event", "fun", "room", "darkness", "night", "light", "lighting", "space", "design", "art",
+            "brand", "logo", "number", "symbol", "graphics", "illustration", "cool", "musical instrument", "web page"));
 
     public static Out apply(Context c, String query, List<SearchIndex.Hit> base, List<MediaItem> all) {
         Out out = new Out();
@@ -93,8 +99,10 @@ public final class Refine {
             rest.add(new SearchIndex.Hit(h.item, h.score + 4f * sp, sp >= POS_ADD_T ? "≈ 👍" : h.why));
         }
 
-        // 3) images très semblables aux 👍 / 🏷 mais absentes des résultats : ajoutées
+        // 3) images très semblables aux 👍 / 🏷 mais absentes des résultats : les 60 PLUS ressemblantes sont ajoutées
+        //    (dès que vous en marquez, les suivantes prennent leur place à la recherche d'après)
         if (!pos.isEmpty()) {
+            List<SearchIndex.Hit> cand = new ArrayList<>();
             for (MediaItem m : all) {
                 if (shown.contains(m.path) || ex.neg.contains(m.path) || m.path.contains("/.Galerie-coffre")) continue;
                 Feat f = feat(m.path, idx, hum);
@@ -102,10 +110,18 @@ public final class Refine {
                 float sp = maxSim(f, pos);
                 if (sp < POS_ADD_T) continue;
                 if (maxSim(f, neg) > sp) continue;
-                shown.add(m.path);
-                rest.add(new SearchIndex.Hit(m, 2f + 4f * sp, "≈ 👍"));
+                cand.add(new SearchIndex.Hit(m, 2f + 4f * sp, "≈ 👍"));
+            }
+            Collections.sort(cand, (x, y) -> {
+                int c0 = Float.compare(y.score, x.score);
+                return c0 != 0 ? c0 : Long.compare(y.item.date, x.item.date);
+            });
+            for (int i = 0; i < cand.size() && i < MAX_ADDED; i++) {
+                rest.add(cand.get(i));
+                shown.add(cand.get(i).item.path);
                 out.addedSimilar++;
             }
+            out.moreSimilar = Math.max(0, cand.size() - MAX_ADDED);
         }
         Collections.sort(rest, (a, b) -> {
             int s = Float.compare(b.score, a.score);
@@ -137,9 +153,17 @@ public final class Refine {
         for (String part : s.split(",")) {
             int k = part.lastIndexOf(':');
             if (k <= 0) continue;
-            try { m.put(part.substring(0, k).trim(), Float.parseFloat(part.substring(k + 1))); } catch (NumberFormatException ignored) { }
+            String name = part.substring(0, k).trim();
+            if (VAGUE.contains(name)) continue;
+            try { m.put(name, Float.parseFloat(part.substring(k + 1))); } catch (NumberFormatException ignored) { }
         }
         return m;
+    }
+
+    private static int shared(Map<String, Float> a, Map<String, Float> b) {
+        int n = 0;
+        for (String k : a.keySet()) if (b.containsKey(k)) n++;
+        return n;
     }
 
     private static float cos(Map<String, Float> a, Map<String, Float> b) {
@@ -157,13 +181,14 @@ public final class Refine {
     /** 0 à 1 : 1 = presque la même image. */
     static float sim(Feat a, Feat b) {
         float s = 0f;
-        if (a.hasHash && b.hasHash) {
+        if (a.hasHash && b.hasHash) {   // presque la même image / même scène
             int d = Long.bitCount(a.hash ^ b.hash);
-            s = d <= 6 ? 1f : d <= 10 ? 0.93f : d <= 14 ? 0.85f : d <= 18 ? 0.7f : 0f;
+            s = d <= 6 ? 1f : d <= 10 ? 0.93f : d <= 14 ? 0.8f : 0f;
         }
-        if (a.labels != null && b.labels != null && !a.labels.isEmpty() && !b.labels.isEmpty()) {
+        // même contenu : seulement avec assez d'étiquettes précises en commun (pas « texte », « écran »…)
+        if (a.labels != null && b.labels != null && a.labels.size() >= 2 && b.labels.size() >= 2 && shared(a.labels, b.labels) >= 2) {
             float content = 0.75f * cos(a.labels, b.labels) + 0.25f * cos(a.colors, b.colors);
-            s = Math.max(s, content * 0.97f);
+            s = Math.max(s, content * 0.95f);
         }
         return s;
     }

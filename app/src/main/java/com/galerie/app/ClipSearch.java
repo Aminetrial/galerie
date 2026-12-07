@@ -246,16 +246,17 @@ public final class ClipSearch {
             for (int k = 0; k < ClipModel.DIM && k < r.v.length; k++) centroid[k] += r.v[k] / (127f * 4f);
         }
         normalizeInPlace(centroid);
-        float[] negC = null;
-        List<byte[]> negVecs = new ArrayList<>();
+        List<byte[]> negVecs = new ArrayList<>(), posVecs = new ArrayList<>();
         for (String np : fb.neg) {
             ClipIndex.Rec r = emb.get(np);
-            if (r == null) continue;
-            if (negC == null) negC = new float[ClipModel.DIM];
-            for (int k = 0; k < ClipModel.DIM && k < r.v.length; k++) negC[k] += r.v[k] / (127f * 4f);
-            if (negVecs.size() < 40) negVecs.add(r.v);
+            if (r != null && negVecs.size() < 80) negVecs.add(r.v);
         }
-        normalizeInPlace(negC);
+        for (MediaItem m : all) {
+            if (posVecs.size() >= 80) break;
+            if (!fb.pos.contains(m.path) && !named.contains(m)) continue;
+            ClipIndex.Rec r = emb.get(m.path);
+            if (r != null) posVecs.add(r.v);
+        }
 
         // 2) la phrase (ce qui est porté) et ce qu'il faut écarter (texte, mur, déco… de cette couleur)
         float[] pos = meanText(c, prompts(query));
@@ -273,22 +274,23 @@ public final class ClipSearch {
             ClipIndex.Rec r = emb.get(m.path);
             if (r == null) continue;
             if (personQuery && !ClipIndex.person(r)) continue;          // vêtement / couleur : il faut une personne
-            boolean nearNeg = false;                                     // quasi-copie d'un 👎 : écartée aussi
-            for (byte[] nv : negVecs) if (dotBytes(nv, r.v) >= 0.88f) { nearNeg = true; break; }
-            if (nearNeg) continue;
+            // 👎 : on compare à l'exemple le PLUS PROCHE (pas à une moyenne) ; masquée seulement si elle
+            // ressemble nettement à un 👎 et plus qu'à n'importe lequel de vos 👍
+            float nn = 0f, np = 0f;
+            for (byte[] nv : negVecs) nn = Math.max(nn, dotBytes(nv, r.v));
+            for (byte[] pv : posVecs) np = Math.max(np, dotBytes(pv, r.v));
+            if (nn >= 0.86f && nn > np + 0.02f) continue;
             float t = pos == null ? 0 : ClipModel.dot(pos, r.v);
             float neg = 0;
             for (float[] ng : negs) neg = Math.max(neg, ClipModel.dot(ng, r.v));
             float score = t - 0.5f * Math.max(0f, neg - 0.15f);
             float ref = centroid == null ? 0 : ClipModel.dot(centroid, r.v);
-            float bad = negC == null ? 0 : ClipModel.dot(negC, r.v);
             boolean ok = (pos != null && t >= 0.17f && score > 0.12f) || (centroid != null && ref >= 0.62f);
             if (!ok) continue;
             float z = score / 0.30f, rz = ref / 0.85f;
             float s = centroid != null ? 0.4f * z + 0.6f * rz : z;
-            // ressemble à vos 👎 : descend, et disparaît si ça leur ressemble plus qu'à vos exemples
-            s -= 1.2f * Math.max(0f, (bad - 0.55f) / 0.2f);
-            if (negC != null && bad >= 0.75f && bad > Math.max(ref, 0.62f)) continue;
+            // proche d'un 👎 (sans être masquée) : descend un peu
+            if (nn > np) s -= 1.5f * Math.max(0f, nn - 0.78f);
             if (s <= 0.2f) continue;
             String why = centroid != null && rz > z ? "comme vos exemples" : "mode IA " + Math.round(t * 100);
             out.add(new SearchIndex.Hit(m, s, why));
