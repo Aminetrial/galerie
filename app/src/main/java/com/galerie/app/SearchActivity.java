@@ -65,7 +65,8 @@ public class SearchActivity extends Activity {
     private volatile Refine.Out lastRefine;    // pour la ligne « exemples » (masqués / ajoutés / mot-clé)   // pour relancer la recherche après un renommage
     private String lastQuery;      // recherche par mot en cours (pour 👍 / 👎)
     private TextView fbView;
-    private Button upB, downB;
+    private Button upB, downB, wordsB;
+    private int viewMode = 0;   // 0 = résultats ; 1 = voir les 👍 ; 2 = voir les 👎 ; 3 = voir les semblables masqués
     private final java.util.LinkedHashSet<MediaItem> sel = new java.util.LinkedHashSet<>();
     private LinearLayout selBar;
     private TextView selCount;
@@ -200,10 +201,26 @@ public class SearchActivity extends Activity {
         fbView.setVisibility(View.GONE);
         fbView.setOnClickListener(v -> {
             if (lastQuery == null) return;
+            if (viewMode != 0) { viewMode = 0; sel.clear(); search(); return; }   // revenir aux résultats
+            ClipFeedback.Ex ex = ClipFeedback.get(this, lastQuery);
+            Refine.Out ro = lastRefine;
+            int hid = ro == null ? 0 : ro.hidden.size();
+            String[] items = {
+                    "👍 Voir les bons exemples (" + ex.pos.size() + ")",
+                    "👎 Voir les « pas ça » (" + ex.neg.size() + ")",
+                    "🙈 Voir les semblables masqués (" + hid + ")",
+                    "Oublier tous les exemples de « " + lastQuery + " »"};
             new android.app.AlertDialog.Builder(this)
-                    .setMessage("Oublier les exemples 👍 / 👎 donnés pour « " + lastQuery + " » ?")
-                    .setPositiveButton("Oublier", (d, w) -> { ClipFeedback.reset(this, lastQuery); search(); })
-                    .setNegativeButton("Annuler", null)
+                    .setTitle("Exemples pour « " + lastQuery + " »")
+                    .setItems(items, (d, w) -> {
+                        if (w == 3) {
+                            new android.app.AlertDialog.Builder(this)
+                                    .setMessage("Oublier les exemples 👍 / 👎 donnés pour « " + lastQuery + " » ?")
+                                    .setPositiveButton("Oublier", (d2, w2) -> { ClipFeedback.reset(this, lastQuery); search(); })
+                                    .setNegativeButton("Annuler", null)
+                                    .show();
+                        } else showExamples(w + 1);
+                    })
                     .show();
         });
         head.addView(fbView);
@@ -245,8 +262,18 @@ public class SearchActivity extends Activity {
         downB = smallButton("👎 Pas ça", false);
         downB.setOnClickListener(v -> markSelected(false));
         Button words = smallButton("🏷 Mots", true);
+        wordsB = words;
         words.setOnClickListener(v -> {
             if (sel.isEmpty()) return;
+            if (viewMode == 1 || viewMode == 2) {   // voir les exemples : « Retirer » = ni 👍 ni 👎
+                List<String> ps = new ArrayList<>();
+                for (MediaItem m : sel) ps.add(m.path);
+                ClipFeedback.unmark(this, lastQuery, ps);
+                toast(ps.size() + " retiré(s) des exemples");
+                sel.clear();
+                showExamples(viewMode);
+                return;
+            }
             KeywordRename.show(this, new ArrayList<>(sel), this::applyRename);
         });
         Button moveB = smallButton("📁", false);
@@ -290,7 +317,8 @@ public class SearchActivity extends Activity {
         toast(paths.size() + (good ? " bon(s) exemple(s) 👍 : leurs semblables remontent" : " écarté(s) 👎 : leurs semblables sont masqués aussi") + " pour « " + lastQuery + " »");
         sel.clear();
         refreshSel();
-        search();
+        if (viewMode == 1 || viewMode == 2) showExamples(viewMode);   // on reste sur la liste qu'on vérifie
+        else search();
     }
 
     private void showFeedbackLine() {
@@ -320,11 +348,16 @@ public class SearchActivity extends Activity {
         upB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
         downB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
         selCount.setText(sel.size() + " ✓ · Tout");
+        if (wordsB != null) {
+            wordsB.setText(viewMode == 1 || viewMode == 2 ? "✕ Retirer" : "🏷 Mots");
+            wordsB.setVisibility(viewMode == 3 ? View.GONE : View.VISIBLE);
+        }
     }
 
     @Override
     public void onBackPressed() {
         if (!sel.isEmpty()) { sel.clear(); refreshSel(); return; }
+        if (viewMode != 0) { viewMode = 0; search(); return; }
         super.onBackPressed();
     }
 
@@ -393,7 +426,7 @@ public class SearchActivity extends Activity {
         SearchIndexService.listener = () -> h.post(() -> {
             updateIndexCard();
             // Inspo : quand l'analyse avance / se termine, la liste se complète
-            if (lastQuery != null && isInspo(lastQuery) && sel.isEmpty()) {
+            if (lastQuery != null && isInspo(lastQuery) && sel.isEmpty() && viewMode == 0) {
                 SearchIndexService.State st = SearchIndexService.state;
                 if (st == null || !st.running || st.done % 100 == 0) search();
             }
@@ -540,6 +573,7 @@ public class SearchActivity extends Activity {
     private final Runnable runSearch = this::search;
 
     private void search() {
+        viewMode = 0;
         final String q = query.getText().toString().trim();
         similarLabel = null;
         if (q.isEmpty()) {
@@ -584,6 +618,39 @@ public class SearchActivity extends Activity {
                 statusView.setVisibility(r.isEmpty() ? View.VISIBLE : View.GONE);
             });
         }, "recherche").start();
+    }
+
+    // ------------------------------------------------------------------ voir ses exemples
+
+    /** Affiche les 👍, les 👎 ou les semblables masqués pour vérifier (appui long → 👍 / 👎 / ✕ Retirer). */
+    private void showExamples(int mode) {
+        if (lastQuery == null) return;
+        viewMode = mode;
+        sel.clear();
+        ClipFeedback.Ex ex = ClipFeedback.get(this, lastQuery);
+        java.util.Map<String, MediaItem> byPath = new java.util.HashMap<>();
+        for (MediaItem m : MediaRepo.get().all) byPath.put(m.path, m);
+        hits.clear();
+        if (mode == 1 || mode == 2) {
+            for (String p : mode == 1 ? ex.pos : ex.neg) {
+                MediaItem m = byPath.get(p);
+                if (m != null) hits.add(new SearchIndex.Hit(m, 1f, mode == 1 ? "👍" : "👎"));
+            }
+        } else {
+            Refine.Out ro = lastRefine;
+            if (ro != null) for (MediaItem m : ro.hidden) hits.add(new SearchIndex.Hit(m, 1f, "masqué"));
+        }
+        adapter.notifyDataSetChanged();
+        String what = mode == 1 ? "👍 BONS EXEMPLES" : mode == 2 ? "👎 « PAS ÇA »" : "🙈 SEMBLABLES MASQUÉS";
+        resultTitle.setText(what + " · " + hits.size() + " · « " + lastQuery.toUpperCase() + " »");
+        fbView.setText(mode == 3
+                ? "Masquées car elles ressemblent à un 👎. Appui long → 👍 pour en garder une.   ↩ Toucher ici pour revenir"
+                : "Appui long → changer en " + (mode == 1 ? "👎" : "👍") + " ou ✕ Retirer.   ↩ Toucher ici pour revenir");
+        fbView.setTextColor(Ui.ACCENT);
+        fbView.setVisibility(View.VISIBLE);
+        statusView.setText(hits.isEmpty() ? "Aucun." : "");
+        statusView.setVisibility(hits.isEmpty() ? View.VISIBLE : View.GONE);
+        refreshSel();
     }
 
     // ------------------------------------------------------------------ Inspo : médias sans personne

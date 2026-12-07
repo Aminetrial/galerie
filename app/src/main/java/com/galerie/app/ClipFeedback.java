@@ -87,6 +87,14 @@ public final class ClipFeedback {
         save(c);
     }
 
+    /** Retire ces images des exemples (ni 👍 ni 👎). */
+    public static synchronized void unmark(Context c, String query, Iterable<String> paths) {
+        Ex e = load(c).get(key(query));
+        if (e == null) return;
+        for (String p : paths) { e.pos.remove(p); e.neg.remove(p); }
+        save(c);
+    }
+
     public static synchronized void reset(Context c, String query) {
         if (load(c).remove(key(query)) != null) save(c);
     }

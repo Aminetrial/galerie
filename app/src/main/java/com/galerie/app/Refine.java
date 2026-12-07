@@ -25,6 +25,7 @@ public final class Refine {
     public static final class Out {
         public final List<SearchIndex.Hit> hits = new ArrayList<>();
         public int hiddenSimilar, addedSimilar, keywordFiles;
+        public final List<MediaItem> hidden = new ArrayList<>();   // semblables à un 👎, masqués
         public String keyword;
     }
 
@@ -87,7 +88,7 @@ public final class Refine {
             if (ex.neg.contains(p)) continue;
             Feat f = feat(p, idx, hum);
             float sp = f == null ? 0 : maxSim(f, pos), sn = f == null ? 0 : maxSim(f, neg);
-            if (sn >= NEG_T && sn > sp + 0.03f) { out.hiddenSimilar++; continue; }
+            if (sn >= NEG_T && sn > sp + 0.03f) { out.hiddenSimilar++; out.hidden.add(h.item); continue; }
             shown.add(p);
             rest.add(new SearchIndex.Hit(h.item, h.score + 4f * sp, sp >= POS_ADD_T ? "≈ 👍" : h.why));
         }

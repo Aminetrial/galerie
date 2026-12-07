@@ -495,3 +495,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
   - 👎 Pas ça : masquée, et ses semblables aussi (même scène / presque la même image, ou même contenu et mêmes couleurs), sauf si elles ressemblent davantage à un 👍.
   - Ligne d'exemples : « 🏷 N fichiers « plage » en tête · 3 👍 (+12 semblables) · 5 👎 (+20 semblables masqués) ».
 - Inspo garde l'empreinte de chaque image pour ces comparaisons.
+
+## v129
+- Vérifier ses exemples : toucher la ligne des exemples → « 👍 Voir les bons exemples », « 👎 Voir les pas ça », « 🙈 Voir les semblables masqués », « Oublier tout ». Dans ces listes : appui long → changer 👍/👎 ou « ✕ Retirer » ; pour un masqué, 👍 pour le garder. Retour (ou toucher la ligne) = revenir aux résultats.
