@@ -508,3 +508,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v132
 - Chercher une zone : dans la visionneuse ⋮ → « Chercher une zone (cadrer)… », ou depuis « Images qui ressemblent » → « ✂ Cadrer une zone › ». On entoure la partie voulue (un sac, une tenue, un objet…) puis « 🔎 Chercher cette zone » : les images qui ressemblent à cette partie seulement. « ✂ Recadrer › » pour ajuster. En Mode IA : comparaison IA de la zone ; en Rapide : par contenu.
+
+## v133
+- Associer une zone à un mot : dans le cadrage, « 🏷 Associer cette zone à un mot… » (ex. « sac »). La zone devient un exemple fort pour ce mot (en Rapide : les images qui contiennent le même contenu passent devant ; en Mode IA : la zone compte double dans les exemples), l'image d'origine passe en 👍, et la recherche du mot s'affiche aussitôt. Ligne d'exemples : « ✂ N zone(s) » ; menu → « ✂ Voir les zones associées » (✕ Retirer).

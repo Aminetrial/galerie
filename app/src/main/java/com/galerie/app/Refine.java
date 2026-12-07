@@ -24,7 +24,7 @@ public final class Refine {
 
     public static final class Out {
         public final List<SearchIndex.Hit> hits = new ArrayList<>();
-        public int hiddenSimilar, addedSimilar, keywordFiles, moreSimilar;   // moreSimilar = semblables en attente (au-delà de 60)
+        public int hiddenSimilar, addedSimilar, keywordFiles, moreSimilar, regions;   // moreSimilar = semblables en attente (au-delà de 60)
         public final List<MediaItem> hidden = new ArrayList<>();   // semblables à un 👎, masqués
         public String keyword;
     }
@@ -35,6 +35,7 @@ public final class Refine {
         boolean hasHash;
         Map<String, Float> labels;   // contenu (anglais) → confiance
         Map<String, Float> colors;   // couleur → part
+        boolean region;              // zone cadrée associée au mot : « l'image contient-elle ça ? »
     }
 
     private static final float NEG_T = 0.84f, POS_ADD_T = 0.90f;
@@ -74,6 +75,14 @@ public final class Refine {
         List<Feat> pos = new ArrayList<>(), neg = new ArrayList<>();
         for (String p : posPaths) { Feat f = feat(p, idx, hum); if (f != null && pos.size() < MAX_REFS) pos.add(f); }
         for (String p : ex.neg) { Feat f = feat(p, idx, hum); if (f != null && neg.size() < MAX_REFS) neg.add(f); }
+        // ✂ zones cadrées associées à ce mot : exemples forts
+        for (RegionRefs.Ref rr : RegionRefs.get(c, query)) {
+            Feat f = new Feat();
+            f.labels = parse(rr.labels);
+            f.colors = parse(rr.colors);
+            f.region = true;
+            if (!f.labels.isEmpty()) { pos.add(0, f); out.regions++; }
+        }
 
         Set<String> shown = new HashSet<>();
         // 1) 👍 puis 🏷 en tête
@@ -178,8 +187,23 @@ public final class Refine {
         return na == 0 || nb == 0 ? 0f : (float) (dot / Math.sqrt(na * nb));
     }
 
+    /** Zone cadrée : part du contenu de la zone qu'on retrouve dans l'image (+ un peu les couleurs). */
+    private static float contains(Feat img, Feat zone) {
+        if (img.labels == null || img.labels.isEmpty() || zone.labels.isEmpty()) return 0f;
+        float tot = 0, got = 0;
+        for (Map.Entry<String, Float> e : zone.labels.entrySet()) {
+            tot += e.getValue();
+            Float v = img.labels.get(e.getKey());
+            if (v != null) got += Math.min(v, e.getValue());
+        }
+        if (tot == 0) return 0f;
+        return 0.97f * (0.85f * (got / tot) + 0.15f * cos(img.colors, zone.colors));
+    }
+
     /** 0 à 1 : 1 = presque la même image. */
     static float sim(Feat a, Feat b) {
+        if (b.region) return contains(a, b);
+        if (a.region) return contains(b, a);
         float s = 0f;
         if (a.hasHash && b.hasHash) {   // presque la même image / même scène
             int d = Long.bitCount(a.hash ^ b.hash);

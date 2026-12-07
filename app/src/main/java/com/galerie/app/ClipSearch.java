@@ -245,6 +245,14 @@ public final class ClipSearch {
             if (centroid == null) centroid = new float[ClipModel.DIM];
             for (int k = 0; k < ClipModel.DIM && k < r.v.length; k++) centroid[k] += r.v[k] / (127f * 4f);
         }
+        // ✂ zones cadrées associées à ce mot : exemples forts (comptent double)
+        List<byte[]> zoneVecs = new ArrayList<>();
+        for (RegionRefs.Ref rr : RegionRefs.get(c, query)) {
+            if (rr.clip == null) continue;
+            zoneVecs.add(rr.clip);
+            if (centroid == null) centroid = new float[ClipModel.DIM];
+            for (int k = 0; k < ClipModel.DIM && k < rr.clip.length; k++) centroid[k] += 2f * rr.clip[k] / (127f * 4f);
+        }
         normalizeInPlace(centroid);
         List<byte[]> negVecs = new ArrayList<>(), posVecs = new ArrayList<>();
         for (String np : fb.neg) {
@@ -257,6 +265,7 @@ public final class ClipSearch {
             ClipIndex.Rec r = emb.get(m.path);
             if (r != null) posVecs.add(r.v);
         }
+        posVecs.addAll(zoneVecs);
 
         // 2) la phrase (ce qui est porté) et ce qu'il faut écarter (texte, mur, déco… de cette couleur)
         float[] pos = meanText(c, prompts(query));

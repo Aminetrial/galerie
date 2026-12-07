@@ -121,6 +121,7 @@ public final class SearchIndex {
     public static synchronized void moved(Context c, String oldPath, String newPath) {
         ClipIndex.moved(c, oldPath, newPath);
         HumanIndex.moved(c, oldPath, newPath);
+        RegionRefs.moved(c, oldPath, newPath);
         ClipFeedback.moved(c, oldPath, newPath);
         Map<String, Entry> idx = load(c);
         Entry e = idx.remove(oldPath);

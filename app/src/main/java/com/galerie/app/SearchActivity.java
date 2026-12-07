@@ -205,14 +205,17 @@ public class SearchActivity extends Activity {
             ClipFeedback.Ex ex = ClipFeedback.get(this, lastQuery);
             Refine.Out ro = lastRefine;
             int hid = ro == null ? 0 : ro.hidden.size();
+            int zones = RegionRefs.get(this, lastQuery).size();
             String[] items = {
                     "👍 Voir les bons exemples (" + ex.pos.size() + ")",
                     "👎 Voir les « pas ça » (" + ex.neg.size() + ")",
                     "🙈 Voir les semblables masqués (" + hid + ")",
-                    "Oublier tous les exemples de « " + lastQuery + " »"};
+                    "Oublier tous les exemples de « " + lastQuery + " »",
+                    "✂ Voir les zones associées (" + zones + ")"};
             new android.app.AlertDialog.Builder(this)
                     .setTitle("Exemples pour « " + lastQuery + " »")
                     .setItems(items, (d, w) -> {
+                        if (w == 4) { showExamples(4); return; }
                         if (w == 3) {
                             new android.app.AlertDialog.Builder(this)
                                     .setMessage("Oublier les exemples 👍 / 👎 donnés pour « " + lastQuery + " » ?")
@@ -265,6 +268,15 @@ public class SearchActivity extends Activity {
         wordsB = words;
         words.setOnClickListener(v -> {
             if (sel.isEmpty()) return;
+            if (viewMode == 4) {   // zones : retirer celles de ces images
+                List<String> ps = new ArrayList<>();
+                for (MediaItem m : sel) ps.add(m.path);
+                int n = RegionRefs.remove(this, lastQuery, ps);
+                toast(n + " zone(s) retirée(s)");
+                sel.clear();
+                showExamples(4);
+                return;
+            }
             if (viewMode == 1 || viewMode == 2) {   // voir les exemples : « Retirer » = ni 👍 ni 👎
                 List<String> ps = new ArrayList<>();
                 for (MediaItem m : sel) ps.add(m.path);
@@ -328,6 +340,8 @@ public class SearchActivity extends Activity {
         Refine.Out ro = lastRefine;
         StringBuilder sb = new StringBuilder();
         if (ro != null && ro.keyword != null && ro.keywordFiles > 0) sb.append("🏷 ").append(ro.keywordFiles).append(" fichier(s) « ").append(ro.keyword).append(" » en tête · ");
+        int zn = RegionRefs.get(this, lastQuery).size();
+        if (zn > 0) sb.append("✂ ").append(zn).append(" zone(s) · ");
         if (!ex.pos.isEmpty()) sb.append(ex.pos.size()).append(" 👍");
         if (ro != null && ro.addedSimilar > 0) sb.append(" (+").append(ro.addedSimilar).append(" semblables")
                 .append(ro.moreSimilar > 0 ? ", " + ro.moreSimilar + " en attente" : "").append(")");
@@ -351,7 +365,7 @@ public class SearchActivity extends Activity {
         downB.setVisibility(lastQuery != null ? View.VISIBLE : View.GONE);
         selCount.setText(sel.size() + " ✓ · Tout");
         if (wordsB != null) {
-            wordsB.setText(viewMode == 1 || viewMode == 2 ? "✕ Retirer" : "🏷 Mots");
+            wordsB.setText(viewMode == 1 || viewMode == 2 || viewMode == 4 ? "✕ Retirer" : "🏷 Mots");
             wordsB.setVisibility(viewMode == 3 ? View.GONE : View.VISIBLE);
         }
     }
@@ -646,14 +660,22 @@ public class SearchActivity extends Activity {
                 MediaItem m = byPath.get(p);
                 if (m != null) hits.add(new SearchIndex.Hit(m, 1f, mode == 1 ? "👍" : "👎"));
             }
+        } else if (mode == 4) {   // images d'où viennent les zones cadrées
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (RegionRefs.Ref rr : RegionRefs.get(this, lastQuery)) {
+                MediaItem m = byPath.get(rr.source);
+                if (m != null && seen.add(m.path)) hits.add(new SearchIndex.Hit(m, 1f, "✂ zone"));
+            }
         } else {
             Refine.Out ro = lastRefine;
             if (ro != null) for (MediaItem m : ro.hidden) hits.add(new SearchIndex.Hit(m, 1f, "masqué"));
         }
         adapter.notifyDataSetChanged();
-        String what = mode == 1 ? "👍 BONS EXEMPLES" : mode == 2 ? "👎 « PAS ÇA »" : "🙈 SEMBLABLES MASQUÉS";
+        String what = mode == 1 ? "👍 BONS EXEMPLES" : mode == 2 ? "👎 « PAS ÇA »" : mode == 4 ? "✂ ZONES ASSOCIÉES" : "🙈 SEMBLABLES MASQUÉS";
         resultTitle.setText(what + " · " + hits.size() + " · « " + lastQuery.toUpperCase() + " »");
-        fbView.setText(mode == 3
+        fbView.setText(mode == 4
+                ? "Images d'où viennent les zones. Appui long → ✕ Retirer la zone.   ↩ Toucher ici pour revenir"
+                : mode == 3
                 ? "Masquées car elles ressemblent à un 👎. Appui long → 👍 pour en garder une.   ↩ Toucher ici pour revenir"
                 : "Appui long → changer en " + (mode == 1 ? "👎" : "👍") + " ou ✕ Retirer.   ↩ Toucher ici pour revenir");
         fbView.setTextColor(Ui.ACCENT);
@@ -884,6 +906,19 @@ public class SearchActivity extends Activity {
             bar.addView(x, bp);
         }
         root.addView(bar);
+        Button tag = smallButton("🏷 Associer cette zone à un mot…", false);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, dp(46));
+        tl.setMargins(dp(16), 0, dp(16), dp(14));
+        root.addView(tag, tl);
+        tag.setOnClickListener(v -> {
+            android.graphics.RectF r = cv.normalized();
+            int x0 = Math.max(0, Math.round(r.left * b.getWidth())), y0 = Math.max(0, Math.round(r.top * b.getHeight()));
+            int w = Math.min(b.getWidth() - x0, Math.round(r.width() * b.getWidth()));
+            int hh = Math.min(b.getHeight() - y0, Math.round(r.height() * b.getHeight()));
+            if (w < 16 || hh < 16) { toast("Zone trop petite"); return; }
+            final Bitmap part = Bitmap.createBitmap(b, x0, y0, w, hh);
+            askWordForRegion(part, path, d);
+        });
         cancel.setOnClickListener(v -> { d.dismiss(); if (hits.isEmpty()) finish(); });
         whole.setOnClickListener(v -> { d.dismiss(); similarTo(path); });
         go.setOnClickListener(v -> {
@@ -898,6 +933,55 @@ public class SearchActivity extends Activity {
         });
         d.setContentView(root);
         d.show();
+    }
+
+    /** « Cette zone = ce mot » : elle devient un exemple fort quand on cherche ce mot (et l'image passe en 👍). */
+    private void askWordForRegion(final Bitmap part, final String source, final android.app.Dialog cropDialog) {
+        final EditText in = new EditText(this);
+        in.setSingleLine(true);
+        in.setHint("sac, robe rouge, baskets…");
+        if (lastQuery != null && viewMode == 0) in.setText(lastQuery);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(6), dp(20), 0);
+        box.addView(in);
+        List<String> kw = KeywordRename.words(this);
+        if (!kw.isEmpty()) {
+            TextView hint = new TextView(this);
+            hint.setText("Vos mots-clés : " + android.text.TextUtils.join(", ", kw.subList(0, Math.min(12, kw.size()))) + (kw.size() > 12 ? "…" : ""));
+            hint.setTextColor(Ui.MUTED);
+            hint.setTextSize(12);
+            hint.setPadding(0, dp(6), 0, 0);
+            box.addView(hint);
+        }
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Cette zone correspond au mot…")
+                .setView(box)
+                .setPositiveButton("Associer", (dd, w) -> {
+                    final String word = in.getText().toString().trim();
+                    if (word.isEmpty()) { toast("Écrivez un mot"); return; }
+                    cropDialog.dismiss();
+                    statusView.setText("Enregistrement de la zone…");
+                    statusView.setVisibility(View.VISIBLE);
+                    new Thread(() -> {
+                        android.content.Context app = getApplicationContext();
+                        String labels = labelBitmap(part);
+                        String colors = SearchIndex.colors(part);
+                        byte[] clipV = null;
+                        try {
+                            if (ClipModel.available(app)) { float[] v = ClipModel.embedImage(app, part); if (v != null) clipV = ClipModel.quantize(v); }
+                        } catch (Throwable ignored) { }
+                        part.recycle();
+                        RegionRefs.add(app, word, source, labels, colors, clipV);
+                        if (source != null) ClipFeedback.mark(app, word, java.util.Collections.singletonList(source), true);
+                        h.post(() -> {
+                            toast("Zone associée à « " + word + " » : elle sert d'exemple quand vous cherchez ce mot");
+                            query.setText(word);   // montre tout de suite le résultat
+                        });
+                    }, "zone-mot").start();
+                })
+                .setNegativeButton("Annuler", (dd, w) -> part.recycle())
+                .show();
     }
 
     /** Ressemblance avec une partie d'image : le contenu compte (l'empreinte de toute l'image n'a plus de sens). */
