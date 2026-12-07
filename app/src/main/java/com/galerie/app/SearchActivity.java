@@ -140,6 +140,16 @@ public class SearchActivity extends Activity {
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(dp(46), dp(46));
         pl.setMargins(dp(8), 0, 0, 0);
         qrow.addView(pick, pl);
+        TextView refresh = new TextView(this);   // 🔄 : vos mots-clés / actualiser sur toute la galerie
+        refresh.setText("🔄");
+        refresh.setTextSize(20);
+        refresh.setGravity(Gravity.CENTER);
+        refresh.setBackground(Ui.rect(this, Ui.CARD, 22));
+        refresh.setContentDescription("Actualiser sur toute la galerie");
+        refresh.setOnClickListener(v -> refreshAll());
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(dp(46), dp(46));
+        rl.setMargins(dp(8), 0, 0, 0);
+        qrow.addView(refresh, rl);
         head.addView(qrow, new LinearLayout.LayoutParams(-1, -2));
 
         // ligne 2 : moteur
@@ -448,9 +458,14 @@ public class SearchActivity extends Activity {
         SearchIndexService.listener = () -> h.post(() -> {
             updateIndexCard();
             // Inspo : quand l'analyse avance / se termine, la liste se complète
-            if (lastQuery != null && isInspo(lastQuery) && sel.isEmpty() && viewMode == 0) {
+            if (lastQuery != null && sel.isEmpty() && viewMode == 0) {
                 SearchIndexService.State st = SearchIndexService.state;
-                if (st == null || !st.running || st.done % 100 == 0) search();
+                // Inspo : se complète au fil de l'analyse ; tout mot : relancé à la fin (nouvelles images prises en compte)
+                if (isInspo(lastQuery) ? (st == null || !st.running || st.done % 100 == 0) : (refreshPending && (st == null || !st.running))) {
+                    refreshPending = false;
+                    search();
+                    if (!isInspo(lastQuery)) toast("Actualisé : toutes les images analysées sont prises en compte");
+                }
             }
         });
         updateIndexCard();
@@ -668,6 +683,70 @@ public class SearchActivity extends Activity {
                 statusView.setVisibility(msg.isEmpty() ? View.GONE : View.VISIBLE);
             });
         }, "recherche").start();
+    }
+
+    // ------------------------------------------------------------------ 🔄 actualiser / mots-clés
+
+    private volatile boolean refreshPending;
+
+    /**
+     * 🔄 Sans mot : la liste de vos mots-clés (écrits dans les noms) pour en choisir un.
+     * Avec un mot : on analyse les images qui manquent, puis la recherche est relancée sur toute la galerie.
+     */
+    private void refreshAll() {
+        String q = query.getText().toString().trim();
+        if (q.isEmpty()) { showTagList(); return; }
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {
+            prepareClip();
+            Map<String, SearchIndex.Entry> idx = SearchIndex.load(getApplicationContext());
+            int miss = 0;
+            for (MediaItem m : all) if (!SearchIndex.isFresh(idx, m)) miss++;
+            final int fMiss = miss;
+            h.post(() -> {
+                if (fMiss == 0 || SearchIndexService.isRunning()) {
+                    search();
+                    toast(SearchIndexService.isRunning() ? "Analyse en cours : la recherche se relancera à la fin" : "Actualisé sur toutes les images");
+                    if (SearchIndexService.isRunning()) refreshPending = true;
+                    return;
+                }
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Actualiser « " + q + " »")
+                        .setMessage(fMiss + " images ne sont pas encore analysées : elles ne peuvent pas sortir.\n\n"
+                                + "Les analyser maintenant (en arrière-plan) ? La recherche se relancera toute seule à la fin, avec vos 🏷 / 👍 / 👎 appliqués à toute la galerie.")
+                        .setPositiveButton("Analyser puis actualiser", (d, w) -> { refreshPending = true; toggleIndex(); })
+                        .setNeutralButton("Juste actualiser", (d, w) -> search())
+                        .setNegativeButton("Annuler", null)
+                        .show();
+            });
+        }, "actualiser").start();
+    }
+
+    /** Tous les mots écrits dans les noms de fichiers (après le pseudo), avec leur nombre : toucher = chercher. */
+    private void showTagList() {
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {
+            final Map<String, Integer> count = new java.util.HashMap<>();
+            for (MediaItem m : all) {
+                if (m.path.contains("/.Galerie-coffre")) continue;
+                for (String t : new java.util.LinkedHashSet<>(TagMatch.tags(m.path))) {
+                    Integer n = count.get(t);
+                    count.put(t, n == null ? 1 : n + 1);
+                }
+            }
+            final List<String> tags = new ArrayList<>(count.keySet());
+            java.util.Collections.sort(tags, (a, b) -> count.get(b) - count.get(a));
+            h.post(() -> {
+                if (tags.isEmpty()) { toast("Aucun mot-clé dans les noms de fichiers pour l'instant"); return; }
+                String[] items = new String[Math.min(tags.size(), 200)];
+                for (int i = 0; i < items.length; i++) items[i] = "🏷 " + tags.get(i) + "  ·  " + count.get(tags.get(i));
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Vos mots-clés (dans les noms)")
+                        .setItems(items, (d, w) -> query.setText(tags.get(w)))
+                        .setNegativeButton("Fermer", null)
+                        .show();
+            });
+        }, "mots").start();
     }
 
     // ------------------------------------------------------------------ voir ses exemples

@@ -531,3 +531,8 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v137
 - N'importe quel mot écrit dans le nom des fichiers (après le pseudo : « amine (00001)_plage_soiree.jpg » → plage, soiree), qu'il soit dans la liste des mots-clés ou écrit à la main, sert d'exemple 🏷 pour la recherche de ce mot (en tête + 🧠 apprentissage). Plusieurs mots (« robe rouge ») : il faut les deux. Pluriels et accents ignorés.
+
+## v138
+- Bouton 🔄 à côté de la recherche :
+  - sans mot : liste de vos mots-clés écrits dans les noms (avec leur nombre), toucher = chercher ;
+  - avec un mot : « Actualiser » — propose d'analyser les images qui manquent, puis relance la recherche toute seule à la fin (vos 🏷 / 👍 / 👎 / 🧠 appliqués à toute la galerie) ; ou « Juste actualiser ».
