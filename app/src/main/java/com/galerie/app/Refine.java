@@ -56,16 +56,10 @@ public final class Refine {
         for (MediaItem m : all) byPath.put(m.path, m);
 
         // 🏷 mot-clé : « plage » cherché et des fichiers nommés « …_plage »
-        List<MediaItem> kwItems = new ArrayList<>();
-        String q = SearchIndex.norm(query == null ? "" : query.trim());
-        List<String> known = KeywordRename.words(c);
-        for (String k : known) if (SearchIndex.norm(k).equals(q)) { out.keyword = k; break; }
-        if (out.keyword != null) {
-            for (MediaItem m : all) {
-                if (m.path.contains("/.Galerie-coffre")) continue;
-                if (KeywordRename.wordsIn(new File(m.path).getName(), known).contains(out.keyword)) kwItems.add(m);
-            }
-            Collections.sort(kwItems, (a, b) -> Long.compare(b.date, a.date));
+        // n'importe quel mot écrit dans le nom des fichiers (après le pseudo) compte, liste de mots-clés ou pas
+        List<MediaItem> kwItems = TagMatch.files(query, all);
+        if (!kwItems.isEmpty()) {
+            out.keyword = query.trim();
             out.keywordFiles = kwItems.size();
         }
 

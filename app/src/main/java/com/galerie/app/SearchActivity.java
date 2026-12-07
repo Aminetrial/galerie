@@ -349,6 +349,7 @@ public class SearchActivity extends Activity {
         if (!ex.pos.isEmpty() || (ro != null && ro.addedSimilar > 0)) sb.append(" · ");
         if (!ex.neg.isEmpty()) sb.append(ex.neg.size()).append(" 👎");
         if (ro != null && ro.hiddenSimilar > 0) sb.append(" (+").append(ro.hiddenSimilar).append(" semblables masqués)");
+        if (colorDropped > 0) sb.append(sb.length() > 0 ? " · " : "").append("🎨 ").append(colorDropped).append(" pas de la bonne couleur");
         Learn.Out lo = lastLearn;
         if (lo != null && lo.trained) sb.append(sb.length() > 0 ? " · " : "").append("🧠 appris : +").append(lo.added).append(" trouvées")
                 .append(lo.removed > 0 ? ", " + lo.removed + " écartées" : "");
@@ -476,6 +477,7 @@ public class SearchActivity extends Activity {
         // DINOv2 (ressemblance + 🧠 apprentissage) : toujours calculé s'il est dans l'appli
         if (DinoModel.available(getApplicationContext())) { if (SearchIndex.dinoIdx == null) SearchIndex.dinoIdx = DinoIndex.load(getApplicationContext()); }
         else SearchIndex.dinoIdx = null;
+        if (SearchIndex.colorIdx == null) SearchIndex.colorIdx = ColorIndex.load(getApplicationContext());   // couleurs des vêtements
         if (clip()) { if (SearchIndex.clipIdx == null) SearchIndex.clipIdx = ClipIndex.load(getApplicationContext()); }
         else SearchIndex.clipIdx = null;   // moteur rapide : le vecteur mode n'est pas demandé
     }
@@ -632,7 +634,7 @@ public class SearchActivity extends Activity {
                 // Mode (IA) : uniquement le modèle mode (+ vos mots-clés comme références), rien des autres IA
                 Learn.Out lo = Learn.apply(getApplicationContext(), q, ClipSearch.search(getApplicationContext(), q, all), all);
                 lastLearn = lo;
-                r = lo.hits;
+                r = colorFilter(q, lo.hits);
                 clipN = ClipIndex.load(getApplicationContext()).size();   // combien d'images le mode IA connaît
             } else {
                 // vos exemples : 🏷 mot-clé et 👍 en tête (+ semblables), 👎 et semblables masqués
@@ -641,7 +643,7 @@ public class SearchActivity extends Activity {
                 lastRefine = ro;
                 Learn.Out lo = Learn.apply(getApplicationContext(), q, ro.hits, all);   // 🧠 affine avec le mini-modèle du mot
                 lastLearn = lo;
-                r = lo.hits;
+                r = colorFilter(q, lo.hits);
             }
             final int fClipN = clipN, allN = all.size(), fKnown = knownN;
             h.post(() -> {
@@ -868,6 +870,8 @@ public class SearchActivity extends Activity {
                 if (cr != null) cv = cr.v;
             }
             pendingDino = dinoOf(path, null);
+            ColorIndex.Rec pcr = ColorIndex.load(getApplicationContext()).get(path);
+            pendingColor = pcr != null && pcr.mtime == new File(path).lastModified() ? pcr.v : null;
             if (e != null && e.mtime == new File(path).lastModified() && (cv != null || !clip()) && (pendingDino != null || !DinoModel.available(getApplicationContext()))) {
                 hash = e.hash; has = e.hasHash; labels = e.labels;
             } else {
@@ -877,6 +881,7 @@ public class SearchActivity extends Activity {
                 Bitmap b = SearchIndexService.loadBitmap(m, 640);
                 if (b != null) {
                     if (pendingDino == null) pendingDino = dinoOf(null, b);
+                    if (pendingColor == null) pendingColor = ColorHist.ofImage(b);
                     hash = SearchIndex.dhash(b); has = true;
                     labels = labelBitmap(b);
                     if (clip()) { float[] v = ClipModel.embedImage(getApplicationContext(), b); if (v != null) cv = ClipModel.quantize(v); }
@@ -1000,8 +1005,9 @@ public class SearchActivity extends Activity {
                             if (ClipModel.available(app)) { float[] v = ClipModel.embedImage(app, part); if (v != null) clipV = ClipModel.quantize(v); }
                         } catch (Throwable ignored) { }
                         byte[] dinoV = dinoOf(null, part);
+                        byte[] histV = ColorHist.ofRegion(part);
                         part.recycle();
-                        RegionRefs.add(app, word, source, labels, colors, clipV, dinoV);
+                        RegionRefs.add(app, word, source, labels, colors, clipV, dinoV, histV);
                         if (source != null) ClipFeedback.mark(app, word, java.util.Collections.singletonList(source), true);
                         h.post(() -> {
                             toast("Zone associée à « " + word + " » : elle sert d'exemple quand vous cherchez ce mot");
@@ -1029,6 +1035,7 @@ public class SearchActivity extends Activity {
         new Thread(() -> {
             String labels = labelBitmap(part);
             pendingDino = dinoOf(null, part);   // la zone cadrée, vue par DINOv2
+            pendingColor = ColorHist.ofRegion(part);   // et ses couleurs : elles doivent correspondre
             byte[] cv = null;
             if (clip()) { prepareClip(); float[] v = ClipModel.embedImage(getApplicationContext(), part); if (v != null) cv = ClipModel.quantize(v); }
             part.recycle();
@@ -1064,6 +1071,7 @@ public class SearchActivity extends Activity {
                 return;
             }
             pendingDino = dinoOf(null, b);
+            pendingColor = ColorHist.ofImage(b);
             long hash = SearchIndex.dhash(b);
             String labels = labelBitmap(b);
             byte[] cv = null;
@@ -1102,18 +1110,59 @@ public class SearchActivity extends Activity {
     private List<SearchIndex.Hit> dinoSimilar(byte[] q, String exclude, List<MediaItem> all) {
         List<SearchIndex.Hit> out = new ArrayList<>();
         Map<String, DinoIndex.Rec> di = DinoIndex.load(getApplicationContext());
+        Map<String, ColorIndex.Rec> co = ColorIndex.load(getApplicationContext());
+        byte[] qc = pendingColor;   // couleurs de l'image / de la zone comparée
+        pendingColor = null;
         for (MediaItem m : all) {
             if (m.path.equals(exclude)) continue;
             DinoIndex.Rec r = di.get(m.path);
             if (r == null) continue;
             float s = DinoModel.dotBytes(q, r.v);
-            if (s >= 0.45f) out.add(new SearchIndex.Hit(m, s, "≈ " + Math.round(s * 100) + " %"));
+            if (s < 0.40f) continue;
+            float cs = 0.5f;
+            if (qc != null) {
+                ColorIndex.Rec h = co.get(m.path);
+                if (h != null) {
+                    cs = ColorHist.sim(qc, h.v);
+                    if (cs < 0.30f) continue;   // forme proche mais pas les mêmes couleurs : écartée
+                }
+            }
+            float total = s * (0.45f + 0.55f * cs);   // forme ET couleurs
+            out.add(new SearchIndex.Hit(m, total, "≈ " + Math.round(s * 100) + " % · couleurs " + Math.round(cs * 100) + " %"));
         }
         java.util.Collections.sort(out, (a, b) -> Float.compare(b.score, a.score));
         return out.size() > 600 ? new ArrayList<>(out.subList(0, 600)) : out;
     }
 
+    private volatile int colorDropped;   // images écartées car pas de la couleur demandée
+
+    /**
+     * « robe rouge » : on garde les images où le rouge est vraiment sur la personne (ou au centre),
+     * pas dans le décor. Vos 👍 / 🏷 restent toujours.
+     */
+    private List<SearchIndex.Hit> colorFilter(String q, List<SearchIndex.Hit> in) {
+        colorDropped = 0;
+        List<String> cols = new ArrayList<>();
+        for (String w : SearchIndex.norm(q).split(" ")) { String cw = SearchIndex.colorWord(w); if (cw != null && !cols.contains(cw)) cols.add(cw); }
+        if (cols.isEmpty()) return in;
+        Map<String, ColorIndex.Rec> co = ColorIndex.load(getApplicationContext());
+        List<SearchIndex.Hit> keep = new ArrayList<>(), top = new ArrayList<>();
+        for (SearchIndex.Hit x : in) {
+            if (x.score >= 900f) { top.add(x); continue; }
+            ColorIndex.Rec h = co.get(x.item.path);
+            if (h == null) { keep.add(x); continue; }   // couleurs pas encore mesurées : on garde
+            float share = 1f;
+            for (String cw : cols) share = Math.min(share, ColorHist.share(h.v, cw));
+            if (share < 0.12f) { colorDropped++; continue; }
+            keep.add(new SearchIndex.Hit(x.item, x.score * (0.6f + share), x.why));
+        }
+        java.util.Collections.sort(keep, (a, b) -> Float.compare(b.score, a.score));
+        top.addAll(keep);
+        return top;
+    }
+
     private volatile byte[] pendingDino;   // vecteur DINO de l'image / zone comparée
+    private volatile byte[] pendingColor;  // couleurs de l'image / zone comparée
 
     private void showSimilar(final int t, long hash, boolean has, String labels, String exclude, List<MediaItem> all, byte[] cv) {
         byte[] dq = pendingDino;

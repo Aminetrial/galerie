@@ -96,11 +96,14 @@ public final class SearchIndex {
         if (e == null || e.colors == null || e.mtime != new File(m.path).lastModified()) return false;
         Map<String, ClipIndex.Rec> ci = clipIdx;
         Map<String, DinoIndex.Rec> di = dinoIdx;
-        return (ci == null || ClipIndex.has(ci, m)) && (di == null || DinoIndex.has(di, m));
+        Map<String, ColorIndex.Rec> co = colorIdx;
+        return (ci == null || ClipIndex.has(ci, m)) && (di == null || DinoIndex.has(di, m)) && (co == null || ColorIndex.has(co, m));
     }
 
     /** Positionné par l'écran de recherche quand le modèle DINOv2 est présent. */
     static volatile Map<String, DinoIndex.Rec> dinoIdx;
+    /** Positionné par l'écran de recherche : couleurs des vêtements demandées pour chaque image. */
+    static volatile Map<String, ColorIndex.Rec> colorIdx;
 
     /** Positionné par l'écran de recherche quand le modèle mode est présent. */
     static volatile Map<String, ClipIndex.Rec> clipIdx;
@@ -117,6 +120,7 @@ public final class SearchIndex {
                 save(app);
                 ClipIndex.flush(app);
                 DinoIndex.flush(app);
+                ColorIndex.flush(app);
                 HumanIndex.save(app);
             } catch (Throwable ignored) { }
         }, "index-suivre").start();
@@ -128,6 +132,7 @@ public final class SearchIndex {
         HumanIndex.moved(c, oldPath, newPath);
         RegionRefs.moved(c, oldPath, newPath);
         DinoIndex.moved(c, oldPath, newPath);
+        ColorIndex.moved(c, oldPath, newPath);
         ClipFeedback.moved(c, oldPath, newPath);
         Map<String, Entry> idx = load(c);
         Entry e = idx.remove(oldPath);
@@ -193,6 +198,8 @@ public final class SearchIndex {
         }
         return sb.toString();
     }
+
+    static int colorIndexOf(float h, float sat, float v) { return colorIndex(h, sat, v); }
 
     private static int colorIndex(float h, float sat, float v) {
         if (v < 0.18f) return 8;                       // noir

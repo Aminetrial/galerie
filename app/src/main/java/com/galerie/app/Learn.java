@@ -36,6 +36,7 @@ public final class Learn {
         if (query == null || !DinoModel.available(c)) return out;
         Map<String, DinoIndex.Rec> di = DinoIndex.load(c);
         if (di.isEmpty()) return out;
+        Map<String, ColorIndex.Rec> co = ColorIndex.load(c);
         ClipFeedback.Ex ex = ClipFeedback.get(c, query);
 
         // exemples positifs : 👍, fichiers du mot-clé, zones cadrées
@@ -43,16 +44,13 @@ public final class Learn {
         List<Float> negW = new ArrayList<>();
         Set<String> posPaths = new HashSet<>(ex.pos);
         String q = SearchIndex.norm(query.trim());
-        List<String> known = KeywordRename.words(c);
-        String kw = null;
-        for (String k : known) if (SearchIndex.norm(k).equals(q)) { kw = k; break; }
-        if (kw != null) for (MediaItem m : all) {
+        for (MediaItem m : TagMatch.files(query, all)) {   // fichiers portant le mot dans leur nom
             if (posPaths.size() > 400) break;
-            if (KeywordRename.wordsIn(new File(m.path).getName(), known).contains(kw)) posPaths.add(m.path);
+            posPaths.add(m.path);
         }
-        for (String p : posPaths) { DinoIndex.Rec r = di.get(p); if (r != null) pos.add(DinoModel.toFloat(r.v)); }
-        for (RegionRefs.Ref rr : RegionRefs.get(c, query)) if (rr.dino != null) { float[] z = DinoModel.toFloat(rr.dino); pos.add(z); pos.add(z); }
-        for (String p : ex.neg) { DinoIndex.Rec r = di.get(p); if (r != null) { neg.add(DinoModel.toFloat(r.v)); negW.add(1f); } }
+        for (String p : posPaths) { float[] v = feat(p, di, co); if (v != null) pos.add(v); }
+        for (RegionRefs.Ref rr : RegionRefs.get(c, query)) if (rr.dino != null) { float[] z = join(DinoModel.toFloat(rr.dino), rr.hist); pos.add(z); pos.add(z); }
+        for (String p : ex.neg) { float[] v = feat(p, di, co); if (v != null) { neg.add(v); negW.add(1f); } }
         out.nPos = pos.size();
         out.nNeg = neg.size();
         if (pos.size() < 2) return out;   // pas assez d'exemples : rien n'est appris
@@ -65,7 +63,9 @@ public final class Learn {
         for (int i = 0; i < want * 3 && neg.size() < out.nNeg + want && !keys.isEmpty(); i++) {
             String k = keys.get(rnd.nextInt(keys.size()));
             if (exclude.contains(k)) continue;
-            neg.add(DinoModel.toFloat(di.get(k).v));
+            float[] v = feat(k, di, co);
+            if (v == null) continue;
+            neg.add(v);
             negW.add(0.35f);
         }
         if (neg.isEmpty()) return out;
@@ -79,7 +79,8 @@ public final class Learn {
         Map<String, Float> p = new HashMap<>();
         for (Map.Entry<String, DinoIndex.Rec> e : di.entrySet()) {
             if (!byPath.containsKey(e.getKey())) continue;
-            p.put(e.getKey(), score(w, e.getValue().v));
+            float[] v = feat(e.getKey(), di, co);
+            if (v != null) p.put(e.getKey(), score(w, v));
         }
 
         // 1) exemples explicites en tête, tels quels
@@ -153,10 +154,23 @@ public final class Learn {
 
     private static float sig(float z) { return (float) (1.0 / (1.0 + Math.exp(-Math.max(-30f, Math.min(30f, z))))); }
 
-    static float score(float[] w, byte[] v) {
-        int d = w.length - 1;
-        float s = w[d];
-        for (int i = 0; i < d && i < v.length; i++) s += w[i] * (v[i] / (127f * 4f));
-        return sig(s);
+    static float score(float[] w, float[] x) { return sig(dotf(w, x)); }
+
+    /** Poids des couleurs face à la forme : assez fort pour que « rouge » ≠ « bleu » à forme égale. */
+    private static final float COLOR_W = 1.6f;
+
+    /** DINOv2 (forme, objet) + couleurs des vêtements / du centre. */
+    static float[] join(float[] dino, byte[] hist) {
+        float[] x = new float[DinoModel.DIM + ColorHist.N];
+        System.arraycopy(dino, 0, x, 0, Math.min(dino.length, DinoModel.DIM));
+        if (hist != null) for (int i = 0; i < ColorHist.N; i++) x[DinoModel.DIM + i] = COLOR_W * ColorHist.part(hist, i);
+        return x;
+    }
+
+    private static float[] feat(String path, Map<String, DinoIndex.Rec> di, Map<String, ColorIndex.Rec> co) {
+        DinoIndex.Rec r = di.get(path);
+        if (r == null) return null;
+        ColorIndex.Rec h = co.get(path);
+        return join(DinoModel.toFloat(r.v), h == null ? null : h.v);
     }
 }

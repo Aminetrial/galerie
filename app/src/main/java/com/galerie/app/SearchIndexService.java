@@ -185,7 +185,7 @@ public class SearchIndexService extends Service {
                         st.done = dn;
                         if (dn % 3 == 0 || dn == items.size()) fire();
                         if (dn % 10 == 0) notifyRun("Analyse… " + dn + " / " + items.size(), dn, items.size());
-                        if (dn % 50 == 0) { SearchIndex.save(ctx); ClipIndex.flush(ctx); DinoIndex.flush(ctx); HumanIndex.save(ctx); }
+                        if (dn % 50 == 0) { SearchIndex.save(ctx); ClipIndex.flush(ctx); DinoIndex.flush(ctx); ColorIndex.flush(ctx); HumanIndex.save(ctx); }
                     }
                 }, "index-recherche-" + w);
                 ws[w].start();
@@ -193,6 +193,7 @@ public class SearchIndexService extends Service {
             for (Thread t : ws) t.join();
             HumanIndex.save(ctx);
             DinoIndex.flush(ctx);
+            ColorIndex.flush(ctx);
             SearchIndex.save(ctx);
             ClipIndex.flush(ctx);
         } catch (Throwable t) {
@@ -223,7 +224,8 @@ public class SearchIndexService extends Service {
             boolean needClip = ClipModel.use(ctx) && !ClipIndex.has(ClipIndex.load(ctx), m);
             boolean needDino = DinoModel.available(ctx) && !DinoIndex.has(DinoIndex.load(ctx), m);
             boolean needHuman = !HumanIndex.isFresh(HumanIndex.load(ctx), m);
-            if (!needClip && !needDino && !needHuman) return old;
+            boolean needColor = !ColorIndex.has(ColorIndex.load(ctx), m);
+            if (!needClip && !needDino && !needHuman && !needColor) return old;
             Bitmap b = loadBitmap(m, 640);
             if (b == null) return old;
             try {
@@ -243,6 +245,7 @@ public class SearchIndexService extends Service {
                     if (dv != null) DinoIndex.put(ctx, m.path, old.mtime, DinoModel.quantize(dv));
                 }
                 if (needHuman) HumanIndex.put(ctx, m.path, old.mtime, HumanIndex.detect(b), old.hash, old.hasHash);
+                if (needColor) ColorIndex.put(ctx, m.path, old.mtime, ColorHist.ofImage(b));
             } finally {
                 b.recycle();
             }
@@ -258,6 +261,7 @@ public class SearchIndexService extends Service {
             e.hasHash = true;
             e.colors = SearchIndex.colors(bmp);
             try { HumanIndex.put(ctx, m.path, e.mtime, HumanIndex.detect(bmp), e.hash, true); } catch (Throwable ignored) { }
+            try { ColorIndex.put(ctx, m.path, e.mtime, ColorHist.ofImage(bmp)); } catch (Throwable ignored) { }   // couleurs des vêtements
             if (DinoModel.available(ctx)) {   // ressemblance image ↔ image
                 float[] dv = DinoModel.embed(ctx, bmp);
                 if (dv != null) DinoIndex.put(ctx, m.path, e.mtime, DinoModel.quantize(dv));
@@ -295,6 +299,22 @@ public class SearchIndexService extends Service {
                     .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE).build());
         }
         return segmenter;
+    }
+
+    /** Masque « personne » d'une petite image : [confiances], [[largeur, hauteur]] ; null si échec. */
+    static float[][] personMask(Bitmap s) {
+        try {
+            SegmentationMask mask = Tasks.await(segmenter().process(InputImage.fromBitmap(s, 0)), 30, TimeUnit.SECONDS);
+            int mw = mask.getWidth(), mh = mask.getHeight();
+            java.nio.ByteBuffer bb = mask.getBuffer();
+            bb.rewind();
+            java.nio.FloatBuffer fb = bb.asFloatBuffer();
+            float[] conf = new float[mw * mh];
+            fb.get(conf, 0, Math.min(conf.length, fb.remaining()));
+            return new float[][]{conf, {mw, mh}};
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Part de l'image couverte par une personne (0 à 1). */

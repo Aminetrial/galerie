@@ -521,3 +521,13 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - DINOv2-small (téléchargé à la compilation, ~25 Mo) : la référence pour « images qui ressemblent » et « chercher une zone » (même objet, même tenue, même scène), les plus proches d'abord.
 - 🧠 Mini-modèle appris par mot : dès 2 👍 (ou fichiers 🏷 / zones ✂), l'appli apprend sur le téléphone ce qui distingue vos 👍 de vos 👎 et du reste de la galerie, note chaque image (🧠 %), ajoute ce qu'elle reconnaît (jusqu'à 500) et écarte ce qu'elle juge « pas ça » (avec au moins 2 👎). Marche en Rapide, en Mode IA et pour Inspo.
 - ▶ Analyser calcule aussi le vecteur DINOv2 de chaque image (seulement ce qui manque pour les images déjà analysées).
+
+## v136
+- Couleurs : chaque image mémorise les couleurs portées par la personne (silhouette, sans le décor ; à défaut le centre).
+- Images qui ressemblent / zone cadrée : forme (DINOv2) ET couleurs ; une image de même forme mais d'autres couleurs est écartée.
+- 🧠 Mini-modèle : apprend aussi les couleurs de vos 👍 / 👎 / zones.
+- Recherche avec une couleur (« robe rouge ») : seules restent les images où cette couleur est sur la personne (au moins 12 %) ; « 🎨 N pas de la bonne couleur » dans la ligne d'exemples.
+- ▶ Analyser mesure les couleurs des images déjà analysées (rapide).
+
+## v137
+- N'importe quel mot écrit dans le nom des fichiers (après le pseudo : « amine (00001)_plage_soiree.jpg » → plage, soiree), qu'il soit dans la liste des mots-clés ou écrit à la main, sert d'exemple 🏷 pour la recherche de ce mot (en tête + 🧠 apprentissage). Plusieurs mots (« robe rouge ») : il faut les deux. Pluriels et accents ignorés.
