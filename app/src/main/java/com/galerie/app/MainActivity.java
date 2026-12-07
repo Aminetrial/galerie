@@ -1154,14 +1154,21 @@ public class MainActivity extends Activity {
             if (members != null) for (Row r : in) if (members.contains(r.album.path)) out.add(r);
             return out;
         }
-        java.util.Map<String, String> groupOf = new java.util.HashMap<>();
-        for (Map.Entry<String, List<String>> e : groups.entrySet()) for (String p : e.getValue()) groupOf.put(p, e.getKey());
+        java.util.Map<String, List<String>> groupsOf = new java.util.HashMap<>();   // un dossier peut être dans plusieurs albums
+        for (Map.Entry<String, List<String>> e : groups.entrySet()) for (String p : e.getValue()) {
+            List<String> l = groupsOf.get(p);
+            if (l == null) { l = new ArrayList<>(); groupsOf.put(p, l); }
+            l.add(e.getKey());
+        }
         java.util.Map<String, Row> tiles = new LinkedHashMap<>();
         java.util.Map<String, int[]> counts = new java.util.HashMap<>();
         List<Row> rest = new ArrayList<>();
+        boolean hideMembers = prefs().getBoolean("groups_hide_members", true);
         for (Row r : in) {
-            String g = groupOf.get(r.album.path);
-            if (g == null) { rest.add(r); continue; }
+            List<String> gl = groupsOf.get(r.album.path);
+            if (gl == null || !hideMembers) rest.add(r);   // réglage : montrer aussi les dossiers rangés dans un album
+            if (gl == null) continue;
+            for (String g : gl) {
             Row t = tiles.get(g);
             if (t == null) {
                 t = new Row(T_ALBUM);
@@ -1175,6 +1182,7 @@ public class MainActivity extends Activity {
             k[0]++;
             k[1] += r.album.items.size();
             if (r.date > t.date) t.date = r.date;
+            }
         }
         List<Row> out = new ArrayList<>();
         List<Row> strip = new ArrayList<>();
@@ -1276,7 +1284,30 @@ public class MainActivity extends Activity {
         q.setSingleLine(true);
         q.setHint("🔍  Chercher un dossier…");
         box.addView(q);
+        TextView tip = new TextView(this);
+        tip.setText(AlbumGroups.multi(this)
+                ? "Tous vos dossiers sont ici ; 📁 = ses autres albums (il y reste)."
+                : "Seulement les dossiers qui ne sont dans aucun album (et ceux déjà dans celui-ci).");
+        tip.setTextColor(Ui.MUTED);
+        tip.setTextSize(12);
+        tip.setPadding(0, 0, 0, dp(6));
+        box.addView(tip);
+        final java.util.Map<String, List<String>> groupOfCache = new java.util.HashMap<>();
+        for (Map.Entry<String, List<String>> ge : AlbumGroups.all(this).entrySet())
+            for (String gp : ge.getValue()) {
+                List<String> l = groupOfCache.get(gp);
+                if (l == null) { l = new ArrayList<>(); groupOfCache.put(gp, l); }
+                l.add(ge.getKey());
+            }
         // liste qui ne charge que les lignes visibles (miniatures fiables même avec des centaines de dossiers)
+        // par défaut : seulement les dossiers qui ne sont dans aucun album (+ ceux déjà dans celui-ci)
+        if (!AlbumGroups.multi(this)) {
+            for (java.util.Iterator<MediaRepo.Album> it = all.iterator(); it.hasNext(); ) {
+                MediaRepo.Album a = it.next();
+                List<String> gs = groupOfCache.get(a.path);
+                if (gs != null && !gs.contains(group)) it.remove();
+            }
+        }
         final List<MediaRepo.Album> shownList = new ArrayList<>(all);
         final RecyclerView list = new RecyclerView(this);
         list.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
@@ -1323,7 +1354,10 @@ public class MainActivity extends Activity {
                 cb.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
                 if (a.cover() != null) thumbs.load(a.cover(), iv);
                 else { iv.setTag(null); iv.setImageDrawable(null); }
-                ((TextView) row.getChildAt(2)).setText(a.name + "  ·  " + a.items.size());
+                List<String> inG = groupOfCache.get(a.path);   // ses autres albums (il y reste)
+                StringBuilder also = new StringBuilder();
+                if (inG != null) for (String g2 : inG) if (!g2.equals(group)) also.append(also.length() == 0 ? "   📁 " : ", ").append(g2);
+                ((TextView) row.getChildAt(2)).setText(a.name + "  ·  " + a.items.size() + also);
                 row.setOnClickListener(v -> {
                     if (!chosen.remove(a.path)) chosen.add(a.path);
                     boolean c2 = chosen.contains(a.path);
@@ -1357,7 +1391,7 @@ public class MainActivity extends Activity {
                 if (before != null) {   // dossiers décochés : retirés de l'album
                     List<String> gone = new ArrayList<>(before);
                     gone.removeAll(chosen);
-                    if (!gone.isEmpty()) AlbumGroups.remove(this, gone);
+                    if (!gone.isEmpty()) AlbumGroups.removeFrom(this, group, gone);
                 }
                 if (!chosen.isEmpty()) AlbumGroups.add(this, group, new ArrayList<>(chosen));
                 dlg.dismiss();
@@ -2044,14 +2078,15 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 7, 0, "Dossiers selon le pseudo (nom des fichiers)…");
         }
         pm.getMenu().add(0, 8, 0, "Renommer en « dossier (00001) »…");
-        pm.getMenu().add(0, 21, 0, "📁 Mettre dans un album…");
+        pm.getMenu().add(0, 21, 0, openGroup == null ? "📁 Mettre dans un album…"
+                : AlbumGroups.multi(this) ? "📁 Ajouter aussi à un autre album…" : "📁 Déplacer vers un autre album…");
         if (openGroup != null) pm.getMenu().add(0, 22, 0, "Retirer de l'album « " + openGroup + " »");
         pm.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 21 || it.getItemId() == 22) {
                 List<String> dirs = new ArrayList<>(selectedAlbums);
                 endSelection();
                 if (it.getItemId() == 21) putInGroup(dirs);
-                else { AlbumGroups.remove(this, dirs); rebuildRows(); toast("Retiré de l'album"); }
+                else { AlbumGroups.removeFrom(this, openGroup, dirs); rebuildRows(); toast("Retiré de l'album"); }
                 return true;
             }
             if (it.getItemId() == 8) {
@@ -3156,6 +3191,18 @@ public class MainActivity extends Activity {
                     saveBool("media_list", mediaList);
                     refreshSettings();
                     adapter.notifyDataSetChanged();
+                });
+
+        switchRow("Un dossier dans plusieurs albums", "Désactivé (par défaut) : un dossier n'est que dans un album, et pour remplir un album on ne voit que les dossiers encore libres. Activé : un même dossier peut être dans plusieurs albums.",
+                () -> AlbumGroups.multi(this), () -> {
+                    prefs().edit().putBoolean("groups_multi", !AlbumGroups.multi(this)).apply();
+                    refreshSettings();
+                });
+        switchRow("Cacher les dossiers rangés dans un album", "Activé : un dossier mis dans un album n'apparaît que dans cet album. Désactivé : il reste aussi dans la liste « Dossiers ».",
+                () -> prefs().getBoolean("groups_hide_members", true), () -> {
+                    prefs().edit().putBoolean("groups_hide_members", !prefs().getBoolean("groups_hide_members", true)).apply();
+                    refreshSettings();
+                    rebuildRows();
                 });
 
         section("Lecture des photos et vidéos");

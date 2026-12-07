@@ -559,3 +559,13 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v145
 - « Nouvel album » / « Ajouter / retirer des dossiers » : la liste des dossiers ne charge que les lignes visibles (comme la galerie) : toutes les miniatures s'affichent, même avec des centaines de dossiers, et plus de limite à 150.
+
+## v146
+- Changer un dossier d'album : la liste « Nouvel album / Ajouter des dossiers » montre TOUS les dossiers, avec « 📁 nom » pour ceux déjà dans un album (les cocher les déplace). Dans un album : sélection → ⋮ → « 📁 Déplacer vers un autre album… ».
+- Réglages → Affichage → « Cacher les dossiers rangés dans un album » (activé par défaut) : désactivé, ils restent aussi dans la liste « Dossiers ».
+
+## v147
+- Un dossier peut être dans plusieurs albums à la fois. L'ajouter à un album ne le retire plus des autres ; « Retirer de l'album » ne le retire que de l'album ouvert. Liste de cases : « 📁 » indique ses autres albums. Dans un album : ⋮ → « 📁 Ajouter aussi à un autre album… ».
+
+## v148
+- Par défaut, un dossier n'est que dans UN album : pour remplir un album, la liste ne montre que les dossiers encore libres (+ ceux déjà dans cet album) ; « Mettre dans un album » le déplace d'album. Option dans Réglages → Affichage : « Un dossier dans plusieurs albums » (désactivée par défaut).

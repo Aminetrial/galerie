@@ -53,13 +53,28 @@ public final class AlbumGroups {
         return null;
     }
 
-    /** Met ces dossiers dans le groupe (ils quittent leur ancien groupe). */
+    /** Option : un dossier peut être dans plusieurs albums (par défaut : un seul). */
+    public static boolean multi(Context c) {
+        return c.getSharedPreferences("galerie", Context.MODE_PRIVATE).getBoolean("groups_multi", false);
+    }
+
+    /** Ajoute ces dossiers à l'album ; par défaut ils quittent leur ancien album (un seul album par dossier). */
     public static synchronized void add(Context c, String group, List<String> paths) {
         Map<String, List<String>> m = all(c);
-        for (List<String> l : m.values()) l.removeAll(paths);
+        if (!multi(c)) for (Map.Entry<String, List<String>> e : m.entrySet()) if (!e.getKey().equals(group)) e.getValue().removeAll(paths);
         List<String> l = m.get(group);
         if (l == null) { l = new ArrayList<>(); m.put(group, l); }
         for (String p : paths) if (!l.contains(p)) l.add(p);
+        cleanEmpty(m);
+        save(c);
+    }
+
+    /** Retire ces dossiers d'UN album seulement (ils restent dans leurs autres albums). */
+    public static synchronized void removeFrom(Context c, String group, List<String> paths) {
+        Map<String, List<String>> m = all(c);
+        List<String> l = m.get(group);
+        if (l == null) return;
+        l.removeAll(paths);
         cleanEmpty(m);
         save(c);
     }
