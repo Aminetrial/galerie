@@ -162,7 +162,7 @@ public class SearchIndexService extends Service {
                             if (humanOnly) {   // Inspo : juste « personne ou pas »
                                 Bitmap b = loadBitmap(m, 512);
                                 if (b != null) {
-                                    try { HumanIndex.put(ctx, m.path, new File(m.path).lastModified(), HumanIndex.detect(b)); }
+                                    try { HumanIndex.put(ctx, m.path, new File(m.path).lastModified(), HumanIndex.detect(b), SearchIndex.dhash(b), true); }
                                     finally { b.recycle(); }
                                 }
                                 int dn = done.incrementAndGet();
@@ -225,7 +225,7 @@ public class SearchIndexService extends Service {
             e.hash = SearchIndex.dhash(bmp);
             e.hasHash = true;
             e.colors = SearchIndex.colors(bmp);
-            try { HumanIndex.put(ctx, m.path, e.mtime, HumanIndex.detect(bmp)); } catch (Throwable ignored) { }
+            try { HumanIndex.put(ctx, m.path, e.mtime, HumanIndex.detect(bmp), e.hash, true); } catch (Throwable ignored) { }
             // modèle mode (si choisi) : seulement la personne, fond grisé
             if (ClipModel.use(ctx)) {
                 Bitmap person = personOnly(bmp);

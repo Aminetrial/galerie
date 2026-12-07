@@ -61,7 +61,8 @@ public class SearchActivity extends Activity {
     private final Adapter adapter = new Adapter();
     private int token = 0;
     private String similarLabel;   // titre en mode « images qui ressemblent »
-    private Runnable lastAction;   // pour relancer la recherche après un renommage
+    private Runnable lastAction;
+    private volatile Refine.Out lastRefine;    // pour la ligne « exemples » (masqués / ajoutés / mot-clé)   // pour relancer la recherche après un renommage
     private String lastQuery;      // recherche par mot en cours (pour 👍 / 👎)
     private TextView fbView;
     private Button upB, downB;
@@ -193,7 +194,7 @@ public class SearchActivity extends Activity {
         fbView = new TextView(this);
         fbView.setTextColor(Ui.ACCENT);
         fbView.setTextSize(12);
-        fbView.setSingleLine(true);
+        fbView.setMaxLines(2);
         fbView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         fbView.setPadding(dp(4), dp(1), dp(4), dp(1));
         fbView.setVisibility(View.GONE);
@@ -286,7 +287,7 @@ public class SearchActivity extends Activity {
         List<String> paths = new ArrayList<>();
         for (MediaItem m : sel) paths.add(m.path);
         ClipFeedback.mark(this, lastQuery, paths, good);
-        toast(paths.size() + (good ? " bon(s) exemple(s) 👍" : " écarté(s) 👎") + " pour « " + lastQuery + " »");
+        toast(paths.size() + (good ? " bon(s) exemple(s) 👍 : leurs semblables remontent" : " écarté(s) 👎 : leurs semblables sont masqués aussi") + " pour « " + lastQuery + " »");
         sel.clear();
         refreshSel();
         search();
@@ -295,11 +296,19 @@ public class SearchActivity extends Activity {
     private void showFeedbackLine() {
         if (lastQuery == null) { fbView.setVisibility(View.GONE); return; }
         ClipFeedback.Ex ex = ClipFeedback.get(this, lastQuery);
+        Refine.Out ro = lastRefine;
+        StringBuilder sb = new StringBuilder();
+        if (ro != null && ro.keyword != null && ro.keywordFiles > 0) sb.append("🏷 ").append(ro.keywordFiles).append(" fichier(s) « ").append(ro.keyword).append(" » en tête · ");
+        if (!ex.pos.isEmpty()) sb.append(ex.pos.size()).append(" 👍");
+        if (ro != null && ro.addedSimilar > 0) sb.append(" (+").append(ro.addedSimilar).append(" semblables)");
+        if (!ex.pos.isEmpty() || (ro != null && ro.addedSimilar > 0)) sb.append(" · ");
+        if (!ex.neg.isEmpty()) sb.append(ex.neg.size()).append(" 👎");
+        if (ro != null && ro.hiddenSimilar > 0) sb.append(" (+").append(ro.hiddenSimilar).append(" semblables masqués)");
         if (ex.pos.isEmpty() && ex.neg.isEmpty()) {
-            fbView.setText("Appui long sur une image → 👍 Bon / 👎 Pas ça pour affiner");
-            fbView.setTextColor(Ui.MUTED);
+            fbView.setText((sb.length() > 0 ? sb + "\n" : "") + "Appui long → 👍 Bon (remonte ses semblables) / 👎 Pas ça (masque ses semblables)");
+            fbView.setTextColor(sb.length() > 0 ? Ui.ACCENT : Ui.MUTED);
         } else {
-            fbView.setText("Exemples pour « " + lastQuery + " » : " + ex.pos.size() + " 👍 · " + ex.neg.size() + " 👎   (toucher pour oublier)");
+            fbView.setText(sb + "   (toucher pour oublier)");
             fbView.setTextColor(Ui.ACCENT);
         }
         fbView.setVisibility(View.VISIBLE);
@@ -546,6 +555,7 @@ public class SearchActivity extends Activity {
         lastQuery = q;
         if (isInspo(q)) { inspoSearch(q); return; }
         final int t = ++token;
+        lastRefine = null;
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche…");
         statusView.setVisibility(View.VISIBLE);
@@ -556,18 +566,10 @@ public class SearchActivity extends Activity {
                 // Mode (IA) : uniquement le modèle mode (+ vos mots-clés comme références), rien des autres IA
                 r = ClipSearch.search(getApplicationContext(), q, all);
             } else {
-                r = SearchIndex.search(getApplicationContext(), q, all);
-                ClipFeedback.Ex ex = ClipFeedback.get(getApplicationContext(), q);
-                if (!ex.pos.isEmpty() || !ex.neg.isEmpty()) {
-                    List<SearchIndex.Hit> kept = new ArrayList<>();
-                    java.util.Set<String> inList = new java.util.HashSet<>();
-                    for (SearchIndex.Hit x : r) if (!ex.neg.contains(x.item.path)) { kept.add(x); inList.add(x.item.path); }
-                    List<SearchIndex.Hit> top = new ArrayList<>();
-                    for (MediaItem m : all) if (ex.pos.contains(m.path)) top.add(new SearchIndex.Hit(m, 90f, "👍 exemple"));
-                    for (SearchIndex.Hit x : kept) if (!ex.pos.contains(x.item.path)) top.add(x);
-                    r.clear();
-                    r.addAll(top);
-                }
+                // vos exemples : 🏷 mot-clé et 👍 en tête (+ semblables), 👎 et semblables masqués
+                Refine.Out ro = Refine.apply(getApplicationContext(), q, SearchIndex.search(getApplicationContext(), q, all), all);
+                r = ro.hits;
+                lastRefine = ro;
             }
             h.post(() -> {
                 if (t != token || isFinishing()) return;
@@ -594,6 +596,7 @@ public class SearchActivity extends Activity {
     /** « inspo » : tous les médias sans personne, dans tous les dossiers. 👍 / 👎 affinent comme pour un mot. */
     private void inspoSearch(final String q) {
         final int t = ++token;
+        lastRefine = null;
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche des médias sans personne…");
         statusView.setVisibility(View.VISIBLE);
@@ -601,15 +604,17 @@ public class SearchActivity extends Activity {
             final android.content.Context app = getApplicationContext();
             List<MediaItem> found = HumanIndex.inspo(app, all);
             final int todo = HumanIndex.todo(app, all).size();
-            ClipFeedback.Ex ex = ClipFeedback.get(app, q);
-            final List<SearchIndex.Hit> r = new ArrayList<>();
-            java.util.Set<String> in = new java.util.HashSet<>();
+            List<SearchIndex.Hit> base = new ArrayList<>();
+            for (MediaItem m : found) base.add(new SearchIndex.Hit(m, 50f, "sans personne"));
             java.util.Set<String> pinned = new java.util.HashSet<>(Pins.list(app));
+            List<MediaItem> pool = new ArrayList<>();   // hors dossiers épinglés
             for (MediaItem m : all) {
                 File par = new File(m.path).getParentFile();
-                if (ex.pos.contains(m.path) && (par == null || !pinned.contains(par.getAbsolutePath()))) { r.add(new SearchIndex.Hit(m, 90f, "👍 exemple")); in.add(m.path); }
+                if (par == null || !pinned.contains(par.getAbsolutePath())) pool.add(m);
             }
-            for (MediaItem m : found) if (!ex.neg.contains(m.path) && in.add(m.path)) r.add(new SearchIndex.Hit(m, 50f, "sans personne"));
+            Refine.Out ro = Refine.apply(app, q, base, pool);
+            lastRefine = ro;
+            final List<SearchIndex.Hit> r = ro.hits;
             h.post(() -> {
                 if (t != token || isFinishing()) return;
                 hits.clear();

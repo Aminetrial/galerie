@@ -27,7 +27,7 @@ public final class HumanIndex {
     private HumanIndex() { }
 
     private static final String FILE = "human_index.tsv";
-    private static volatile Map<String, long[]> cache;   // [mtime, 0 = personne, 1 = humain]
+    private static volatile Map<String, long[]> cache;   // [mtime, 0 = personne / 1 = humain, empreinte, 1 = empreinte connue]
     private static volatile boolean dirty;
 
     /** Étiquettes (analyse rapide) qui trahissent une personne, en plus de la silhouette. */
@@ -45,7 +45,10 @@ public final class HumanIndex {
                 while ((line = r.readLine()) != null) {
                     String[] p = line.split("\t");
                     if (p.length < 3) continue;
-                    try { m.put(p[0], new long[]{Long.parseLong(p[1]), Long.parseLong(p[2])}); } catch (NumberFormatException ignored) { }
+                    try {
+                        long hash = p.length >= 4 ? Long.parseLong(p[3]) : 0;
+                        m.put(p[0], new long[]{Long.parseLong(p[1]), Long.parseLong(p[2]), hash, p.length >= 4 ? 1 : 0});
+                    } catch (NumberFormatException ignored) { }
                 }
             } catch (Exception ignored) { }
         }
@@ -58,13 +61,19 @@ public final class HumanIndex {
         File f = new File(c.getFilesDir(), FILE), tmp = new File(c.getFilesDir(), FILE + ".tmp");
         try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
             for (Map.Entry<String, long[]> e : cache.entrySet())
-                w.write(e.getKey().replace('\t', ' ') + "\t" + e.getValue()[0] + "\t" + e.getValue()[1] + "\n");
+            {
+                long[] v = e.getValue();
+                w.write(e.getKey().replace('\t', ' ') + "\t" + v[0] + "\t" + v[1] + (v.length >= 4 && v[3] == 1 ? "\t" + v[2] : "") + "\n");
+            }
         } catch (Exception ex) { return; }
         if (tmp.renameTo(f)) dirty = false;
     }
 
-    public static void put(Context c, String path, long mtime, boolean human) {
-        load(c).put(path, new long[]{mtime, human ? 1 : 0});
+    public static void put(Context c, String path, long mtime, boolean human) { put(c, path, mtime, human, 0, false); }
+
+    /** Avec l'empreinte de l'image (sert à masquer / mettre en avant les images semblables). */
+    public static void put(Context c, String path, long mtime, boolean human, long hash, boolean hasHash) {
+        load(c).put(path, new long[]{mtime, human ? 1 : 0, hash, hasHash ? 1 : 0});
         dirty = true;
     }
 
@@ -79,7 +88,9 @@ public final class HumanIndex {
         long[] v = idx.remove(oldPath);
         if (v != null) {
             long mt = new File(newPath).lastModified();
-            idx.put(newPath, new long[]{mt > 0 ? mt : v[0], v[1]});
+            long[] nv = v.clone();
+            nv[0] = mt > 0 ? mt : v[0];
+            idx.put(newPath, nv);
             dirty = true;
         }
     }

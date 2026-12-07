@@ -487,3 +487,11 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v127
 - Inspo : les dossiers épinglés sont exclus (ni affichés, ni analysés).
+
+## v128
+- Recherche Rapide et Inspo qui apprennent vraiment :
+  - 🏷 mot-clé : chercher « plage » met en tête tous les fichiers nommés « …_plage » et s'en sert comme exemples.
+  - 👍 Bon : en tête, et les images qui leur ressemblent remontent (les très semblables sont ajoutées même si l'analyse ne les avait pas trouvées).
+  - 👎 Pas ça : masquée, et ses semblables aussi (même scène / presque la même image, ou même contenu et mêmes couleurs), sauf si elles ressemblent davantage à un 👍.
+  - Ligne d'exemples : « 🏷 N fichiers « plage » en tête · 3 👍 (+12 semblables) · 5 👎 (+20 semblables masqués) ».
+- Inspo garde l'empreinte de chaque image pour ces comparaisons.
