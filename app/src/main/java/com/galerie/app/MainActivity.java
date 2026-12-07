@@ -1220,10 +1220,12 @@ public class MainActivity extends Activity {
     private void groupMenu(View anchor, final String g) {
         PopupMenu pm = new PopupMenu(this, anchor);
         pm.getMenu().add(0, 1, 0, "Renommer l'album…");
-        pm.getMenu().add(0, 3, 0, "Ajouter / retirer des dossiers…");
+        pm.getMenu().add(0, 3, 0, "➕ Ajouter des dossiers…");
+        pm.getMenu().add(0, 4, 0, "➖ Retirer des dossiers…");
         pm.getMenu().add(0, 2, 0, "Défaire l'album (les dossiers restent)");
         pm.setOnMenuItemClickListener(it -> {
-            if (it.getItemId() == 3) { pickFoldersForGroup(g); return true; }
+            if (it.getItemId() == 3) { pickFoldersForGroup(g, false); return true; }
+            if (it.getItemId() == 4) { pickFoldersForGroup(g, true); return true; }
             if (it.getItemId() == 1) {
                 final EditText in = new EditText(this);
                 in.setSingleLine(true);
@@ -1270,13 +1272,18 @@ public class MainActivity extends Activity {
     }
 
     /** Cocher les dossiers d'un album (nouveau ou existant), avec recherche. */
-    private void pickFoldersForGroup(final String group) {
+    private void pickFoldersForGroup(final String group) { pickFoldersForGroup(group, false); }
+
+    /**
+     * remove = false : AJOUTER — seulement les dossiers dans aucun album (ou, en option « plusieurs albums », pas déjà dans celui-ci).
+     * remove = true  : RETIRER — seulement les dossiers de cet album. Rien n'est coché au départ.
+     */
+    private void pickFoldersForGroup(final String group, final boolean remove) {
         final List<MediaRepo.Album> all = new ArrayList<>();
         for (MediaRepo.Album a : repo.albums) if (!a.path.contains("/.Galerie-coffre")) all.add(a);
         Collections.sort(all, (x, y) -> FileUtil.naturalCompare(x.name, y.name));
         final java.util.Set<String> chosen = new java.util.LinkedHashSet<>();
-        final List<String> before = AlbumGroups.all(this).get(group);
-        if (before != null) chosen.addAll(before);
+        final List<String> before = AlbumGroups.all(this).get(group);   // null = nouvel album
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(16), dp(4), dp(16), 0);
@@ -1285,9 +1292,9 @@ public class MainActivity extends Activity {
         q.setHint("🔍  Chercher un dossier…");
         box.addView(q);
         TextView tip = new TextView(this);
-        tip.setText(AlbumGroups.multi(this)
-                ? "Tous vos dossiers sont ici ; 📁 = ses autres albums (il y reste)."
-                : "Seulement les dossiers qui ne sont dans aucun album (et ceux déjà dans celui-ci).");
+        tip.setText(remove ? "Les dossiers de cet album : cochez ceux à retirer (ils reviennent dans « Dossiers »)."
+                : AlbumGroups.multi(this) ? "Dossiers pas encore dans cet album ; 📁 = ses autres albums (il y reste)."
+                : "Seulement les dossiers qui ne sont dans aucun album : cochez ceux à ajouter.");
         tip.setTextColor(Ui.MUTED);
         tip.setTextSize(12);
         tip.setPadding(0, 0, 0, dp(6));
@@ -1300,22 +1307,21 @@ public class MainActivity extends Activity {
                 l.add(ge.getKey());
             }
         // liste qui ne charge que les lignes visibles (miniatures fiables même avec des centaines de dossiers)
-        // par défaut : seulement les dossiers qui ne sont dans aucun album (+ ceux déjà dans celui-ci)
-        if (!AlbumGroups.multi(this)) {
-            for (java.util.Iterator<MediaRepo.Album> it = all.iterator(); it.hasNext(); ) {
-                MediaRepo.Album a = it.next();
-                List<String> gs = groupOfCache.get(a.path);
-                if (gs != null && !gs.contains(group)) it.remove();
-            }
+        for (java.util.Iterator<MediaRepo.Album> it = all.iterator(); it.hasNext(); ) {
+            MediaRepo.Album a = it.next();
+            List<String> gs = groupOfCache.get(a.path);
+            boolean inThis = gs != null && gs.contains(group);
+            if (remove) { if (!inThis) it.remove(); }                                     // retirer : ceux de l'album
+            else if (inThis || (gs != null && !AlbumGroups.multi(this))) it.remove();    // ajouter : les libres
         }
         final List<MediaRepo.Album> shownList = new ArrayList<>(all);
         final RecyclerView list = new RecyclerView(this);
         list.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
         box.addView(list, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.5f)));
         final AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("Album « " + group + " » : cochez les dossiers")
+                .setTitle(remove ? "Retirer de « " + group + " »" : before == null ? "Nouvel album « " + group + " »" : "Ajouter à « " + group + " »")
                 .setView(box)
-                .setPositiveButton(before == null ? "Créer l'album" : "Enregistrer", null)
+                .setPositiveButton(remove ? "Retirer" : before == null ? "Créer l'album" : "Ajouter", null)
                 .setNegativeButton("Annuler", null)
                 .create();
         final RecyclerView.Adapter<RecyclerView.ViewHolder> ad = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -1364,7 +1370,7 @@ public class MainActivity extends Activity {
                     cb.setText(c2 ? "☑" : "☐");
                     cb.setTextColor(c2 ? Ui.ACCENT : Ui.MUTED);
                     Button b = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
-                    if (b != null) b.setText((before == null ? "Créer l'album · " : "Enregistrer · ") + chosen.size());
+                    if (b != null) b.setText((remove ? "Retirer · " : before == null ? "Créer l'album · " : "Ajouter · ") + chosen.size());
                 });
             }
 
@@ -1387,18 +1393,14 @@ public class MainActivity extends Activity {
         dlg.setOnShowListener(x -> {
             fill[0].run();
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if (chosen.isEmpty() && before == null) { toast("Cochez au moins un dossier"); return; }
-                if (before != null) {   // dossiers décochés : retirés de l'album
-                    List<String> gone = new ArrayList<>(before);
-                    gone.removeAll(chosen);
-                    if (!gone.isEmpty()) AlbumGroups.removeFrom(this, group, gone);
-                }
-                if (!chosen.isEmpty()) AlbumGroups.add(this, group, new ArrayList<>(chosen));
+                if (chosen.isEmpty()) { toast("Cochez au moins un dossier"); return; }
+                if (remove) AlbumGroups.removeFrom(this, group, new ArrayList<>(chosen));
+                else AlbumGroups.add(this, group, new ArrayList<>(chosen));
                 dlg.dismiss();
                 if (tab != TAB_ALBUMS) setTab(TAB_ALBUMS);
                 rebuildRows();
                 if (openGroup == null) glm.scrollToPosition(0);
-                toast("Album « " + group + " » : " + chosen.size() + (chosen.size() > 1 ? " dossiers" : " dossier"));
+                toast(chosen.size() + (chosen.size() > 1 ? " dossiers " : " dossier ") + (remove ? "retiré(s) de" : "ajouté(s) à") + " « " + group + " »");
             });
         });
         dlg.show();

@@ -569,3 +569,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v148
 - Par défaut, un dossier n'est que dans UN album : pour remplir un album, la liste ne montre que les dossiers encore libres (+ ceux déjà dans cet album) ; « Mettre dans un album » le déplace d'album. Option dans Réglages → Affichage : « Un dossier dans plusieurs albums » (désactivée par défaut).
+
+## v149
+- Album : deux actions séparées (appui long sur l'album) : « ➕ Ajouter des dossiers… » ne montre que les dossiers qui ne sont dans aucun album ; « ➖ Retirer des dossiers… » ne montre que ceux de l'album. Rien n'est coché au départ ; on coche ce qu'on ajoute / retire.
