@@ -48,6 +48,7 @@ public final class Pins {
 
     /** Un dossier a été renommé ou déplacé (newDir == null : supprimé) ; ses sous-dossiers épinglés suivent. */
     public static synchronized void moved(Context c, String oldDir, String newDir) {
+        AlbumGroups.moved(c, oldDir, newDir);   // un dossier renommé / supprimé suit aussi son groupe
         List<String> l = list(c);
         boolean changed = false;
         for (int i = l.size() - 1; i >= 0; i--) {

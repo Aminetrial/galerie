@@ -543,3 +543,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v140
 - Réglages rangés en dossiers (📁 Affichage, Lecture, Recherche, Dossiers, Organisation…) : repliés par défaut, toucher pour ouvrir / fermer (l'appli se souvient). La recherche de réglages montre toujours tout ce qui correspond. Beaucoup moins de boutons à l'écran, page plus légère.
 - Corbeille : le nombre d'éléments est recompté à chaque retour (après « vider », il revient bien à 0).
+
+## v141
+- Groupes : un album qui contient des dossiers. Albums → appui long sur des dossiers → ⋮ → « 📁 Mettre dans un groupe… » (nouveau ou existant). Le groupe apparaît en haut comme une tuile « 📁 Pseudos · 12 dossiers · 340 médias » ; toucher = ses dossiers, retour = la liste. ⋮ sur le groupe : renommer, défaire. Dans un groupe : sélection → « Retirer du groupe ». Rien n'est déplacé sur le téléphone ; la recherche de dossiers montre tout à plat ; un dossier renommé garde son groupe.

@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
         MediaItem cover;
         long date, modified, size;
         boolean selectable;   // en-tête d'une date : « Sélectionner » toute la date
+        String group;         // non nul : tuile d'un groupe (album qui contient des dossiers)
 
         Row(int type) { this.type = type; }
     }
@@ -92,6 +93,7 @@ public class MainActivity extends Activity {
     // ---- état et réglages
     private int tab = TAB_ALBUMS;
     private String openAlbum = null;
+    private String openGroup = null;   // groupe ouvert (album de dossiers)
     /** Position de la liste des dossiers avant d'en ouvrir un (retour au même endroit). */
     private android.os.Parcelable listStateBeforeAlbum;
     /** Position de la liste avant d'ouvrir la recherche (retour au même endroit en la fermant). */
@@ -287,8 +289,19 @@ public class MainActivity extends Activity {
         if (selecting) { endSelection(); return; }
         if (searchBar.getVisibility() == View.VISIBLE) { closeSearch(); return; }
         if (openAlbum != null) { closeAlbum(); return; }
+        if (openGroup != null) { closeGroup(); return; }
         if (tab != TAB_ALBUMS) { setTab(TAB_ALBUMS); return; }
         super.onBackPressed();
+    }
+
+    private android.os.Parcelable listStateBeforeGroup;
+
+    private void closeGroup() {
+        openGroup = null;
+        rebuildRows();
+        final android.os.Parcelable st = listStateBeforeGroup;
+        listStateBeforeGroup = null;
+        if (st != null) rv.post(() -> glm.onRestoreInstanceState(st));
     }
 
     /** Ferme le dossier et revient exactement où on était dans la liste des dossiers. */
@@ -665,10 +678,11 @@ public class MainActivity extends Activity {
         if (inSettings) emptyView.setVisibility(View.GONE);
 
         MediaRepo.Album a = openAlbum != null ? repo.album(openAlbum) : null;
-        titleView.setText(a != null ? a.name : TAB_NAMES[tab]);
-        subtitleView.setText(a != null ? a.countLabel() : "");
-        subtitleView.setVisibility(a != null ? View.VISIBLE : View.GONE);
-        backBtn.setVisibility(a != null ? View.VISIBLE : View.GONE);
+        boolean inGroup = a == null && openGroup != null && !inSettings;
+        titleView.setText(a != null ? a.name : inGroup ? "📁 " + openGroup : TAB_NAMES[tab]);
+        subtitleView.setText(a != null ? a.countLabel() : inGroup ? "Groupe · " + rows.size() + " dossiers" : "");
+        subtitleView.setVisibility(a != null || inGroup ? View.VISIBLE : View.GONE);
+        backBtn.setVisibility(a != null || inGroup ? View.VISIBLE : View.GONE);
         searchBtn.setVisibility(inSettings ? View.GONE : View.VISIBLE);
         jumpBtn.setText("↓" + jumpStep);
         jumpBtn.setVisibility(inSettings || rows.size() < 8 ? View.GONE : View.VISIBLE);
@@ -703,6 +717,7 @@ public class MainActivity extends Activity {
     }
 
     private void setTab(int t) {
+        openGroup = null;
         if (selecting) endSelection();
         if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
         listStateBeforeSearch = null;
@@ -1109,7 +1124,125 @@ public class MainActivity extends Activity {
                 out.addAll(rest);
             }
         }
+        return q.isEmpty() ? applyGroups(out) : out;   // en recherche : tous les dossiers à plat
+    }
+
+    /** Groupes : à l'accueil, une tuile par groupe (ses dossiers disparaissent de la liste) ; groupe ouvert : ses dossiers. */
+    private List<Row> applyGroups(List<Row> in) {
+        Map<String, List<String>> groups = AlbumGroups.all(this);
+        if (groups.isEmpty()) return in;
+        if (openGroup != null) {
+            List<String> members = groups.get(openGroup);
+            List<Row> out = new ArrayList<>();
+            if (members != null) for (Row r : in) if (members.contains(r.album.path)) out.add(r);
+            return out;
+        }
+        java.util.Map<String, String> groupOf = new java.util.HashMap<>();
+        for (Map.Entry<String, List<String>> e : groups.entrySet()) for (String p : e.getValue()) groupOf.put(p, e.getKey());
+        java.util.Map<String, Row> tiles = new LinkedHashMap<>();
+        java.util.Map<String, int[]> counts = new java.util.HashMap<>();
+        List<Row> rest = new ArrayList<>();
+        for (Row r : in) {
+            String g = groupOf.get(r.album.path);
+            if (g == null) { rest.add(r); continue; }
+            Row t = tiles.get(g);
+            if (t == null) {
+                t = new Row(T_ALBUM);
+                t.group = g;
+                t.album = r.album;   // sert seulement de support (miniature) ; jamais ouvert directement
+                t.cover = r.cover;
+                tiles.put(g, t);
+                counts.put(g, new int[2]);
+            }
+            int[] k = counts.get(g);
+            k[0]++;
+            k[1] += r.album.items.size();
+            if (r.date > t.date) t.date = r.date;
+        }
+        List<Row> out = new ArrayList<>();
+        for (Map.Entry<String, Row> e : tiles.entrySet()) {
+            int[] k = counts.get(e.getKey());
+            e.getValue().text = k[0] + (k[0] > 1 ? " dossiers" : " dossier") + " · " + k[1] + " médias";
+            out.add(e.getValue());
+        }
+        out.addAll(rest);
         return out;
+    }
+
+    /** Ouvre un groupe : la liste de ses dossiers. */
+    private void openGroupView(String g) {
+        listStateBeforeGroup = glm.onSaveInstanceState();
+        openGroup = g;
+        rebuildRows();
+        glm.scrollToPosition(0);
+    }
+
+    private void groupMenu(View anchor, final String g) {
+        PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 1, 0, "Renommer le groupe…");
+        pm.getMenu().add(0, 2, 0, "Défaire le groupe (les dossiers restent)");
+        pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 1) {
+                final EditText in = new EditText(this);
+                in.setSingleLine(true);
+                in.setText(g);
+                in.setSelectAllOnFocus(true);
+                new AlertDialog.Builder(this)
+                        .setTitle("Renommer le groupe")
+                        .setView(in)
+                        .setPositiveButton("Renommer", (d, w) -> {
+                            String n = in.getText().toString().trim();
+                            if (n.isEmpty()) return;
+                            AlbumGroups.rename(this, g, n);
+                            if (g.equals(openGroup)) openGroup = n;
+                            rebuildRows();
+                        })
+                        .setNegativeButton("Annuler", null)
+                        .show();
+            } else {
+                AlbumGroups.dissolve(this, g);
+                if (g.equals(openGroup)) openGroup = null;
+                rebuildRows();
+                toast("Groupe défait : ses dossiers sont revenus dans la liste");
+            }
+            return true;
+        });
+        pm.show();
+    }
+
+    /** Choisir (ou créer) le groupe où mettre ces dossiers. */
+    private void putInGroup(final List<String> dirs) {
+        final List<String> names = new ArrayList<>(AlbumGroups.all(this).keySet());
+        final String[] items = new String[names.size() + 1];
+        items[0] = "➕ Nouveau groupe…";
+        for (int i = 0; i < names.size(); i++) items[i + 1] = "📁 " + names.get(i);
+        new AlertDialog.Builder(this)
+                .setTitle("Mettre " + dirs.size() + (dirs.size() > 1 ? " dossiers" : " dossier") + " dans…")
+                .setItems(items, (d, w) -> {
+                    if (w == 0) {
+                        final EditText in = new EditText(this);
+                        in.setSingleLine(true);
+                        in.setHint("Pseudos, Amis, Inspo…");
+                        new AlertDialog.Builder(this)
+                                .setTitle("Nom du groupe")
+                                .setView(in)
+                                .setPositiveButton("Créer", (d2, w2) -> {
+                                    String n = in.getText().toString().trim();
+                                    if (n.isEmpty()) { toast("Écrivez un nom"); return; }
+                                    AlbumGroups.add(this, n, dirs);
+                                    rebuildRows();
+                                    toast("Groupe « " + n + " » créé");
+                                })
+                                .setNegativeButton("Annuler", null)
+                                .show();
+                    } else {
+                        AlbumGroups.add(this, names.get(w - 1), dirs);
+                        rebuildRows();
+                        toast(dirs.size() + (dirs.size() > 1 ? " dossiers ajoutés" : " dossier ajouté") + " à « " + names.get(w - 1) + " »");
+                    }
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
     }
 
     // ================================================================== ouverture / aléatoire
@@ -1751,7 +1884,16 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 7, 0, "Dossiers selon le pseudo (nom des fichiers)…");
         }
         pm.getMenu().add(0, 8, 0, "Renommer en « dossier (00001) »…");
+        pm.getMenu().add(0, 21, 0, "📁 Mettre dans un groupe…");
+        if (openGroup != null) pm.getMenu().add(0, 22, 0, "Retirer du groupe « " + openGroup + " »");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 21 || it.getItemId() == 22) {
+                List<String> dirs = new ArrayList<>(selectedAlbums);
+                endSelection();
+                if (it.getItemId() == 21) putInGroup(dirs);
+                else { AlbumGroups.remove(this, dirs); rebuildRows(); toast("Retiré du groupe"); }
+                return true;
+            }
             if (it.getItemId() == 8) {
                 List<String> dirs = new ArrayList<>(selectedAlbums);
                 endSelection();
@@ -1794,7 +1936,7 @@ public class MainActivity extends Activity {
                 if (openAlbum != null) {
                     for (Row r : rows) if (r.media != null) selected.add(r.media); // dossier ouvert : toutes ses photos
                 } else {
-                    for (Row r : rows) if (r.album != null) selectedAlbums.add(r.album.path);
+                    for (Row r : rows) if (r.album != null && r.group == null) selectedAlbums.add(r.album.path);
                 }
                 updateSelCount();
                 adapter.notifyDataSetChanged();
@@ -3289,6 +3431,7 @@ public class MainActivity extends Activity {
 
     private void onAlbumClick(int p) {
         if (p < 0 || p >= rows.size()) return;
+        if (rows.get(p).group != null) { openGroupView(rows.get(p).group); return; }
         if (selectingAlbums) { toggleAlbum(rows.get(p).album.path, p); return; }
         // depuis une recherche : le retour ramènera là où l'on était avant de chercher
         listStateBeforeAlbum = searchBar.getVisibility() == View.VISIBLE ? listStateBeforeSearch : glm.onSaveInstanceState();
@@ -3318,6 +3461,7 @@ public class MainActivity extends Activity {
 
     private void onAlbumLong(int p) {
         if (p < 0 || p >= rows.size()) return;
+        if (rows.get(p).group != null) { openGroupView(rows.get(p).group); return; }
         if (selecting && !selectingAlbums) { onAlbumClick(p); return; } // photos en cours de sélection : on ouvre le dossier
         if (!selectingAlbums) startAlbumSelection(rows.get(p).album.path);
         else toggleAlbum(rows.get(p).album.path, p);
@@ -3488,19 +3632,23 @@ public class MainActivity extends Activity {
         vh.image.setOnClickListener(v -> {
             int p = vh.getBindingAdapterPosition();
             if (p < 0 || p >= rows.size()) return;
+            if (p >= 0 && p < rows.size() && rows.get(p).group != null) { openGroupView(rows.get(p).group); return; }
             if (selectingAlbums) peekAlbum(p); else onAlbumClick(p);
         });
         vh.image.setOnLongClickListener(v -> { onAlbumLong(vh.getBindingAdapterPosition()); return true; });
         vh.more.setOnClickListener(v -> {
             int p = vh.getBindingAdapterPosition();
-            if (p >= 0 && p < rows.size()) albumMenu(vh.more, rows.get(p).album);
+            if (p >= 0 && p < rows.size()) {
+                if (rows.get(p).group != null) groupMenu(vh.more, rows.get(p).group);
+                else albumMenu(vh.more, rows.get(p).album);
+            }
         });
     }
 
     private void bindAlbum(AlbumVH vh, Row r) {
-        boolean asel = selectingAlbums && selectedAlbums.contains(r.album.path);
-        String nm = Pins.is(this, r.album.path) ? "📌 " + r.album.name : r.album.name;
-        vh.name.setText(selectingAlbums ? (asel ? "☑  " : "☐  ") + nm : nm);
+        boolean asel = r.group == null && selectingAlbums && selectedAlbums.contains(r.album.path);
+        String nm = r.group != null ? "📁 " + r.group : Pins.is(this, r.album.path) ? "📌 " + r.album.name : r.album.name;
+        vh.name.setText(selectingAlbums && r.group == null ? (asel ? "☑  " : "☐  ") + nm : nm);
         vh.itemView.setBackground(asel ? Ui.rect(this, Ui.accentA(0x33), 12) : null);
         vh.more.setVisibility(selectingAlbums ? View.INVISIBLE : View.VISIBLE);
         vh.count.setText(r.text);
