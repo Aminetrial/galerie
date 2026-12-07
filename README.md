@@ -556,3 +556,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v144
 - Album ≠ dossier : « Nouvel album » regroupe des dossiers (bande « Mes albums » en haut, rien n'est déplacé) ; « Nouveau dossier » crée un vrai dossier. Dans ⋮ et dans Réglages.
 - « + Nouvel album » (dans la bande, toujours visible) : un nom, puis on coche les dossiers (avec recherche et miniatures). Appui long sur un album → « Ajouter / retirer des dossiers… », renommer, défaire. Vocabulaire « album » partout (« Mettre dans un album… »).
+
+## v145
+- « Nouvel album » / « Ajouter / retirer des dossiers » : la liste des dossiers ne charge que les lignes visibles (comme la galerie) : toutes les miniatures s'affichent, même avec des centaines de dossiers, et plus de limite à 150.

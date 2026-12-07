@@ -1276,48 +1276,54 @@ public class MainActivity extends Activity {
         q.setSingleLine(true);
         q.setHint("🔍  Chercher un dossier…");
         box.addView(q);
-        final LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        android.widget.ScrollView sc = new android.widget.ScrollView(this);
-        sc.addView(list);
-        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.5f)));
+        // liste qui ne charge que les lignes visibles (miniatures fiables même avec des centaines de dossiers)
+        final List<MediaRepo.Album> shownList = new ArrayList<>(all);
+        final RecyclerView list = new RecyclerView(this);
+        list.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
+        box.addView(list, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.5f)));
         final AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle("Album « " + group + " » : cochez les dossiers")
                 .setView(box)
                 .setPositiveButton(before == null ? "Créer l'album" : "Enregistrer", null)
                 .setNegativeButton("Annuler", null)
                 .create();
-        final Runnable[] fill = new Runnable[1];
-        fill[0] = () -> {
-            list.removeAllViews();
-            String f = q.getText().toString().trim().toLowerCase(Locale.ROOT);
-            int shown = 0;
-            for (final MediaRepo.Album a : all) {
-                if (!f.isEmpty() && !a.name.toLowerCase(Locale.ROOT).contains(f)) continue;
-                if (shown++ > 150) break;
-                LinearLayout row = new LinearLayout(this);
+        final RecyclerView.Adapter<RecyclerView.ViewHolder> ad = new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            @Override
+            public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(0, dp(4), 0, dp(4));
-                final TextView cb = new TextView(this);
-                boolean on = chosen.contains(a.path);
-                cb.setText(on ? "☑" : "☐");
+                row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+                TextView cb = new TextView(MainActivity.this);
                 cb.setTextSize(22);
-                cb.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
                 row.addView(cb, new LinearLayout.LayoutParams(dp(36), -2));
-                ImageView iv = new ImageView(this);
+                ImageView iv = new ImageView(MainActivity.this);
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                iv.setBackground(Ui.rect(this, Ui.CARD, 8));
+                iv.setBackground(Ui.rect(MainActivity.this, Ui.CARD, 8));
                 iv.setClipToOutline(true);
-                if (a.cover() != null && shown <= 40) thumbs.load(a.cover(), iv);
                 LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(40), dp(40));
                 ip.setMargins(dp(4), 0, dp(10), 0);
                 row.addView(iv, ip);
-                TextView nm = new TextView(this);
-                nm.setText(a.name + "  ·  " + a.items.size());
+                TextView nm = new TextView(MainActivity.this);
                 nm.setTextColor(Ui.TEXT);
                 nm.setTextSize(15);
                 nm.setSingleLine(true);
                 row.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+                return new RecyclerView.ViewHolder(row) { };
+            }
+
+            @Override
+            public void onBindViewHolder(RecyclerView.ViewHolder vh, int pos) {
+                final MediaRepo.Album a = shownList.get(pos);
+                LinearLayout row = (LinearLayout) vh.itemView;
+                final TextView cb = (TextView) row.getChildAt(0);
+                ImageView iv = (ImageView) row.getChildAt(1);
+                boolean on = chosen.contains(a.path);
+                cb.setText(on ? "☑" : "☐");
+                cb.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
+                if (a.cover() != null) thumbs.load(a.cover(), iv);
+                else { iv.setTag(null); iv.setImageDrawable(null); }
+                ((TextView) row.getChildAt(2)).setText(a.name + "  ·  " + a.items.size());
                 row.setOnClickListener(v -> {
                     if (!chosen.remove(a.path)) chosen.add(a.path);
                     boolean c2 = chosen.contains(a.path);
@@ -1326,8 +1332,18 @@ public class MainActivity extends Activity {
                     Button b = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
                     if (b != null) b.setText((before == null ? "Créer l'album · " : "Enregistrer · ") + chosen.size());
                 });
-                list.addView(row);
             }
+
+            @Override
+            public int getItemCount() { return shownList.size(); }
+        };
+        list.setAdapter(ad);
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            String f = q.getText().toString().trim().toLowerCase(Locale.ROOT);
+            shownList.clear();
+            for (MediaRepo.Album a : all) if (f.isEmpty() || a.name.toLowerCase(Locale.ROOT).contains(f)) shownList.add(a);
+            ad.notifyDataSetChanged();
         };
         q.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
