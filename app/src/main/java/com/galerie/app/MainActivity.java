@@ -86,6 +86,7 @@ public class MainActivity extends Activity {
         long date, modified, size;
         boolean selectable;   // en-tête d'une date : « Sélectionner » toute la date
         String group;         // non nul : tuile d'un groupe (album qui contient des dossiers)
+        List<Row> groups;     // bande « Mes albums » : les groupes, défilant de gauche à droite
 
         Row(int type) { this.type = type; }
     }
@@ -105,7 +106,7 @@ public class MainActivity extends Activity {
     private boolean albumGrid = false;
     private int albumCols = 3;
     private boolean mediaList = false;
-    private static final int T_ALBUM_GRID = 3, T_MEDIA_LIST = 4;
+    private static final int T_ALBUM_GRID = 3, T_MEDIA_LIST = 4, T_GROUPS = 7;   // T_GROUPS : bande « Mes albums »
     // glisser le doigt pour sélectionner / désélectionner
     private boolean dragSel = false, dragAdd = true;
     private int dragAnchor = -1, dragLast = -1;
@@ -1160,10 +1161,18 @@ public class MainActivity extends Activity {
             if (r.date > t.date) t.date = r.date;
         }
         List<Row> out = new ArrayList<>();
+        List<Row> strip = new ArrayList<>();
         for (Map.Entry<String, Row> e : tiles.entrySet()) {
             int[] k = counts.get(e.getKey());
-            e.getValue().text = k[0] + (k[0] > 1 ? " dossiers" : " dossier") + " · " + k[1] + " médias";
-            out.add(e.getValue());
+            e.getValue().text = k[0] + (k[0] > 1 ? " dossiers" : " dossier");
+            strip.add(e.getValue());
+        }
+        if (!strip.isEmpty()) {   // tout en haut : « Mes albums », une bande qui défile
+            Row band = new Row(T_GROUPS);
+            band.groups = strip;
+            band.group = "*";
+            band.album = strip.get(0).album;
+            out.add(band);
         }
         out.addAll(rest);
         return out;
@@ -3504,6 +3513,7 @@ public class MainActivity extends Activity {
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
             if (type == T_HEADER) return makeHeader();
+            if (type == T_GROUPS) return makeGroupsBand();
             if (type == T_ALBUM) return makeAlbumRow();
             if (type == T_ALBUM_GRID) return makeAlbumTile();
             if (type == T_MEDIA_LIST) return makeMediaRow();
@@ -3513,10 +3523,97 @@ public class MainActivity extends Activity {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             Row r = rows.get(position);
-            if (holder instanceof HeaderVH) bindHeader((HeaderVH) holder, r, position);
+            if (holder instanceof GroupsVH) bindGroupsBand((GroupsVH) holder, r);
+            else if (holder instanceof HeaderVH) bindHeader((HeaderVH) holder, r, position);
             else if (holder instanceof AlbumVH) bindAlbum((AlbumVH) holder, r);
             else if (holder instanceof MediaVH) bindMedia((MediaVH) holder, r);
         }
+    }
+
+    // ------------------------------------------------------------------ bande « Mes albums » (groupes)
+
+    private static final class GroupsVH extends RecyclerView.ViewHolder {
+        LinearLayout strip;
+        GroupsVH(View v) { super(v); }
+    }
+
+    private GroupsVH makeGroupsBand() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+        col.setPadding(0, dp(10), 0, dp(10));
+        TextView t = new TextView(this);
+        t.setText("Mes albums");
+        t.setTextColor(Ui.TEXT);
+        t.setTextSize(22);
+        t.setTypeface(null, Typeface.BOLD);
+        t.setPadding(dp(16), 0, dp(16), dp(10));
+        col.addView(t);
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout strip = new LinearLayout(this);
+        strip.setPadding(dp(10), 0, dp(10), 0);
+        hs.addView(strip);
+        col.addView(hs);
+        GroupsVH vh = new GroupsVH(col);
+        vh.strip = strip;
+        return vh;
+    }
+
+    private void bindGroupsBand(GroupsVH vh, Row r) {
+        vh.strip.removeAllViews();
+        int side = dp(116);
+        for (final Row g : r.groups) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(6), 0, dp(6), 0);
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackground(Ui.rect(this, Ui.CARD, 18));
+            iv.setClipToOutline(true);
+            if (g.cover != null) thumbs.load(g.cover, iv);
+            else { iv.setImageResource(R.drawable.ic_folder); iv.setColorFilter(Ui.MUTED); iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE); }
+            card.addView(iv, new LinearLayout.LayoutParams(side, side));
+            TextView nm = new TextView(this);
+            nm.setText(g.group);
+            nm.setTextColor(Ui.ACCENT);
+            nm.setTextSize(15);
+            nm.setTypeface(null, Typeface.BOLD);
+            nm.setSingleLine(true);
+            nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            nm.setMaxWidth(side);
+            nm.setPadding(dp(2), dp(6), 0, 0);
+            card.addView(nm);
+            TextView ct = new TextView(this);
+            ct.setText(g.text);
+            ct.setTextColor(Ui.MUTED);
+            ct.setTextSize(12);
+            ct.setPadding(dp(2), 0, 0, 0);
+            card.addView(ct);
+            card.setOnClickListener(v -> openGroupView(g.group));
+            card.setOnLongClickListener(v -> { groupMenu(v, g.group); return true; });
+            vh.strip.addView(card);
+        }
+        LinearLayout add = new LinearLayout(this);   // « + » : comment ajouter un album
+        add.setOrientation(LinearLayout.VERTICAL);
+        add.setPadding(dp(6), 0, dp(6), 0);
+        TextView plus = new TextView(this);
+        plus.setText("+");
+        plus.setTextSize(36);
+        plus.setTextColor(Ui.MUTED);
+        plus.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable dg = Ui.rect(this, 0x00000000, 18);
+        dg.setStroke(dp(2), 0xFF3A3F49);
+        plus.setBackground(dg);
+        add.addView(plus, new LinearLayout.LayoutParams(side, side));
+        TextView an = new TextView(this);
+        an.setText("Nouvel album");
+        an.setTextColor(Ui.MUTED);
+        an.setTextSize(14);
+        an.setPadding(dp(2), dp(6), 0, 0);
+        add.addView(an);
+        add.setOnClickListener(v -> toast("Appui long sur des dossiers → ⋮ → « 📁 Mettre dans un groupe… »"));
+        vh.strip.addView(add);
     }
 
     private HeaderVH makeHeader() {

@@ -546,3 +546,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v141
 - Groupes : un album qui contient des dossiers. Albums → appui long sur des dossiers → ⋮ → « 📁 Mettre dans un groupe… » (nouveau ou existant). Le groupe apparaît en haut comme une tuile « 📁 Pseudos · 12 dossiers · 340 médias » ; toucher = ses dossiers, retour = la liste. ⋮ sur le groupe : renommer, défaire. Dans un groupe : sélection → « Retirer du groupe ». Rien n'est déplacé sur le téléphone ; la recherche de dossiers montre tout à plat ; un dossier renommé garde son groupe.
+
+## v142
+- Groupes affichés comme « Mes albums » tout en haut de l'onglet Albums : une bande qui défile de gauche à droite, grandes miniatures arrondies, nom de l'album en couleur dessous et nombre de dossiers ; toucher = ouvrir, appui long = renommer / défaire ; carte « + Nouvel album » (rappel de la marche à suivre).
