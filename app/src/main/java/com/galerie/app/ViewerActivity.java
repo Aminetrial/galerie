@@ -1016,6 +1016,7 @@ public class ViewerActivity extends Activity {
         else if (!"gif".equals(FileUtil.ext(new File(paths.get(index))))) pm.getMenu().add(0, 7, 0, "Rogner la photo…");
         if (!isVideo) pm.getMenu().add(0, 9, 0, "Définir comme fond d'écran…");
         pm.getMenu().add(0, 10, 0, "Images qui ressemblent");
+        pm.getMenu().add(0, 11, 0, "Chercher une zone (cadrer)…");
         if (isVideo || photoDelay > 0) pm.getMenu().add(0, 6, 0, isVideo ? "Relancer la vidéo" : "Relancer le compte à rebours");
         pm.getMenu().add(0, 5, 0, "Boutons et gestes");
         pm.setOnMenuItemClickListener(it -> {
@@ -1023,9 +1024,10 @@ public class ViewerActivity extends Activity {
             if (it.getItemId() == 6) { resume.run(); restart(); }
             else if (it.getItemId() == 7 || it.getItemId() == 8) editCurrent();
             else if (it.getItemId() == 9) { resume.run(); chooseWallpaper(); }
-            else if (it.getItemId() == 10) {
+            else if (it.getItemId() == 10 || it.getItemId() == 11) {
                 Intent si = new Intent(this, SearchActivity.class);
                 si.putExtra("similar_path", paths.get(index));
+                if (it.getItemId() == 11) si.putExtra("region", true);   // on cadre la partie à chercher
                 startActivity(si);
             }
             else if (it.getItemId() == 5) Guide.show(this);

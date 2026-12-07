@@ -505,3 +505,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v131
 - Semblables ajoutés : ce sont maintenant les 60 PLUS ressemblants (avant : les 60 premiers trouvés). Quand vous en marquez 👍/👎, les suivants prennent leur place ; la ligne d'exemples indique combien sont « en attente ».
+
+## v132
+- Chercher une zone : dans la visionneuse ⋮ → « Chercher une zone (cadrer)… », ou depuis « Images qui ressemblent » → « ✂ Cadrer une zone › ». On entoure la partie voulue (un sac, une tenue, un objet…) puis « 🔎 Chercher cette zone » : les images qui ressemblent à cette partie seulement. « ✂ Recadrer › » pour ajuster. En Mode IA : comparaison IA de la zone ; en Rapide : par contenu.

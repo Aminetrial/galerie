@@ -292,7 +292,8 @@ public class SearchActivity extends Activity {
         String q = getIntent().getStringExtra("query");
         String sim = getIntent().getStringExtra("similar_path");
         if (q != null) query.setText(q);
-        if (sim != null) similarTo(sim);
+        if (sim != null && getIntent().getBooleanExtra("region", false)) pickRegion(sim);
+        else if (sim != null) similarTo(sim);
         else statusView.setText("Tapez un mot (français ou anglais), ou choisissez une image.");
     }
 
@@ -575,6 +576,7 @@ public class SearchActivity extends Activity {
 
     private void search() {
         viewMode = 0;
+        resultTitle.setOnClickListener(null);
         final String q = query.getText().toString().trim();
         similarLabel = null;
         if (q.isEmpty()) {
@@ -801,7 +803,8 @@ public class SearchActivity extends Activity {
         final int t = ++token;
         query.setText("");
         h.removeCallbacks(runSearch);
-        resultTitle.setText("IMAGES QUI RESSEMBLENT À « " + new File(path).getName() + " »");
+        resultTitle.setText("IMAGES QUI RESSEMBLENT À « " + new File(path).getName() + " »  ·  ✂ CADRER UNE ZONE ›");
+        resultTitle.setOnClickListener(v -> pickRegion(path));   // affiner : chercher seulement une partie de l'image
         statusView.setText("Comparaison…");
         statusView.setVisibility(View.VISIBLE);
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
@@ -832,6 +835,91 @@ public class SearchActivity extends Activity {
             }
             showSimilar(t, hash, has, labels, path, all, cv);
         }, "ressemblance").start();
+    }
+
+    // ------------------------------------------------------------------ chercher une zone (cadrer)
+
+    /** Ouvre l'image en grand avec un cadre : on entoure la partie à chercher (un sac, une tenue, un objet…). */
+    private void pickRegion(final String path) {
+        statusView.setText("Ouverture de l'image…");
+        statusView.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            File f = new File(path);
+            MediaItem m = null;
+            for (MediaItem x : MediaRepo.get().all) if (x.path.equals(path)) { m = x; break; }
+            if (m == null) m = new MediaItem(-1, path, f.lastModified(), FileUtil.isVideo(f), 0);
+            final Bitmap b = SearchIndexService.loadBitmap(m, 1280);
+            h.post(() -> {
+                if (isFinishing()) return;
+                if (b == null) { statusView.setText("Impossible d'ouvrir cette image."); return; }
+                statusView.setVisibility(View.GONE);
+                showRegionDialog(b, path);
+            });
+        }, "zone-ouvrir").start();
+    }
+
+    private void showRegionDialog(final Bitmap b, final String path) {
+        final android.app.Dialog d = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF000000);
+        TextView t = new TextView(this);
+        t.setText("Cadrez la partie à chercher (tirez les coins)");
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(16);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(12), dp(14), dp(12), dp(10));
+        root.addView(t);
+        final CropView cv = new CropView(this);
+        cv.setBitmap(b);
+        root.addView(cv, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setPadding(dp(12), dp(10), dp(12), dp(14));
+        Button cancel = smallButton("Annuler", false);
+        Button whole = smallButton("Toute l'image", false);
+        Button go = smallButton("🔎 Chercher cette zone", true);
+        for (Button x : new Button[]{cancel, whole, go}) {
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, dp(48), x == go ? 1.6f : 1f);
+            bp.setMargins(dp(4), 0, dp(4), 0);
+            bar.addView(x, bp);
+        }
+        root.addView(bar);
+        cancel.setOnClickListener(v -> { d.dismiss(); if (hits.isEmpty()) finish(); });
+        whole.setOnClickListener(v -> { d.dismiss(); similarTo(path); });
+        go.setOnClickListener(v -> {
+            android.graphics.RectF r = cv.normalized();
+            int x0 = Math.max(0, Math.round(r.left * b.getWidth())), y0 = Math.max(0, Math.round(r.top * b.getHeight()));
+            int w = Math.min(b.getWidth() - x0, Math.round(r.width() * b.getWidth()));
+            int hh = Math.min(b.getHeight() - y0, Math.round(r.height() * b.getHeight()));
+            if (w < 16 || hh < 16) { toast("Zone trop petite"); return; }
+            Bitmap part = Bitmap.createBitmap(b, x0, y0, w, hh);
+            d.dismiss();
+            similarToBitmap(part, path);
+        });
+        d.setContentView(root);
+        d.show();
+    }
+
+    /** Ressemblance avec une partie d'image : le contenu compte (l'empreinte de toute l'image n'a plus de sens). */
+    private void similarToBitmap(final Bitmap part, final String exclude) {
+        lastAction = null;
+        lastQuery = null;
+        fbView.setVisibility(View.GONE);
+        final int t = ++token;
+        query.setText("");
+        h.removeCallbacks(runSearch);
+        resultTitle.setText("IMAGES QUI RESSEMBLENT À LA ZONE CADRÉE" + (exclude != null ? "  ·  ✂ RECADRER ›" : ""));
+        if (exclude != null) resultTitle.setOnClickListener(v -> pickRegion(exclude));
+        statusView.setText("Comparaison…");
+        statusView.setVisibility(View.VISIBLE);
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {
+            String labels = labelBitmap(part);
+            byte[] cv = null;
+            if (clip()) { prepareClip(); float[] v = ClipModel.embedImage(getApplicationContext(), part); if (v != null) cv = ClipModel.quantize(v); }
+            part.recycle();
+            showSimilar(t, 0, false, labels, exclude, all, cv);
+        }, "ressemblance-zone").start();
     }
 
     /** Depuis n'importe quelle image choisie (capture, photo d'une autre appli…). */
