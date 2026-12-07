@@ -174,7 +174,14 @@ public class MainActivity extends Activity {
         Switch sw;
         View view;          // ligne affichée (pour la recherche)
         Setting section;    // titre de section auquel appartient la ligne
+        Supplier<String> descSup;   // description qui change (ex. nombre d'éléments dans la corbeille)
+        TextView descView, headerCount;
+        int count;          // dossier de réglages : nombre de lignes dedans
     }
+
+    /** Dossiers de réglages ouverts (les autres sont repliés : moins de boutons à l'écran). */
+    private final java.util.Set<String> openSections = new java.util.HashSet<>();
+    private String settingsFilter = "";
 
     private TextView settingsNoResult;
 
@@ -2940,6 +2947,7 @@ public class MainActivity extends Activity {
         section("Organisation");
         actionRow("Nouvel album", "Crée un dossier dans « Images ».", this::createAlbum);
         actionRow("Corbeille", trashSummary(), this::openTrash);
+        settings.get(settings.size() - 1).descSup = this::trashSummary;   // recompté à chaque retour (vider → 0)
         actionRow("Actualiser la bibliothèque", "Relit toutes les photos et vidéos du téléphone.", this::reload);
 
         section("Aide");
@@ -2981,17 +2989,34 @@ public class MainActivity extends Activity {
         for (final Setting s : settings) {
             if (s.header != null) {
                 curSection = s;
+                // dossier de réglages : une ligne, toucher = ouvrir / fermer
+                LinearLayout hr = new LinearLayout(this);
+                hr.setGravity(Gravity.CENTER_VERTICAL);
+                hr.setPadding(dp(18), dp(14), dp(16), dp(14));
+                hr.setBackground(Ui.rect(this, Ui.CARD, 16));
                 TextView h = new TextView(this);
-                h.setText(s.header.toUpperCase(Locale.ROOT));
-                h.setTextColor(Ui.ACCENT);
-                h.setTextSize(12);
+                h.setText("📁  " + s.header);
+                h.setTextColor(Ui.TEXT);
+                h.setTextSize(16);
                 h.setTypeface(null, Typeface.BOLD);
-                h.setLetterSpacing(0.08f);
-                h.setPadding(dp(24), dp(22), dp(24), dp(8));
-                list.addView(h);
-                s.view = h;
+                hr.addView(h, new LinearLayout.LayoutParams(0, -2, 1));
+                s.headerCount = new TextView(this);
+                s.headerCount.setTextColor(Ui.MUTED);
+                s.headerCount.setTextSize(14);
+                hr.addView(s.headerCount);
+                final Setting sec = s;
+                hr.setOnClickListener(v -> {
+                    if (!openSections.remove(sec.header)) openSections.add(sec.header);
+                    prefs().edit().putStringSet("settings_open", new java.util.HashSet<>(openSections)).apply();
+                    filterSettings(settingsFilter);
+                });
+                LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
+                hl.setMargins(dp(12), dp(8), dp(12), dp(4));
+                list.addView(hr, hl);
+                s.view = hr;
                 continue;
             }
+            if (curSection != null) curSection.count++;
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -3012,6 +3037,7 @@ public class MainActivity extends Activity {
                 d.setTextSize(13);
                 d.setPadding(0, dp(3), 0, 0);
                 col.addView(d);
+                s.descView = d;
             }
             row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
             if (s.toggle != null) {
@@ -3044,24 +3070,33 @@ public class MainActivity extends Activity {
             s.section = curSection;
         }
         settingsView.addView(list);
+        openSections.clear();
+        openSections.addAll(prefs().getStringSet("settings_open", new java.util.HashSet<>()));
+        filterSettings("");
         refreshSettings();
     }
 
     /** Filtre les réglages (titre, description, nom de section ; sans accents ni majuscules). */
     private void filterSettings(String q) {
+        settingsFilter = q;
         String f = ScreenSort.fold(q.trim());
         java.util.Set<Setting> shownSections = new java.util.HashSet<>();
         int shown = 0;
         for (Setting s : settings) {
             if (s.header != null || s.view == null) continue;
             boolean secMatch = s.section != null && ScreenSort.fold(s.section.header).contains(f);
-            boolean ok = f.isEmpty() || secMatch
-                    || ScreenSort.fold(s.title + " " + (s.desc != null ? s.desc : "")).contains(f);
+            boolean ok;
+            if (f.isEmpty()) ok = s.section == null || openSections.contains(s.section.header);   // dossier fermé : caché
+            else ok = secMatch || ScreenSort.fold(s.title + " " + (s.desc != null ? s.desc : "")).contains(f);
             s.view.setVisibility(ok ? View.VISIBLE : View.GONE);
             if (ok) { shown++; if (s.section != null) shownSections.add(s.section); }
         }
         for (Setting s : settings) {
-            if (s.header != null && s.view != null) s.view.setVisibility(f.isEmpty() || shownSections.contains(s) ? View.VISIBLE : View.GONE);
+            if (s.header != null && s.view != null) {
+                s.view.setVisibility(f.isEmpty() || shownSections.contains(s) ? View.VISIBLE : View.GONE);
+                boolean open = !f.isEmpty() || openSections.contains(s.header);
+                if (s.headerCount != null) s.headerCount.setText(s.count + "  " + (open ? "▾" : "›"));
+            }
         }
         settingsNoResult.setText("Aucun réglage pour « " + q.trim() + " »");
         settingsNoResult.setVisibility(!f.isEmpty() && shown == 0 ? View.VISIBLE : View.GONE);
@@ -3071,6 +3106,7 @@ public class MainActivity extends Activity {
         for (Setting s : settings) {
             if (s.sw != null) s.sw.setChecked(s.toggle.get());
             if (s.valueView != null) s.valueView.setText(s.value.get());
+            if (s.descView != null && s.descSup != null) s.descView.setText(s.descSup.get());
         }
     }
 

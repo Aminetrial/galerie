@@ -539,3 +539,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v139
 - Rechercher dans les images : le bouton 👍 devient « 🏷 + mot » : le mot cherché est ajouté directement au nom des images choisies (« amine (00004).jpg » → « amine (00004)_plage.jpg », numéro et autres mots gardés). Elles deviennent des exemples permanents pour ce mot (en tête, 🧠 apprentissage, liste 🔄), le mot rejoint votre liste de mots-clés, et un ancien 👎 sur elles est retiré.
+
+## v140
+- Réglages rangés en dossiers (📁 Affichage, Lecture, Recherche, Dossiers, Organisation…) : repliés par défaut, toucher pour ouvrir / fermer (l'appli se souvient). La recherche de réglages montre toujours tout ce qui correspond. Beaucoup moins de boutons à l'écran, page plus légère.
+- Corbeille : le nombre d'éléments est recompté à chaque retour (après « vider », il revient bien à 0).
