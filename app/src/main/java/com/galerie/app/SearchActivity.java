@@ -62,7 +62,8 @@ public class SearchActivity extends Activity {
     private int token = 0;
     private String similarLabel;   // titre en mode « images qui ressemblent »
     private Runnable lastAction;
-    private volatile Refine.Out lastRefine;    // pour la ligne « exemples » (masqués / ajoutés / mot-clé)   // pour relancer la recherche après un renommage
+    private volatile Refine.Out lastRefine;
+    private volatile Learn.Out lastLearn;      // 🧠 mini-modèle du mot    // pour la ligne « exemples » (masqués / ajoutés / mot-clé)   // pour relancer la recherche après un renommage
     private String lastQuery;      // recherche par mot en cours (pour 👍 / 👎)
     private TextView fbView;
     private Button upB, downB, wordsB;
@@ -348,6 +349,10 @@ public class SearchActivity extends Activity {
         if (!ex.pos.isEmpty() || (ro != null && ro.addedSimilar > 0)) sb.append(" · ");
         if (!ex.neg.isEmpty()) sb.append(ex.neg.size()).append(" 👎");
         if (ro != null && ro.hiddenSimilar > 0) sb.append(" (+").append(ro.hiddenSimilar).append(" semblables masqués)");
+        Learn.Out lo = lastLearn;
+        if (lo != null && lo.trained) sb.append(sb.length() > 0 ? " · " : "").append("🧠 appris : +").append(lo.added).append(" trouvées")
+                .append(lo.removed > 0 ? ", " + lo.removed + " écartées" : "");
+        else if (lo != null && lo.nPos < 2 && DinoModel.available(this)) sb.append(sb.length() > 0 ? " · " : "").append("🧠 2 👍 minimum pour apprendre");
         if (ex.pos.isEmpty() && ex.neg.isEmpty()) {
             fbView.setText((sb.length() > 0 ? sb + "\n" : "") + "Appui long → 👍 Bon (remonte ses semblables) / 👎 Pas ça (masque ses semblables)");
             fbView.setTextColor(sb.length() > 0 ? Ui.ACCENT : Ui.MUTED);
@@ -468,6 +473,9 @@ public class SearchActivity extends Activity {
     private boolean clip() { return ClipModel.use(this); }
 
     private void prepareClip() {
+        // DINOv2 (ressemblance + 🧠 apprentissage) : toujours calculé s'il est dans l'appli
+        if (DinoModel.available(getApplicationContext())) { if (SearchIndex.dinoIdx == null) SearchIndex.dinoIdx = DinoIndex.load(getApplicationContext()); }
+        else SearchIndex.dinoIdx = null;
         if (clip()) { if (SearchIndex.clipIdx == null) SearchIndex.clipIdx = ClipIndex.load(getApplicationContext()); }
         else SearchIndex.clipIdx = null;   // moteur rapide : le vecteur mode n'est pas demandé
     }
@@ -607,24 +615,35 @@ public class SearchActivity extends Activity {
         if (isInspo(q)) { inspoSearch(q); return; }
         final int t = ++token;
         lastRefine = null;
+        lastLearn = null;
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         statusView.setText("Recherche…");
         statusView.setVisibility(View.VISIBLE);
         new Thread(() -> {
             final List<SearchIndex.Hit> r;
             int clipN = -1;
+            int knownN = 0;   // images analysées (les seules qui peuvent sortir)
+            {
+                Map<String, SearchIndex.Entry> ix = SearchIndex.load(getApplicationContext());
+                for (MediaItem m : all) if (ix.containsKey(m.path)) knownN++;
+            }
             if (clip()) {
                 prepareClip();
                 // Mode (IA) : uniquement le modèle mode (+ vos mots-clés comme références), rien des autres IA
-                r = ClipSearch.search(getApplicationContext(), q, all);
+                Learn.Out lo = Learn.apply(getApplicationContext(), q, ClipSearch.search(getApplicationContext(), q, all), all);
+                lastLearn = lo;
+                r = lo.hits;
                 clipN = ClipIndex.load(getApplicationContext()).size();   // combien d'images le mode IA connaît
             } else {
                 // vos exemples : 🏷 mot-clé et 👍 en tête (+ semblables), 👎 et semblables masqués
+                prepareClip();
                 Refine.Out ro = Refine.apply(getApplicationContext(), q, SearchIndex.search(getApplicationContext(), q, all), all);
-                r = ro.hits;
                 lastRefine = ro;
+                Learn.Out lo = Learn.apply(getApplicationContext(), q, ro.hits, all);   // 🧠 affine avec le mini-modèle du mot
+                lastLearn = lo;
+                r = lo.hits;
             }
-            final int fClipN = clipN, allN = all.size();
+            final int fClipN = clipN, allN = all.size(), fKnown = knownN;
             h.post(() -> {
                 if (t != token || isFinishing()) return;
                 hits.clear();
@@ -635,10 +654,15 @@ public class SearchActivity extends Activity {
                 String msg = r.isEmpty()
                         ? "Rien trouvé. Essayez un autre mot, ou en anglais. Les images pas encore analysées ne sont pas cherchées."
                         : "";
-                if (fClipN >= 0 && fClipN < allN * 0.8f)   // mode IA : il ne cherche que dans les images analysées en mode
-                    msg = "Mode IA : il ne connaît que " + fClipN + " / " + allN + " images (celles analysées en mode). ▶ Analyser (📁 Dossiers) pour plus de résultats."
-                            + (r.isEmpty() ? "" : "");
+                int known = fClipN >= 0 ? fClipN : fKnown;
+                boolean partial = known < allN * 0.97f;
+                if (partial)   // la vraie raison des résultats manquants : les images pas encore analysées ne peuvent pas sortir
+                    msg = "⚠ Seulement " + known + " / " + allN + " images analysées" + (fClipN >= 0 ? " en mode IA" : "")
+                            + " : les autres ne peuvent pas sortir. ▶ Toucher ici pour tout analyser (en arrière-plan, idéalement branché la nuit).";
                 statusView.setText(msg);
+                statusView.setTextColor(partial ? Ui.ACCENT : Ui.MUTED);
+                statusView.setOnClickListener(partial ? v -> { if (!SearchIndexService.isRunning()) toggleIndex(); else toast("Analyse déjà en cours"); } : null);
+                statusView.setMaxLines(3);
                 statusView.setVisibility(msg.isEmpty() ? View.GONE : View.VISIBLE);
             });
         }, "recherche").start();
@@ -713,7 +737,9 @@ public class SearchActivity extends Activity {
             }
             Refine.Out ro = Refine.apply(app, q, base, pool);
             lastRefine = ro;
-            final List<SearchIndex.Hit> r = ro.hits;
+            Learn.Out lo = Learn.apply(app, q, ro.hits, pool);
+            lastLearn = lo;
+            final List<SearchIndex.Hit> r = lo.hits;
             h.post(() -> {
                 if (t != token || isFinishing()) return;
                 hits.clear();
@@ -841,7 +867,8 @@ public class SearchActivity extends Activity {
                 ClipIndex.Rec cr = ClipIndex.load(getApplicationContext()).get(path);
                 if (cr != null) cv = cr.v;
             }
-            if (e != null && e.mtime == new File(path).lastModified() && (cv != null || !clip())) {
+            pendingDino = dinoOf(path, null);
+            if (e != null && e.mtime == new File(path).lastModified() && (cv != null || !clip()) && (pendingDino != null || !DinoModel.available(getApplicationContext()))) {
                 hash = e.hash; has = e.hasHash; labels = e.labels;
             } else {
                 MediaItem m = null;
@@ -849,6 +876,7 @@ public class SearchActivity extends Activity {
                 if (m == null) { File f = new File(path); m = new MediaItem(-1, path, f.lastModified(), FileUtil.isVideo(f), 0); }
                 Bitmap b = SearchIndexService.loadBitmap(m, 640);
                 if (b != null) {
+                    if (pendingDino == null) pendingDino = dinoOf(null, b);
                     hash = SearchIndex.dhash(b); has = true;
                     labels = labelBitmap(b);
                     if (clip()) { float[] v = ClipModel.embedImage(getApplicationContext(), b); if (v != null) cv = ClipModel.quantize(v); }
@@ -971,8 +999,9 @@ public class SearchActivity extends Activity {
                         try {
                             if (ClipModel.available(app)) { float[] v = ClipModel.embedImage(app, part); if (v != null) clipV = ClipModel.quantize(v); }
                         } catch (Throwable ignored) { }
+                        byte[] dinoV = dinoOf(null, part);
                         part.recycle();
-                        RegionRefs.add(app, word, source, labels, colors, clipV);
+                        RegionRefs.add(app, word, source, labels, colors, clipV, dinoV);
                         if (source != null) ClipFeedback.mark(app, word, java.util.Collections.singletonList(source), true);
                         h.post(() -> {
                             toast("Zone associée à « " + word + " » : elle sert d'exemple quand vous cherchez ce mot");
@@ -999,6 +1028,7 @@ public class SearchActivity extends Activity {
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         new Thread(() -> {
             String labels = labelBitmap(part);
+            pendingDino = dinoOf(null, part);   // la zone cadrée, vue par DINOv2
             byte[] cv = null;
             if (clip()) { prepareClip(); float[] v = ClipModel.embedImage(getApplicationContext(), part); if (v != null) cv = ClipModel.quantize(v); }
             part.recycle();
@@ -1033,6 +1063,7 @@ public class SearchActivity extends Activity {
                 h.post(() -> statusView.setText("Impossible d'ouvrir cette image."));
                 return;
             }
+            pendingDino = dinoOf(null, b);
             long hash = SearchIndex.dhash(b);
             String labels = labelBitmap(b);
             byte[] cv = null;
@@ -1055,9 +1086,54 @@ public class SearchActivity extends Activity {
         }
     }
 
+    /** Vecteur DINOv2 d'une image de la galerie (déjà calculé) ou d'une image donnée. */
+    private byte[] dinoOf(String path, Bitmap b) {
+        if (!DinoModel.available(getApplicationContext())) return null;
+        if (path != null) {
+            DinoIndex.Rec rec = DinoIndex.load(getApplicationContext()).get(path);
+            if (rec != null && rec.mtime == new File(path).lastModified()) return rec.v;
+        }
+        if (b == null) return null;
+        float[] v = DinoModel.embed(getApplicationContext(), b);
+        return v == null ? null : DinoModel.quantize(v);
+    }
+
+    /** Ressemblance image ↔ image avec DINOv2 : même objet, même tenue, même scène. */
+    private List<SearchIndex.Hit> dinoSimilar(byte[] q, String exclude, List<MediaItem> all) {
+        List<SearchIndex.Hit> out = new ArrayList<>();
+        Map<String, DinoIndex.Rec> di = DinoIndex.load(getApplicationContext());
+        for (MediaItem m : all) {
+            if (m.path.equals(exclude)) continue;
+            DinoIndex.Rec r = di.get(m.path);
+            if (r == null) continue;
+            float s = DinoModel.dotBytes(q, r.v);
+            if (s >= 0.45f) out.add(new SearchIndex.Hit(m, s, "≈ " + Math.round(s * 100) + " %"));
+        }
+        java.util.Collections.sort(out, (a, b) -> Float.compare(b.score, a.score));
+        return out.size() > 600 ? new ArrayList<>(out.subList(0, 600)) : out;
+    }
+
+    private volatile byte[] pendingDino;   // vecteur DINO de l'image / zone comparée
+
     private void showSimilar(final int t, long hash, boolean has, String labels, String exclude, List<MediaItem> all, byte[] cv) {
-        final List<SearchIndex.Hit> base = SearchIndex.similar(getApplicationContext(), hash, has, labels, exclude, all);
+        byte[] dq = pendingDino;
+        pendingDino = null;
         final List<SearchIndex.Hit> r = new ArrayList<>();
+        if (dq != null && !DinoIndex.load(getApplicationContext()).isEmpty()) {
+            r.addAll(dinoSimilar(dq, exclude, all));   // le plus fiable pour « images qui ressemblent »
+            h.post(() -> {
+                if (t != token || isFinishing()) return;
+                hits.clear();
+                hits.addAll(r);
+                adapter.notifyDataSetChanged();
+                similarLabel = "ressemble";
+                statusView.setText(r.isEmpty() ? "Aucune image ressemblante parmi les images analysées (DINOv2)."
+                        : r.size() + " images qui ressemblent (DINOv2, les plus proches d'abord)");
+                statusView.setVisibility(View.VISIBLE);
+            });
+            return;
+        }
+        final List<SearchIndex.Hit> base = SearchIndex.similar(getApplicationContext(), hash, has, labels, exclude, all);
         if (cv != null) {
             r.addAll(ClipSearch.similar(getApplicationContext(), cv, exclude, all));   // Mode IA seul, sans mélange
         } else {

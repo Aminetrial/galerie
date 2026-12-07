@@ -309,7 +309,7 @@ public final class ClipSearch {
             return s != 0 ? s : Long.compare(y.item.date, x.item.date);
         });
         int named0 = fb.pos.size();   // les noms ne sont plus des résultats, seulement des références
-        int cap = named0 + 400;
+        int cap = named0 + 3000;   // tous les bons résultats (avant : 400 max)
         return out.size() > cap ? new ArrayList<>(out.subList(0, cap)) : out;
     }
 

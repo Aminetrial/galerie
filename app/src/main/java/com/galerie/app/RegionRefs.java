@@ -26,6 +26,7 @@ public final class RegionRefs {
         public String source;    // image d'où vient la zone
         public String labels = "", colors = "";
         public byte[] clip;      // vecteur IA de la zone (null si le modèle n'est pas là)
+        public byte[] dino;      // vecteur DINOv2 de la zone (ressemblance image ↔ image)
     }
 
     private static final String FILE = "region_refs.tsv";
@@ -49,6 +50,7 @@ public final class RegionRefs {
                     x.labels = p[2];
                     x.colors = p[3];
                     try { x.clip = p[4].isEmpty() ? null : Base64.decode(p[4], Base64.NO_WRAP); } catch (Throwable ignored) { }
+                    try { x.dino = p.length < 6 || p[5].isEmpty() ? null : Base64.decode(p[5], Base64.NO_WRAP); } catch (Throwable ignored) { }
                     out.add(x);
                 }
             } catch (Exception ignored) { }
@@ -61,7 +63,8 @@ public final class RegionRefs {
         try (Writer w = new OutputStreamWriter(new FileOutputStream(file(c)), StandardCharsets.UTF_8)) {
             for (Ref x : all(c)) {
                 w.write(x.key + "\t" + x.source.replace('\t', ' ') + "\t" + clean(x.labels) + "\t" + clean(x.colors) + "\t"
-                        + (x.clip == null ? "" : Base64.encodeToString(x.clip, Base64.NO_WRAP)) + "\n");
+                        + (x.clip == null ? "" : Base64.encodeToString(x.clip, Base64.NO_WRAP)) + "\t"
+                        + (x.dino == null ? "" : Base64.encodeToString(x.dino, Base64.NO_WRAP)) + "\n");
             }
         } catch (Exception ignored) { }
     }
@@ -69,12 +72,17 @@ public final class RegionRefs {
     private static String clean(String s) { return s == null ? "" : s.replace('\t', ' ').replace('\n', ' '); }
 
     public static synchronized void add(Context c, String word, String source, String labels, String colors, byte[] clip) {
+        add(c, word, source, labels, colors, clip, null);
+    }
+
+    public static synchronized void add(Context c, String word, String source, String labels, String colors, byte[] clip, byte[] dino) {
         Ref x = new Ref();
         x.key = ClipFeedback.key(word);
         x.source = source == null ? "" : source;
         x.labels = labels;
         x.colors = colors;
         x.clip = clip;
+        x.dino = dino;
         all(c).add(x);
         save(c);
     }

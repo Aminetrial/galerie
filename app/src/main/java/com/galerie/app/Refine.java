@@ -39,7 +39,7 @@ public final class Refine {
     }
 
     private static final float NEG_T = 0.84f, POS_ADD_T = 0.90f;
-    private static final int MAX_REFS = 150, MAX_ADDED = 60;
+    private static final int MAX_REFS = 150, MAX_ADDED = 300;
 
     /** Étiquettes trop vagues pour dire que deux images se ressemblent (presque toutes les captures les ont). */
     private static final Set<String> VAGUE = new HashSet<>(java.util.Arrays.asList(
@@ -108,7 +108,7 @@ public final class Refine {
             rest.add(new SearchIndex.Hit(h.item, h.score + 4f * sp, sp >= POS_ADD_T ? "≈ 👍" : h.why));
         }
 
-        // 3) images très semblables aux 👍 / 🏷 mais absentes des résultats : les 60 PLUS ressemblantes sont ajoutées
+        // 3) images très semblables aux 👍 / 🏷 mais absentes des résultats : les 300 PLUS ressemblantes sont ajoutées
         //    (dès que vous en marquez, les suivantes prennent leur place à la recherche d'après)
         if (!pos.isEmpty()) {
             List<SearchIndex.Hit> cand = new ArrayList<>();

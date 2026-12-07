@@ -8,3 +8,4 @@ local.properties
 
 # modèle mode : téléchargé pendant la compilation sur GitHub
 app/src/main/assets/clip/
+app/src/main/assets/dino/

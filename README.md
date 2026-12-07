@@ -511,3 +511,13 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v133
 - Associer une zone à un mot : dans le cadrage, « 🏷 Associer cette zone à un mot… » (ex. « sac »). La zone devient un exemple fort pour ce mot (en Rapide : les images qui contiennent le même contenu passent devant ; en Mode IA : la zone compte double dans les exemples), l'image d'origine passe en 👍, et la recherche du mot s'affiche aussitôt. Ligne d'exemples : « ✂ N zone(s) » ; menu → « ✂ Voir les zones associées » (✕ Retirer).
+
+## v134
+- Résultats manquants : message clair « ⚠ Seulement X / Y images analysées : les autres ne peuvent pas sortir. ▶ Toucher ici pour tout analyser ».
+- Mode IA : les images déjà analysées en Rapide ne calculent plus que le vecteur IA (analyse complète bien plus rapide). Jusqu'à 3000 résultats (avant 400).
+- Rapide : jusqu'à 300 semblables ajoutés (avant 60).
+
+## v135
+- DINOv2-small (téléchargé à la compilation, ~25 Mo) : la référence pour « images qui ressemblent » et « chercher une zone » (même objet, même tenue, même scène), les plus proches d'abord.
+- 🧠 Mini-modèle appris par mot : dès 2 👍 (ou fichiers 🏷 / zones ✂), l'appli apprend sur le téléphone ce qui distingue vos 👍 de vos 👎 et du reste de la galerie, note chaque image (🧠 %), ajoute ce qu'elle reconnaît (jusqu'à 500) et écarte ce qu'elle juge « pas ça » (avec au moins 2 👎). Marche en Rapide, en Mode IA et pour Inspo.
+- ▶ Analyser calcule aussi le vecteur DINOv2 de chaque image (seulement ce qui manque pour les images déjà analysées).

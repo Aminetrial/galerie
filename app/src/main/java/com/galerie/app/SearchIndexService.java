@@ -185,13 +185,14 @@ public class SearchIndexService extends Service {
                         st.done = dn;
                         if (dn % 3 == 0 || dn == items.size()) fire();
                         if (dn % 10 == 0) notifyRun("Analyse… " + dn + " / " + items.size(), dn, items.size());
-                        if (dn % 50 == 0) { SearchIndex.save(ctx); ClipIndex.flush(ctx); HumanIndex.save(ctx); }
+                        if (dn % 50 == 0) { SearchIndex.save(ctx); ClipIndex.flush(ctx); DinoIndex.flush(ctx); HumanIndex.save(ctx); }
                     }
                 }, "index-recherche-" + w);
                 ws[w].start();
             }
             for (Thread t : ws) t.join();
             HumanIndex.save(ctx);
+            DinoIndex.flush(ctx);
             SearchIndex.save(ctx);
             ClipIndex.flush(ctx);
         } catch (Throwable t) {
@@ -216,6 +217,37 @@ public class SearchIndexService extends Service {
     /** Une image (ou une image de la vidéo) : texte, étiquettes, empreinte. */
     static SearchIndex.Entry analyze(Context ctx, MediaItem m, ImageLabeler labeler, TextRecognizer rec) throws Exception {
         File f = new File(m.path);
+        // déjà analysée en rapide : on ne calcule que ce qui manque (vecteur IA, DINOv2, personne) — bien plus rapide
+        SearchIndex.Entry old = SearchIndex.load(ctx).get(m.path);
+        if (old != null && old.colors != null && old.mtime == f.lastModified()) {
+            boolean needClip = ClipModel.use(ctx) && !ClipIndex.has(ClipIndex.load(ctx), m);
+            boolean needDino = DinoModel.available(ctx) && !DinoIndex.has(DinoIndex.load(ctx), m);
+            boolean needHuman = !HumanIndex.isFresh(HumanIndex.load(ctx), m);
+            if (!needClip && !needDino && !needHuman) return old;
+            Bitmap b = loadBitmap(m, 640);
+            if (b == null) return old;
+            try {
+                if (needClip) {
+                    Bitmap person = personOnly(b);
+                    float[] v = ClipModel.embedImage(ctx, person != null ? person : b);
+                    if (person != null) person.recycle();
+                    if (v != null) {
+                        byte[] q = ClipModel.quantize(v);
+                        byte[] stored = java.util.Arrays.copyOf(q, q.length + 1);
+                        stored[q.length] = (byte) (person != null ? 1 : 0);
+                        ClipIndex.put(ctx, m.path, old.mtime, stored);
+                    }
+                }
+                if (needDino) {
+                    float[] dv = DinoModel.embed(ctx, b);
+                    if (dv != null) DinoIndex.put(ctx, m.path, old.mtime, DinoModel.quantize(dv));
+                }
+                if (needHuman) HumanIndex.put(ctx, m.path, old.mtime, HumanIndex.detect(b), old.hash, old.hasHash);
+            } finally {
+                b.recycle();
+            }
+            return old;
+        }
         Bitmap bmp = loadBitmap(m, 1280);
         if (bmp == null) return null;
         try {
@@ -226,6 +258,10 @@ public class SearchIndexService extends Service {
             e.hasHash = true;
             e.colors = SearchIndex.colors(bmp);
             try { HumanIndex.put(ctx, m.path, e.mtime, HumanIndex.detect(bmp), e.hash, true); } catch (Throwable ignored) { }
+            if (DinoModel.available(ctx)) {   // ressemblance image ↔ image
+                float[] dv = DinoModel.embed(ctx, bmp);
+                if (dv != null) DinoIndex.put(ctx, m.path, e.mtime, DinoModel.quantize(dv));
+            }
             // modèle mode (si choisi) : seulement la personne, fond grisé
             if (ClipModel.use(ctx)) {
                 Bitmap person = personOnly(bmp);

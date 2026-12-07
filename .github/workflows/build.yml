@@ -35,6 +35,14 @@ jobs:
           curl -fL --retry 3 -o "$D/merges.txt" "$B/merges.txt"
           ls -la "$D"
 
+      - name: Télécharger le modèle de ressemblance (DINOv2-small)
+        run: |
+          set -e
+          D=app/src/main/assets/dino
+          mkdir -p "$D"
+          curl -fL --retry 3 -o "$D/model_quantized.onnx" "https://huggingface.co/Xenova/dinov2-small/resolve/main/onnx/model_quantized.onnx"
+          ls -la "$D"
+
       - name: Compiler l'APK
         env:
           VERSION_CODE: ${{ github.run_number }}
