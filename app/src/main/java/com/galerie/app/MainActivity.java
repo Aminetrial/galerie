@@ -451,7 +451,8 @@ public class MainActivity extends Activity {
         favTopBtn = Ui.iconButton(this, R.drawable.ic_heart, v -> startActivity(new Intent(this, FavoritesActivity.class)));
         favTopBtn.setContentDescription("Favoris");
         normalBar.addView(favTopBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        shuffleBtn = Ui.iconButton(this, R.drawable.ic_shuffle, v -> playRandom());
+        shuffleBtn = Ui.iconButton(this, R.drawable.ic_shuffle, v -> shuffleTap(v));
+        shuffleBtn.setOnLongClickListener(v -> { shuffleMenu(v); return true; });
         shuffleBtn.setContentDescription("Lecture aléatoire");
         normalBar.addView(shuffleBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
         moreBtn = Ui.iconButton(this, R.drawable.ic_more, v -> showMainMenu(v));
@@ -1456,8 +1457,58 @@ public class MainActivity extends Activity {
 
     /** Bouton 🔀 de la barre : active l'aléatoire et ouvre un média au hasard. */
     private void playRandom() {
+        playRandom(openAlbum != null && repo.album(openAlbum) != null ? repo.album(openAlbum).items : repo.all);
+    }
+
+    /** 🔀 : dans un dossier → ce dossier ; dans un album → cet album ; à l'accueil → choix (tout, dossier, album). */
+    private void shuffleTap(View anchor) {
+        if (openAlbum != null) { playRandom(); return; }
+        if (openGroup != null) { playRandom(groupItems(openGroup)); return; }
+        shuffleMenu(anchor);
+    }
+
+    private List<MediaItem> groupItems(String g) {
+        List<MediaItem> out = new ArrayList<>();
+        List<String> dirs = AlbumGroups.all(this).get(g);
+        if (dirs != null) for (String d : dirs) { MediaRepo.Album a = repo.album(d); if (a != null) out.addAll(a.items); }
+        return out;
+    }
+
+    private void shuffleMenu(View anchor) {
+        final List<String> groups = new ArrayList<>(AlbumGroups.all(this).keySet());
+        PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 1, 0, "🔀 Tout au hasard");
+        pm.getMenu().add(0, 2, 0, "🔀 Un dossier au hasard");
+        if (openAlbum != null) pm.getMenu().add(0, 3, 0, "🔀 Ce dossier");
+        if (openGroup != null) pm.getMenu().add(0, 4, 0, "🔀 Cet album « " + openGroup + " »");
+        if (!groups.isEmpty()) {
+            pm.getMenu().add(0, 5, 0, "🔀 Un album au hasard");
+            for (int i = 0; i < groups.size() && i < 20; i++) pm.getMenu().add(0, 100 + i, 0, "🔀 Album « " + groups.get(i) + " »");
+        }
+        pm.setOnMenuItemClickListener(it -> {
+            int id = it.getItemId();
+            if (id == 1) playRandom(repo.all);
+            else if (id == 2) {
+                List<MediaRepo.Album> ok = new ArrayList<>();
+                for (MediaRepo.Album a : repo.albums) if (!a.items.isEmpty() && !a.path.contains("/.Galerie-coffre")) ok.add(a);
+                if (ok.isEmpty()) { toast("Aucun dossier"); return true; }
+                MediaRepo.Album a = ok.get(random.nextInt(ok.size()));
+                toast("🔀 Dossier « " + a.name + " »");
+                playRandom(a.items);
+            } else if (id == 3) playRandom();
+            else if (id == 4) playRandom(groupItems(openGroup));
+            else if (id == 5) {
+                String g = groups.get(random.nextInt(groups.size()));
+                toast("🔀 Album « " + g + " »");
+                playRandom(groupItems(g));
+            } else if (id >= 100) playRandom(groupItems(groups.get(id - 100)));
+            return true;
+        });
+        pm.show();
+    }
+
+    private void playRandom(List<MediaItem> src) {
         List<MediaItem> pool = new ArrayList<>();
-        List<MediaItem> src = openAlbum != null && repo.album(openAlbum) != null ? repo.album(openAlbum).items : repo.all;
         for (MediaItem m : src) {
             if (!passFilter(m)) continue;
             if (randomKind == 0 && !m.video) continue;

@@ -572,3 +572,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v149
 - Album : deux actions séparées (appui long sur l'album) : « ➕ Ajouter des dossiers… » ne montre que les dossiers qui ne sont dans aucun album ; « ➖ Retirer des dossiers… » ne montre que ceux de l'album. Rien n'est coché au départ ; on coche ce qu'on ajoute / retire.
+
+## v150
+- 🔀 Aléatoire : dans un dossier → ce dossier ; dans un album → cet album ; depuis l'accueil (ou appui long sur 🔀 n'importe où) → menu « Tout au hasard », « Un dossier au hasard », « Un album au hasard », « Album « … » ». La lecture reste dans le dossier / l'album choisi (photos, vidéos ou les deux selon « Contenu de l'aléatoire »).
