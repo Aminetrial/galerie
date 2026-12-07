@@ -681,7 +681,7 @@ public class MainActivity extends Activity {
         MediaRepo.Album a = openAlbum != null ? repo.album(openAlbum) : null;
         boolean inGroup = a == null && openGroup != null && !inSettings;
         titleView.setText(a != null ? a.name : inGroup ? "📁 " + openGroup : TAB_NAMES[tab]);
-        subtitleView.setText(a != null ? a.countLabel() : inGroup ? "Groupe · " + rows.size() + " dossiers" : "");
+        subtitleView.setText(a != null ? a.countLabel() : inGroup ? "Album · " + rows.size() + " dossiers" : "");
         subtitleView.setVisibility(a != null || inGroup ? View.VISIBLE : View.GONE);
         backBtn.setVisibility(a != null || inGroup ? View.VISIBLE : View.GONE);
         searchBtn.setVisibility(inSettings ? View.GONE : View.VISIBLE);
@@ -1131,7 +1131,23 @@ public class MainActivity extends Activity {
     /** Groupes : à l'accueil, une tuile par groupe (ses dossiers disparaissent de la liste) ; groupe ouvert : ses dossiers. */
     private List<Row> applyGroups(List<Row> in) {
         Map<String, List<String>> groups = AlbumGroups.all(this);
-        if (groups.isEmpty()) return in;
+        if (groups.isEmpty()) {
+            if (tab != TAB_ALBUMS || in.isEmpty() || selectingAlbums) return in;
+            // pas encore d'album : la bande « Mes albums » montre juste « + Nouvel album », puis « Dossiers »
+            List<Row> out = new ArrayList<>();
+            Row band = new Row(T_GROUPS);
+            band.groups = new ArrayList<>();
+            band.group = "*";
+            band.album = in.get(0).album;
+            out.add(band);
+            Row h = new Row(T_HEADER);
+            h.text = "Dossiers";
+            h.group = "*";
+            h.album = band.album;
+            out.add(h);
+            out.addAll(in);
+            return out;
+        }
         if (openGroup != null) {
             List<String> members = groups.get(openGroup);
             List<Row> out = new ArrayList<>();
@@ -1173,6 +1189,13 @@ public class MainActivity extends Activity {
             band.group = "*";
             band.album = strip.get(0).album;
             out.add(band);
+            if (!rest.isEmpty()) {   // un espace, puis le titre des autres dossiers
+                Row h = new Row(T_HEADER);
+                h.text = "Dossiers";
+                h.group = "*";
+                h.album = band.album;
+                out.add(h);
+            }
         }
         out.addAll(rest);
         return out;
@@ -1188,16 +1211,18 @@ public class MainActivity extends Activity {
 
     private void groupMenu(View anchor, final String g) {
         PopupMenu pm = new PopupMenu(this, anchor);
-        pm.getMenu().add(0, 1, 0, "Renommer le groupe…");
-        pm.getMenu().add(0, 2, 0, "Défaire le groupe (les dossiers restent)");
+        pm.getMenu().add(0, 1, 0, "Renommer l'album…");
+        pm.getMenu().add(0, 3, 0, "Ajouter / retirer des dossiers…");
+        pm.getMenu().add(0, 2, 0, "Défaire l'album (les dossiers restent)");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 3) { pickFoldersForGroup(g); return true; }
             if (it.getItemId() == 1) {
                 final EditText in = new EditText(this);
                 in.setSingleLine(true);
                 in.setText(g);
                 in.setSelectAllOnFocus(true);
                 new AlertDialog.Builder(this)
-                        .setTitle("Renommer le groupe")
+                        .setTitle("Renommer l'album")
                         .setView(in)
                         .setPositiveButton("Renommer", (d, w) -> {
                             String n = in.getText().toString().trim();
@@ -1212,18 +1237,128 @@ public class MainActivity extends Activity {
                 AlbumGroups.dissolve(this, g);
                 if (g.equals(openGroup)) openGroup = null;
                 rebuildRows();
-                toast("Groupe défait : ses dossiers sont revenus dans la liste");
+                toast("Album défait : ses dossiers sont revenus dans la liste");
             }
             return true;
         });
         pm.show();
     }
 
+    /** « + Nouvel album » : un nom, puis on coche les dossiers à mettre dedans (avec recherche). */
+    private void newAlbumGroup() {
+        final EditText in = new EditText(this);
+        in.setSingleLine(true);
+        in.setHint("Pseudos, Amis, Inspo…");
+        new AlertDialog.Builder(this)
+                .setTitle("Nom du nouvel album")
+                .setView(in)
+                .setPositiveButton("Choisir les dossiers", (d, w) -> {
+                    String n = in.getText().toString().trim();
+                    if (n.isEmpty()) { toast("Écrivez un nom"); return; }
+                    pickFoldersForGroup(n);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    /** Cocher les dossiers d'un album (nouveau ou existant), avec recherche. */
+    private void pickFoldersForGroup(final String group) {
+        final List<MediaRepo.Album> all = new ArrayList<>();
+        for (MediaRepo.Album a : repo.albums) if (!a.path.contains("/.Galerie-coffre")) all.add(a);
+        Collections.sort(all, (x, y) -> FileUtil.naturalCompare(x.name, y.name));
+        final java.util.Set<String> chosen = new java.util.LinkedHashSet<>();
+        final List<String> before = AlbumGroups.all(this).get(group);
+        if (before != null) chosen.addAll(before);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(4), dp(16), 0);
+        final EditText q = new EditText(this);
+        q.setSingleLine(true);
+        q.setHint("🔍  Chercher un dossier…");
+        box.addView(q);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        android.widget.ScrollView sc = new android.widget.ScrollView(this);
+        sc.addView(list);
+        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.5f)));
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Album « " + group + " » : cochez les dossiers")
+                .setView(box)
+                .setPositiveButton(before == null ? "Créer l'album" : "Enregistrer", null)
+                .setNegativeButton("Annuler", null)
+                .create();
+        final Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            list.removeAllViews();
+            String f = q.getText().toString().trim().toLowerCase(Locale.ROOT);
+            int shown = 0;
+            for (final MediaRepo.Album a : all) {
+                if (!f.isEmpty() && !a.name.toLowerCase(Locale.ROOT).contains(f)) continue;
+                if (shown++ > 150) break;
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(4), 0, dp(4));
+                final TextView cb = new TextView(this);
+                boolean on = chosen.contains(a.path);
+                cb.setText(on ? "☑" : "☐");
+                cb.setTextSize(22);
+                cb.setTextColor(on ? Ui.ACCENT : Ui.MUTED);
+                row.addView(cb, new LinearLayout.LayoutParams(dp(36), -2));
+                ImageView iv = new ImageView(this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setBackground(Ui.rect(this, Ui.CARD, 8));
+                iv.setClipToOutline(true);
+                if (a.cover() != null && shown <= 40) thumbs.load(a.cover(), iv);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(40), dp(40));
+                ip.setMargins(dp(4), 0, dp(10), 0);
+                row.addView(iv, ip);
+                TextView nm = new TextView(this);
+                nm.setText(a.name + "  ·  " + a.items.size());
+                nm.setTextColor(Ui.TEXT);
+                nm.setTextSize(15);
+                nm.setSingleLine(true);
+                row.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+                row.setOnClickListener(v -> {
+                    if (!chosen.remove(a.path)) chosen.add(a.path);
+                    boolean c2 = chosen.contains(a.path);
+                    cb.setText(c2 ? "☑" : "☐");
+                    cb.setTextColor(c2 ? Ui.ACCENT : Ui.MUTED);
+                    Button b = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+                    if (b != null) b.setText((before == null ? "Créer l'album · " : "Enregistrer · ") + chosen.size());
+                });
+                list.addView(row);
+            }
+        };
+        q.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence x, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable e) { fill[0].run(); }
+        });
+        dlg.setOnShowListener(x -> {
+            fill[0].run();
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (chosen.isEmpty() && before == null) { toast("Cochez au moins un dossier"); return; }
+                if (before != null) {   // dossiers décochés : retirés de l'album
+                    List<String> gone = new ArrayList<>(before);
+                    gone.removeAll(chosen);
+                    if (!gone.isEmpty()) AlbumGroups.remove(this, gone);
+                }
+                if (!chosen.isEmpty()) AlbumGroups.add(this, group, new ArrayList<>(chosen));
+                dlg.dismiss();
+                if (tab != TAB_ALBUMS) setTab(TAB_ALBUMS);
+                rebuildRows();
+                if (openGroup == null) glm.scrollToPosition(0);
+                toast("Album « " + group + " » : " + chosen.size() + (chosen.size() > 1 ? " dossiers" : " dossier"));
+            });
+        });
+        dlg.show();
+    }
+
     /** Choisir (ou créer) le groupe où mettre ces dossiers. */
     private void putInGroup(final List<String> dirs) {
         final List<String> names = new ArrayList<>(AlbumGroups.all(this).keySet());
         final String[] items = new String[names.size() + 1];
-        items[0] = "➕ Nouveau groupe…";
+        items[0] = "➕ Nouvel album…";
         for (int i = 0; i < names.size(); i++) items[i + 1] = "📁 " + names.get(i);
         new AlertDialog.Builder(this)
                 .setTitle("Mettre " + dirs.size() + (dirs.size() > 1 ? " dossiers" : " dossier") + " dans…")
@@ -1233,14 +1368,14 @@ public class MainActivity extends Activity {
                         in.setSingleLine(true);
                         in.setHint("Pseudos, Amis, Inspo…");
                         new AlertDialog.Builder(this)
-                                .setTitle("Nom du groupe")
+                                .setTitle("Nom de l'album")
                                 .setView(in)
                                 .setPositiveButton("Créer", (d2, w2) -> {
                                     String n = in.getText().toString().trim();
                                     if (n.isEmpty()) { toast("Écrivez un nom"); return; }
                                     AlbumGroups.add(this, n, dirs);
                                     rebuildRows();
-                                    toast("Groupe « " + n + " » créé");
+                                    toast("Album « " + n + " » créé");
                                 })
                                 .setNegativeButton("Annuler", null)
                                 .show();
@@ -1665,14 +1800,14 @@ public class MainActivity extends Activity {
     }
 
     private void createAlbum() {
-        askName("Nouvel album", "", name -> {
+        askName("Nouveau dossier", "", name -> {
             File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), name);
             if (dir.isDirectory() || dir.mkdirs()) {
                 MediaRepo.addEmptyAlbum(this, dir.getAbsolutePath());
                 repo.rebuildAlbums(this);
                 rebuildRows();
-                toast("Album créé");
-            } else toast("Impossible de créer l'album");
+                toast("Dossier créé");
+            } else toast("Impossible de créer le dossier");
         });
     }
 
@@ -1893,14 +2028,14 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 7, 0, "Dossiers selon le pseudo (nom des fichiers)…");
         }
         pm.getMenu().add(0, 8, 0, "Renommer en « dossier (00001) »…");
-        pm.getMenu().add(0, 21, 0, "📁 Mettre dans un groupe…");
-        if (openGroup != null) pm.getMenu().add(0, 22, 0, "Retirer du groupe « " + openGroup + " »");
+        pm.getMenu().add(0, 21, 0, "📁 Mettre dans un album…");
+        if (openGroup != null) pm.getMenu().add(0, 22, 0, "Retirer de l'album « " + openGroup + " »");
         pm.setOnMenuItemClickListener(it -> {
             if (it.getItemId() == 21 || it.getItemId() == 22) {
                 List<String> dirs = new ArrayList<>(selectedAlbums);
                 endSelection();
                 if (it.getItemId() == 21) putInGroup(dirs);
-                else { AlbumGroups.remove(this, dirs); rebuildRows(); toast("Retiré du groupe"); }
+                else { AlbumGroups.remove(this, dirs); rebuildRows(); toast("Retiré de l'album"); }
                 return true;
             }
             if (it.getItemId() == 8) {
@@ -2901,7 +3036,8 @@ public class MainActivity extends Activity {
             pm.getMenu().add(0, 7, 0, "Affichage…");
             pm.getMenu().add(0, 8, 0, "Bouton ↓ : " + jumpStep + "…");
             pm.getMenu().add(0, 2, 0, "Trier par…");
-            pm.getMenu().add(0, 3, 0, "Nouvel album");
+            pm.getMenu().add(0, 31, 0, "Nouvel album (regroupe des dossiers)…");
+            pm.getMenu().add(0, 3, 0, "Nouveau dossier");
         }
         if (tab == TAB_ALBUMS && !isFolderView()) pm.getMenu().add(0, 6, 0, "Fusionner des dossiers…");
         if (tab != TAB_SETTINGS) pm.getMenu().add(0, 9, 0, "Rechercher dans les images…");
@@ -2922,6 +3058,7 @@ public class MainActivity extends Activity {
                     break;
                 case 2: chooseSort(); break;
                 case 3: createAlbum(); break;
+                case 31: newAlbumGroup(); break;
                 case 5: openTrash(); break;
                 default: reload();
             }
@@ -3096,7 +3233,8 @@ public class MainActivity extends Activity {
                 });
 
         section("Organisation");
-        actionRow("Nouvel album", "Crée un dossier dans « Images ».", this::createAlbum);
+        actionRow("Nouvel album", "Un album regroupe plusieurs de vos dossiers ; il s'affiche tout en haut, dans « Mes albums ». Rien n'est déplacé.", this::newAlbumGroup);
+        actionRow("Nouveau dossier", "Crée un vrai dossier dans « Images ».", this::createAlbum);
         actionRow("Corbeille", trashSummary(), this::openTrash);
         settings.get(settings.size() - 1).descSup = this::trashSummary;   // recompté à chaque retour (vider → 0)
         actionRow("Actualiser la bibliothèque", "Relit toutes les photos et vidéos du téléphone.", this::reload);
@@ -3541,7 +3679,7 @@ public class MainActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-        col.setPadding(0, dp(10), 0, dp(10));
+        col.setPadding(0, dp(10), 0, dp(26));   // espace avant les autres dossiers
         TextView t = new TextView(this);
         t.setText("Mes albums");
         t.setTextColor(Ui.TEXT);
@@ -3612,7 +3750,7 @@ public class MainActivity extends Activity {
         an.setTextSize(14);
         an.setPadding(dp(2), dp(6), 0, 0);
         add.addView(an);
-        add.setOnClickListener(v -> toast("Appui long sur des dossiers → ⋮ → « 📁 Mettre dans un groupe… »"));
+        add.setOnClickListener(v -> newAlbumGroup());   // nom, puis les dossiers à cocher
         vh.strip.addView(add);
     }
 

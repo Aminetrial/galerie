@@ -549,3 +549,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v142
 - Groupes affichés comme « Mes albums » tout en haut de l'onglet Albums : une bande qui défile de gauche à droite, grandes miniatures arrondies, nom de l'album en couleur dessous et nombre de dossiers ; toucher = ouvrir, appui long = renommer / défaire ; carte « + Nouvel album » (rappel de la marche à suivre).
+
+## v143
+- Onglet Albums : « Mes albums » (bande des groupes) toujours tout en haut, puis un espace et le titre « Dossiers » avant tous les autres dossiers.
+
+## v144
+- Album ≠ dossier : « Nouvel album » regroupe des dossiers (bande « Mes albums » en haut, rien n'est déplacé) ; « Nouveau dossier » crée un vrai dossier. Dans ⋮ et dans Réglages.
+- « + Nouvel album » (dans la bande, toujours visible) : un nom, puis on coche les dossiers (avec recherche et miniatures). Appui long sur un album → « Ajouter / retirer des dossiers… », renommer, défaire. Vocabulaire « album » partout (« Mettre dans un album… »).
