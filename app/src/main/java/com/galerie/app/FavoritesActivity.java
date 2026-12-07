@@ -59,7 +59,8 @@ public class FavoritesActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView title = new TextView(this);
-        title.setText("Favoris");
+        String scope = getIntent().getStringExtra("scope_name");
+        title.setText(scope == null ? "Favoris" : "Favoris · " + scope);   // favoris d'un dossier ou d'un album seulement
         title.setTextColor(Ui.TEXT);
         title.setTextSize(19);
         title.setTypeface(null, Typeface.BOLD);
@@ -122,7 +123,16 @@ public class FavoritesActivity extends Activity {
         items.clear();
         MediaRepo repo = MediaRepo.get();
         if (repo.loaded) {
-            for (MediaItem m : repo.all) if (Favorites.is(m.path)) items.add(m);
+            java.util.ArrayList<String> dirs = getIntent().getStringArrayListExtra("dirs");
+            java.util.Set<String> only = dirs == null ? null : new java.util.HashSet<>(dirs);
+            for (MediaItem m : repo.all) {
+                if (!Favorites.is(m.path)) continue;
+                if (only != null) {
+                    java.io.File par = new java.io.File(m.path).getParentFile();
+                    if (par == null || !only.contains(par.getAbsolutePath())) continue;
+                }
+                items.add(m);
+            }
         }
         adapter.notifyDataSetChanged();
         if (!repo.loaded) {

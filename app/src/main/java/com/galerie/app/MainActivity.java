@@ -448,7 +448,13 @@ public class MainActivity extends Activity {
         searchBtn = Ui.iconButton(this, R.drawable.ic_search, v -> openSearch());
         searchBtn.setContentDescription("Rechercher");
         normalBar.addView(searchBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        favTopBtn = Ui.iconButton(this, R.drawable.ic_heart, v -> startActivity(new Intent(this, FavoritesActivity.class)));
+        // ♥ : dans un dossier → ses favoris ; dans un album → les favoris de l'album ; sinon tous. Appui long : choisir.
+        favTopBtn = Ui.iconButton(this, R.drawable.ic_heart, v -> {
+            if (openAlbum != null && repo.album(openAlbum) != null) openFavorites(repo.album(openAlbum).name, java.util.Collections.singletonList(openAlbum));
+            else if (openGroup != null) openFavorites(openGroup, AlbumGroups.all(this).get(openGroup));
+            else openFavorites(null, null);
+        });
+        favTopBtn.setOnLongClickListener(v -> { favMenu(v); return true; });
         favTopBtn.setContentDescription("Favoris");
         normalBar.addView(favTopBtn, new LinearLayout.LayoutParams(dp(48), dp(48)));
         shuffleBtn = Ui.iconButton(this, R.drawable.ic_shuffle, v -> shuffleTap(v));
@@ -1220,11 +1226,13 @@ public class MainActivity extends Activity {
 
     private void groupMenu(View anchor, final String g) {
         PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 5, 0, "♥ Favoris de cet album");
         pm.getMenu().add(0, 1, 0, "Renommer l'album…");
         pm.getMenu().add(0, 3, 0, "➕ Ajouter des dossiers…");
         pm.getMenu().add(0, 4, 0, "➖ Retirer des dossiers…");
         pm.getMenu().add(0, 2, 0, "Défaire l'album (les dossiers restent)");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 5) { openFavorites(g, AlbumGroups.all(this).get(g)); return true; }
             if (it.getItemId() == 3) { pickFoldersForGroup(g, false); return true; }
             if (it.getItemId() == 4) { pickFoldersForGroup(g, true); return true; }
             if (it.getItemId() == 1) {
@@ -1465,6 +1473,53 @@ public class MainActivity extends Activity {
         if (openAlbum != null) { playRandom(); return; }
         if (openGroup != null) { playRandom(groupItems(openGroup)); return; }
         shuffleMenu(anchor);
+    }
+
+    /** Favoris : tous (dirs = null), ou seulement ceux de ces dossiers. */
+    private void openFavorites(String name, List<String> dirs) {
+        Intent it = new Intent(this, FavoritesActivity.class);
+        if (dirs != null) {
+            it.putStringArrayListExtra("dirs", new ArrayList<>(dirs));
+            it.putExtra("scope_name", name);
+        }
+        startActivity(it);
+    }
+
+    private void favMenu(View anchor) {
+        final List<String> groups = new ArrayList<>(AlbumGroups.all(this).keySet());
+        PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 1, 0, "♥ Tous les favoris");
+        if (openAlbum != null && repo.album(openAlbum) != null) pm.getMenu().add(0, 2, 0, "♥ Favoris de ce dossier");
+        pm.getMenu().add(0, 3, 0, "♥ Favoris d'un dossier…");
+        for (int i = 0; i < groups.size() && i < 20; i++) pm.getMenu().add(0, 100 + i, 0, "♥ Album « " + groups.get(i) + " »");
+        pm.setOnMenuItemClickListener(it -> {
+            int id = it.getItemId();
+            if (id == 1) openFavorites(null, null);
+            else if (id == 2) openFavorites(repo.album(openAlbum).name, java.util.Collections.singletonList(openAlbum));
+            else if (id == 3) {
+                // dossiers qui ont au moins un favori
+                final List<MediaRepo.Album> withFav = new ArrayList<>();
+                final List<Integer> n = new ArrayList<>();
+                for (MediaRepo.Album a : repo.albums) {
+                    int k = 0;
+                    for (MediaItem m : a.items) if (Favorites.is(m.path)) k++;
+                    if (k > 0) { withFav.add(a); n.add(k); }
+                }
+                if (withFav.isEmpty()) { toast("Aucun favori"); return true; }
+                String[] labels = new String[withFav.size()];
+                for (int i = 0; i < labels.length; i++) labels[i] = withFav.get(i).name + "  ·  ♥ " + n.get(i);
+                new AlertDialog.Builder(this)
+                        .setTitle("Favoris d'un dossier")
+                        .setItems(labels, (d, w) -> openFavorites(withFav.get(w).name, java.util.Collections.singletonList(withFav.get(w).path)))
+                        .setNegativeButton("Annuler", null)
+                        .show();
+            } else if (id >= 100) {
+                String g = groups.get(id - 100);
+                openFavorites(g, AlbumGroups.all(this).get(g));
+            }
+            return true;
+        });
+        pm.show();
     }
 
     private List<MediaItem> groupItems(String g) {
@@ -1920,12 +1975,14 @@ public class MainActivity extends Activity {
         PopupMenu pm = new PopupMenu(this, anchor);
         final boolean pinned = Pins.is(this, a.path);
         pm.getMenu().add(0, 4, 0, pinned ? "Désépingler" : "Épingler en haut");
+        pm.getMenu().add(0, 77, 0, "♥ Favoris de ce dossier");
         pm.getMenu().add(0, 1, 0, "Renommer");
         pm.getMenu().add(0, 2, 0, "Déplacer");
         pm.getMenu().add(0, 3, 0, "Supprimer");
         pm.getMenu().add(0, 5, 0, "Taille et infos");
         pm.getMenu().add(0, 6, 0, "Masquer (coffre-fort)");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 77) { openFavorites(a.name, java.util.Collections.singletonList(a.path)); return true; }
             if (it.getItemId() == 5) { showFolderInfo(a); return true; }
             if (it.getItemId() == 6) {
                 List<String> one = new ArrayList<>();

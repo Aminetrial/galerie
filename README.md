@@ -575,3 +575,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v150
 - 🔀 Aléatoire : dans un dossier → ce dossier ; dans un album → cet album ; depuis l'accueil (ou appui long sur 🔀 n'importe où) → menu « Tout au hasard », « Un dossier au hasard », « Un album au hasard », « Album « … » ». La lecture reste dans le dossier / l'album choisi (photos, vidéos ou les deux selon « Contenu de l'aléatoire »).
+
+## v151
+- Favoris par dossier / par album : ♥ en haut ouvre les favoris du dossier ouvert, de l'album ouvert, ou tous (accueil). Appui long sur ♥ : « Tous », « Favoris de ce dossier », « Favoris d'un dossier… » (dossiers qui en ont, avec leur nombre), « Album « … » ». Aussi dans ⋮ d'un dossier et d'un album : « ♥ Favoris de ce dossier / de cet album ».
