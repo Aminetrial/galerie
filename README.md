@@ -578,3 +578,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v151
 - Favoris par dossier / par album : ♥ en haut ouvre les favoris du dossier ouvert, de l'album ouvert, ou tous (accueil). Appui long sur ♥ : « Tous », « Favoris de ce dossier », « Favoris d'un dossier… » (dossiers qui en ont, avec leur nombre), « Album « … » ». Aussi dans ⋮ d'un dossier et d'un album : « ♥ Favoris de ce dossier / de cet album ».
+
+## v152
+- Rechercher dans les images : bouton « 🆕 Nouvelles seulement » sous la recherche. Activé : n'affiche que les images trouvées qui n'ont PAS encore le mot dans leur nom (ni 👍) — les trouvailles à vérifier puis nommer avec « 🏷 + mot ». Titre : « N nouvelles · M déjà nommées ». Rappel : toute image dont le nom contient le mot (mot-clé ajouté n'importe comment) sert d'exemple pour ce mot.

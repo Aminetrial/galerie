@@ -190,6 +190,20 @@ public class SearchActivity extends Activity {
         LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(-1, -2);
         il.setMargins(dp(4), dp(2), 0, 0);
         head.addView(irow, il);
+        // 🆕 : seulement les images trouvées qui n'ont pas encore le mot dans leur nom (à vérifier / nommer)
+        newOnlyView = new TextView(this);
+        newOnlyView.setTextSize(13);
+        newOnlyView.setPadding(dp(12), dp(7), dp(12), dp(7));
+        newOnlyView.setOnClickListener(v -> {
+            boolean on = !getSharedPreferences("galerie", MODE_PRIVATE).getBoolean("search_only_new", false);
+            getSharedPreferences("galerie", MODE_PRIVATE).edit().putBoolean("search_only_new", on).apply();
+            styleNewOnly();
+            if (lastAction != null) lastAction.run();
+        });
+        styleNewOnly();
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-2, -2);
+        nl.setMargins(dp(2), dp(4), 0, dp(2));
+        head.addView(newOnlyView, nl);
         indexBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         indexBar.setVisibility(View.GONE);
         head.addView(indexBar, new LinearLayout.LayoutParams(-1, dp(6)));
@@ -691,9 +705,19 @@ public class SearchActivity extends Activity {
             if (clip()) {
                 prepareClip();
                 // Mode (IA) : uniquement le modèle mode (+ vos mots-clés comme références), rien des autres IA
-                Learn.Out lo = Learn.apply(getApplicationContext(), q, ClipSearch.search(getApplicationContext(), q, all), all);
+                // 🏷 images qui portent le mot dans leur nom : en tête et exemples (comme en Rapide)
+                List<SearchIndex.Hit> ia = ClipSearch.search(getApplicationContext(), q, all);
+                ClipFeedback.Ex exq = ClipFeedback.get(getApplicationContext(), q);
+                List<SearchIndex.Hit> withTags = new ArrayList<>();
+                java.util.Set<String> seenT = new java.util.HashSet<>();
+                for (MediaItem m : TagMatch.files(q, all)) {
+                    if (exq.neg.contains(m.path) || !seenT.add(m.path)) continue;
+                    withTags.add(new SearchIndex.Hit(m, 950f, "🏷 " + q.trim()));
+                }
+                for (SearchIndex.Hit hh : ia) if (seenT.add(hh.item.path)) withTags.add(hh);
+                Learn.Out lo = Learn.apply(getApplicationContext(), q, withTags, all);
                 lastLearn = lo;
-                r = colorFilter(q, lo.hits);
+                r = newOnlyFilter(q, colorFilter(q, lo.hits));
                 clipN = ClipIndex.load(getApplicationContext()).size();   // combien d'images le mode IA connaît
             } else {
                 // vos exemples : 🏷 mot-clé et 👍 en tête (+ semblables), 👎 et semblables masqués
@@ -702,7 +726,7 @@ public class SearchActivity extends Activity {
                 lastRefine = ro;
                 Learn.Out lo = Learn.apply(getApplicationContext(), q, ro.hits, all);   // 🧠 affine avec le mini-modèle du mot
                 lastLearn = lo;
-                r = colorFilter(q, lo.hits);
+                r = newOnlyFilter(q, colorFilter(q, lo.hits));
             }
             final int fClipN = clipN, allN = all.size(), fKnown = knownN;
             h.post(() -> {
@@ -710,7 +734,9 @@ public class SearchActivity extends Activity {
                 hits.clear();
                 hits.addAll(r);
                 adapter.notifyDataSetChanged();
-                resultTitle.setText(r.size() + (r.size() > 1 ? " RÉSULTATS" : " RÉSULTAT") + " POUR « " + q.toUpperCase() + " »");
+                resultTitle.setText(onlyNew()
+                        ? r.size() + (r.size() > 1 ? " NOUVELLES" : " NOUVELLE") + " POUR « " + q.toUpperCase() + " » · " + alreadyTagged + " DÉJÀ NOMMÉES"
+                        : r.size() + (r.size() > 1 ? " RÉSULTATS" : " RÉSULTAT") + " POUR « " + q.toUpperCase() + " »");
                 showFeedbackLine();
                 String msg = r.isEmpty()
                         ? "Rien trouvé. Essayez un autre mot, ou en anglais. Les images pas encore analysées ne sont pas cherchées."
@@ -864,7 +890,7 @@ public class SearchActivity extends Activity {
             lastRefine = ro;
             Learn.Out lo = Learn.apply(app, q, ro.hits, pool);
             lastLearn = lo;
-            final List<SearchIndex.Hit> r = lo.hits;
+            final List<SearchIndex.Hit> r = newOnlyFilter(q, lo.hits);
             h.post(() -> {
                 if (t != token || isFinishing()) return;
                 hits.clear();
@@ -1258,6 +1284,30 @@ public class SearchActivity extends Activity {
     }
 
     private volatile int colorDropped;   // images écartées car pas de la couleur demandée
+    private TextView newOnlyView;
+    private volatile int alreadyTagged;  // images déjà nommées avec le mot (cachées en mode « nouvelles »)
+
+    private boolean onlyNew() { return getSharedPreferences("galerie", MODE_PRIVATE).getBoolean("search_only_new", false); }
+
+    private void styleNewOnly() {
+        boolean on = onlyNew();
+        newOnlyView.setText(on ? "🆕 Nouvelles seulement ✓" : "🆕 Nouvelles seulement");
+        newOnlyView.setTextColor(on ? 0xFF0F1115 : Ui.TEXT);
+        newOnlyView.setBackground(Ui.rect(this, on ? Ui.ACCENT : Ui.CARD, 16));
+    }
+
+    /** Mode « nouvelles » : on enlève les images qui ont déjà le mot dans leur nom (et vos exemples) ; il reste les trouvailles. */
+    private List<SearchIndex.Hit> newOnlyFilter(String q, List<SearchIndex.Hit> in) {
+        alreadyTagged = 0;
+        if (!onlyNew() || q == null || q.trim().isEmpty()) return in;
+        String[] words = SearchIndex.norm(q.trim()).split(" ");
+        List<SearchIndex.Hit> out = new ArrayList<>();
+        for (SearchIndex.Hit h : in) {
+            if (TagMatch.matches(h.item.path, words) || (h.why != null && h.why.startsWith("👍"))) { alreadyTagged++; continue; }
+            out.add(h);
+        }
+        return out;
+    }
 
     /**
      * « robe rouge » : on garde les images où le rouge est vraiment sur la personne (ou au centre),

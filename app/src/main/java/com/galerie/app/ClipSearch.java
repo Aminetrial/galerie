@@ -233,10 +233,11 @@ public final class ClipSearch {
 
         // 1) références : images dont le nom contient tous les mots + vos 👍 ; à écarter : vos 👎
         ClipFeedback.Ex fb = ClipFeedback.get(c, query);
-        Set<MediaItem> named = new HashSet<>();
+        // images dont le NOM porte le mot (mot-clé ajouté, quel qu'il soit) : références, comme en mode Rapide
+        Set<MediaItem> named = new HashSet<>(TagMatch.files(query, all));
         float[] centroid = null;
         for (MediaItem m : all) {
-            boolean isRef = nameHasAll(m.path, words);
+            boolean isRef = named.contains(m) || nameHasAll(m.path, words);
             if (isRef) named.add(m);
             if (!isRef && !fb.pos.contains(m.path)) continue;
             if (fb.neg.contains(m.path)) continue;
