@@ -3180,16 +3180,18 @@ public class MainActivity extends Activity {
 
     /** 1) Choix du minimum de médias (1 à 10) avant d'afficher. */
     private void pseudoFoldersAsk(final String src, final boolean all) {
-        final String[] labels = new String[10];
-        labels[0] = "Tous les pseudos (même 1 seul média)";
-        for (int k = 2; k <= 10; k++) labels[k - 1] = "Pseudos avec " + k + " médias ou plus";
-        int last = Math.max(1, Math.min(10, prefs().getInt("pseudo_min", 1)));
+        // 0 = seulement vers les dossiers déjà créés ; 1 à 10 = minimum de médias pour créer un dossier
+        final String[] labels = new String[11];
+        labels[0] = "📁 Seulement les dossiers déjà créés (peu importe le nombre)";
+        labels[1] = "Tous les pseudos (même 1 seul média)";
+        for (int k = 2; k <= 10; k++) labels[k] = "Pseudos avec " + k + " médias ou plus";
+        int last = Math.max(0, Math.min(10, prefs().getInt("pseudo_min", 1)));
         new AlertDialog.Builder(this)
-                .setTitle("Créer un dossier pour…")
-                .setSingleChoiceItems(labels, last - 1, (d, w) -> {
+                .setTitle("Ranger par pseudo…")
+                .setSingleChoiceItems(labels, last, (d, w) -> {
                     d.dismiss();
-                    prefs().edit().putInt("pseudo_min", w + 1).apply();
-                    pseudoFoldersCompute(src, all, w + 1);
+                    prefs().edit().putInt("pseudo_min", w).apply();
+                    pseudoFoldersCompute(src, all, w);
                 })
                 .setNeutralButton("↩ Annuler un rangement", (d, w) -> {
                     Intent it = new Intent(this, ScreenSortActivity.class);
@@ -3250,7 +3252,7 @@ public class MainActivity extends Activity {
             }
             for (PRow r : by.values()) {
                 if (r.items.isEmpty()) continue;
-                if (r.items.size() < min && !r.exists) { few[0] += r.items.size(); continue; }   // reste dans le dossier
+                if (!r.exists && (min == 0 || r.items.size() < min)) { few[0] += r.items.size(); continue; }   // reste dans le dossier
                 rows.add(r);
             }
             Collections.sort(rows, (a, b) -> {
@@ -3259,7 +3261,7 @@ public class MainActivity extends Activity {
             });
         }, () -> {
             if (rows.isEmpty()) {
-                toast("Rien à ranger" + (few[0] > 0 ? " (" + few[0] + " média(s) sous le minimum de " + min + ")" : ""));
+                toast("Rien à ranger" + (few[0] > 0 ? (min == 0 ? " (" + few[0] + " média(s) sans dossier existant)" : " (" + few[0] + " média(s) sous le minimum de " + min + ")") : ""));
                 return;
             }
             pseudoFoldersShow(rows, min, noPseudo[0], few[0]);
@@ -3275,9 +3277,10 @@ public class MainActivity extends Activity {
         box.setPadding(dp(18), dp(4), dp(18), 0);
         TextView expl = new TextView(this);
         StringBuilder e = new StringBuilder("Pseudo identique à 100 % → son dossier existant ; sinon un nouveau dossier est créé.");
-        if (min > 1) e.append(" Pseudos avec moins de ").append(min).append(" médias : laissés en place");
-        if (few > 0) e.append(" (").append(few).append(")");
-        if (min > 1) e.append(".");
+        if (min == 0) e.append(" Mode « dossiers déjà créés » : aucun nouveau dossier ; les autres pseudos restent en place");
+        else if (min > 1) e.append(" Pseudos avec moins de ").append(min).append(" médias : laissés en place (sauf si leur dossier existe déjà)");
+        if (few > 0) e.append(" (").append(few).append(" médias)");
+        if (min != 1) e.append(".");
         if (noPseudo > 0) e.append(" Sans pseudo dans le nom : ").append(noPseudo).append(" (pas touchés).");
         expl.setText(e);
         expl.setTextColor(Ui.MUTED);

@@ -637,3 +637,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
   3. liste rapide à cocher (miniature = voir les médias, 🔍 chercher, tout cocher, « → dossier existant » / « → nouveau dossier »), case « Renommer en pseudo (00001) » ;
   4. « Ranger N ». Pseudo identique à 100 % → dossier existant, sinon créé. Les pseudos sous le minimum restent en place.
 - « ↩ Annuler un rangement » dans le choix du minimum (ouvre l'écran avec « Tout remettre comme avant »).
+
+## v166
+- « Créer des dossiers selon le pseudo » : nouveau choix en tête « 📁 Seulement les dossiers déjà créés (peu importe le nombre) » → range uniquement dans les dossiers existants au nom identique à 100 %, sans en créer.
