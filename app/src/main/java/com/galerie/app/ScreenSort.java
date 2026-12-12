@@ -284,6 +284,7 @@ public final class ScreenSort {
     }
 
     // motifs compilés une seule fois (lecture des pseudos de milliers de fichiers)
+    private static final java.util.regex.Pattern ID_SEP = java.util.regex.Pattern.compile("_(?=\\d{4,}(?![\\p{L}\\d]))");
     private static final java.util.regex.Pattern P0 = java.util.regex.Pattern.compile("^[_.]+");
     private static final java.util.regex.Pattern P1 = java.util.regex.Pattern.compile("[^\\p{L}].*$");
     private static final java.util.regex.Pattern P2 = java.util.regex.Pattern.compile("\\D");
@@ -336,6 +337,13 @@ public final class ScreenSort {
         String before = b;
         b = stripAppPrefix(b);
         b = P7.matcher(b).replaceAll("");
+        // « pseudo_727382848383… » : le « _ » juste avant le numéro (4 chiffres ou plus) sépare ; tout ce qui est avant = pseudo
+        // (0amine_727382848383_n → 0amine ; 0amine__727382848383 → 0amine_ ; amine_2024abc : pas un numéro, gardé)
+        java.util.regex.Matcher idm = ID_SEP.matcher(b);
+        while (idm.find()) {
+            String head = b.substring(0, idm.start());
+            if (P10.matcher(head).matches()) { b = head; break; }
+        }
         final boolean fromApp = !b.equals(P7.matcher(before).replaceAll(""));   // « ahatik_… » : tout ce qui suit est le pseudo
         boolean changed = true;
         while (changed && !b.isEmpty()) {

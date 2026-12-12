@@ -640,3 +640,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v166
 - « Créer des dossiers selon le pseudo » : nouveau choix en tête « 📁 Seulement les dossiers déjà créés (peu importe le nombre) » → range uniquement dans les dossiers existants au nom identique à 100 %, sans en créer.
+
+## v167
+- Lecture du pseudo : le « _ » placé juste avant un numéro (4 chiffres ou plus) sépare le pseudo du reste, même s'il y a quelque chose après le numéro. 0amine_727382848383_n.jpg → 0amine (avant : « sans pseudo ») ; 0amine__727382848383 → 0amine_ ; ahatik_amine_6273_robe → amine.
