@@ -85,6 +85,12 @@ public final class ScreenSort {
     // ------------------------------------------------------------------ texte
 
     /** Minuscules, sans accents ; 0=o ; 1, i, |, ! = l (confusions fréquentes de la lecture de texte). */
+    /** Comparaison exacte (noms de fichiers) : seulement les majuscules et le @ du début ignorés (amine1 ≠ aminel). */
+    public static String strictKey(String s) {
+        if (s == null) return "";
+        return s.replaceAll("^@+", "").trim().toLowerCase(Locale.ROOT);
+    }
+
     public static String fold(String s) {
         if (s == null) return "";
         String n = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
@@ -312,13 +318,15 @@ public final class ScreenSort {
         String b = base.replaceAll("\\s*[(\\[]\\d+[)\\]]", "");   // « lea (00001) », « lea [3] »
         b = b.replaceAll("(?i)[\\s_-]*(-\\s*)?(copie|copy)(\\s*\\d+)?$", "");
         b = b.replaceAll("^[@\\s]+", "");
+        String before = b;
         b = stripAppPrefix(b);
         b = b.replaceAll("^[@\\s]+", "");
+        final boolean fromApp = !b.equals(before.replaceAll("^[@\\s]+", ""));   // « ahatik_… » : tout ce qui suit est le pseudo
         boolean changed = true;
         while (changed && !b.isEmpty()) {
             changed = false;
             String n = b.replaceAll("[_\\-. ]\\d+$", "");          // _27732, .123, -5 (un seul séparateur) ; chiffres collés = pseudo (amine272727)
-            if (!n.equals(b) && n.matches(".*\\p{L}.*")) { b = n; changed = true; continue; }
+            if (!fromApp && !n.equals(b) && n.matches(".*\\p{L}.*")) { b = n; changed = true; continue; }
             for (String k : known) {
                 if (k.isEmpty()) continue;
                 int cut = b.length() - k.length() - 1;
@@ -360,7 +368,7 @@ public final class ScreenSort {
         Map<String, Map<String, Integer>> spellings = new HashMap<>();
         for (Map.Entry<MediaItem, String> e : pseudoByItem.entrySet()) {
             String p = e.getValue();
-            String key = fold(p);
+            String key = fuzzy ? fold(p) : strictKey(p);   // nom des fichiers : pseudo exact à 100 %
             List<MediaItem> l = byKey.get(key);
             if (l == null) { l = new ArrayList<>(); byKey.put(key, l); spellings.put(key, new HashMap<>()); }
             l.add(e.getKey());

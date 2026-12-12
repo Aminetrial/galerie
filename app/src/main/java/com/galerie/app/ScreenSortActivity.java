@@ -214,6 +214,7 @@ public class ScreenSortActivity extends Activity {
         singlesBtn = button("", false);
         singlesBtn.setVisibility(View.GONE);
         singlesBtn.setOnClickListener(v -> {
+            if (byName) { pickMinCount(); return; }
             includeSingles = !includeSingles;
             showResults();
         });
@@ -430,6 +431,9 @@ public class ScreenSortActivity extends Activity {
             String k = ScreenSort.fold(a.name);
             String prev = existing.get(k);
             if (prev == null || (!prev.startsWith(src + "/") && a.path.startsWith(src + "/"))) existing.put(k, a.path);
+            String sk = "\u0001" + ScreenSort.strictKey(a.name);   // clé exacte (mode nom des fichiers)
+            String sp = existing.get(sk);
+            if (sp == null || (!sp.startsWith(src + "/") && a.path.startsWith(src + "/"))) existing.put(sk, a.path);
         }
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
@@ -467,6 +471,11 @@ public class ScreenSortActivity extends Activity {
         String exact = existing.get(k);
         if (exact != null) return exact;
         // seulement le nom exact (sans tenir compte des majuscules, accents et @) : pas de dossier « presque pareil »
+        return null;
+    }
+
+    private static String chosenExact(Map<String, String> chosen, Set<String> keys) {
+        for (String k : keys) { String d = chosen.get(k); if (d != null) return d; }
         return null;
     }
 
@@ -542,6 +551,10 @@ public class ScreenSortActivity extends Activity {
         for (String k : existing.keySet()) roots.add(k);
         if (globalCount != null) roots.addAll(globalCount.keySet());
         // (plus de fusion « amine_lea » → « amine » : un pseudo peut contenir des « _ »)
+        // nom des fichiers : dossier existant seulement si le nom est EXACTEMENT le pseudo (majuscules et @ mis à part)
+        Map<String, String> strictExisting = new HashMap<>();
+        if (byName) for (Map.Entry<String, String> e : existing.entrySet())
+            if (e.getKey().startsWith("\u0001")) strictExisting.put(e.getKey().substring(1), e.getValue());
         Map<String, Row> byDest = new LinkedHashMap<>();
         final boolean renumOn = c.getSharedPreferences("galerie", android.content.Context.MODE_PRIVATE).getBoolean("ss_renum", true);
         int alreadyDone = 0;
@@ -549,9 +562,9 @@ public class ScreenSortActivity extends Activity {
             boolean ignored = false;
             for (String k : g.keys) if (ignore.contains(k)) { ignored = true; break; }
             if (ignored) { res.ignored += g.items.size(); continue; }
-            String dest = chosenFor(chosen, g.keys);
+            String dest = byName ? chosenExact(chosen, g.keys) : chosenFor(chosen, g.keys);
             boolean isChosen = dest != null;
-            if (dest == null) dest = existingFor(existing, g.name);
+            if (dest == null) dest = byName ? strictExisting.get(ScreenSort.strictKey(g.name)) : existingFor(existing, g.name);
             File base = new File(src);
             if (byName && !all && base.getParentFile() != null) base = base.getParentFile(); // à côté de « Divers », pas dedans
             boolean toOnce = false;   // « Once » retiré : chaque pseudo a son dossier
@@ -643,8 +656,30 @@ public class ScreenSortActivity extends Activity {
 
     // ------------------------------------------------------------------ affichage
 
+    /** Mode « nom des fichiers » : nombre minimum de médias pour créer un dossier (1 = tout). */
+    private int minCount() {
+        if (!byName) return includeSingles ? 1 : 2;
+        return Math.max(1, Math.min(10, getSharedPreferences("galerie", MODE_PRIVATE).getInt("pseudo_min", 1)));
+    }
+
     private boolean hidden(Row r) {
-        return r.items.size() < 2 && !r.existing && !r.chosen && !r.once && !includeSingles;
+        return r.items.size() < minCount() && !r.existing && !r.chosen && !r.once;
+    }
+
+    /** Choix : créer un dossier pour tous les pseudos, ou seulement à partir de 2…10 médias (les autres restent où ils sont). */
+    private void pickMinCount() {
+        final String[] labels = new String[10];
+        labels[0] = "Tous (même 1 seul média)";
+        for (int k = 2; k <= 10; k++) labels[k - 1] = "Minimum " + k + " médias";
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Créer un dossier pour un pseudo…")
+                .setSingleChoiceItems(labels, minCount() - 1, (d, w) -> {
+                    d.dismiss();
+                    getSharedPreferences("galerie", MODE_PRIVATE).edit().putInt("pseudo_min", w + 1).apply();
+                    showResults();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
     }
 
     /** Dossiers de captures / enregistrements d'écran : jamais touchés par « Toute la galerie ». */
@@ -678,7 +713,7 @@ public class ScreenSortActivity extends Activity {
         }
         int toMove = 0, singles = 0, shown = 0;
         for (final Row r : result.rows) {
-            if (r.items.size() < 2 && !r.existing && !r.chosen) singles++;
+            if (r.items.size() < (byName ? Math.max(2, minCount()) : 2) && !r.existing && !r.chosen) singles++;
             if (!rowFilter.isEmpty() ? !matchesFilter(r) : hidden(r)) continue;
             shown++;
             final boolean on = !unchecked.contains(r.dest);
@@ -710,7 +745,14 @@ public class ScreenSortActivity extends Activity {
             sb.append(shown == 0 ? "\nRien à ranger pour l'instant." : "\nToucher une carte = voir et trier · pastille → = changer de dossier · ⋮ = renommer, ignorer.");
             statusView.setText(sb.toString());
         }
-        if (singles > 0) {
+        if (byName) {
+            int mc = minCount();
+            int small = 0;
+            for (Row r : result.rows) if (r.items.size() < mc && !r.existing && !r.chosen) small++;
+            singlesBtn.setText("Créer un dossier : " + (mc == 1 ? "pour tous les pseudos" : "à partir de " + mc + " médias")
+                    + (small > 0 ? " · " + small + " pseudo(s) restent dans le dossier" : "") + "  ▾");
+            singlesBtn.setVisibility(View.VISIBLE);
+        } else if (singles > 0) {
             singlesBtn.setText(includeSingles ? "Masquer les pseudos vus une seule fois (" + singles + ")"
                     : "Afficher aussi les pseudos vus une seule fois (" + singles + ")");
             singlesBtn.setVisibility(View.VISIBLE);

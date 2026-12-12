@@ -2525,13 +2525,13 @@ public class MainActivity extends Activity {
     /** Liste les dossiers qui ne contiennent qu'un média et propose de tous les réunir dans un même dossier. */
     /** Choix du seuil : dossiers de 1, 2, 3 ou 4 médias (ou moins). */
     private void regroupSingles() {
-        final String[] labels = new String[9];   // 1 à 9 médias
+        final String[] labels = new String[10];   // 1 à 10 médias
         labels[0] = "1 seul média";
-        for (int k = 2; k <= 9; k++) labels[k - 1] = k + " médias ou moins";
+        for (int k = 2; k <= 10; k++) labels[k - 1] = k + " médias ou moins";
         int last = prefs().getInt("regroup_max", 1);
         new AlertDialog.Builder(this)
                 .setTitle("Regrouper les petits dossiers")
-                .setSingleChoiceItems(labels, Math.max(0, Math.min(8, last - 1)), (d, w) -> {
+                .setSingleChoiceItems(labels, Math.max(0, Math.min(9, last - 1)), (d, w) -> {
                     d.dismiss();
                     prefs().edit().putInt("regroup_max", w + 1).apply();
                     regroupSmall(w + 1);
@@ -3153,9 +3153,13 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Créer des dossiers selon le pseudo")
                 .setItems(new String[]{
-                        "Toute la galerie (Download, Pictures, DCIM…)",
-                        "Un seul dossier…"}, (d, w) -> {
+                        "📁 Divers" + (divers.isDirectory() ? "" : " (pas encore créé)"),
+                        "Un autre dossier…",
+                        "Toute la galerie (Download, Pictures, DCIM…)"}, (d, w) -> {
                     if (w == 0) {
+                        if (divers.isDirectory()) sortFolderByName(divers.getAbsolutePath());
+                        else toast("Pas de dossier « Divers » : utilisez « Regrouper les petits dossiers » d'abord, ou choisissez un autre dossier");
+                    } else if (w == 2) {
                         Intent it = new Intent(this, ScreenSortActivity.class);
                         it.putExtra("by_name", true);
                         it.putExtra("all", true);
@@ -3450,17 +3454,17 @@ public class MainActivity extends Activity {
                     it.putExtra("query", "inspo");
                     startActivity(it);
                 });
-        actionRow("Regrouper les petits dossiers", "Dossiers de 1 à 9 médias (au choix) réunis dans un même dossier (« Divers » par défaut, ou un dossier existant). Épinglés et dossiers d'applis jamais touchés ; vous décochez ceux à garder.",
+        actionRow("Regrouper les petits dossiers", "Dossiers de 1 à 10 médias (au choix) réunis dans un même dossier (« Divers » par défaut, ou un dossier existant). Épinglés et dossiers d'applis jamais touchés ; vous décochez ceux à garder.",
                 this::regroupSingles);
         actionRow("Renommer selon le dossier « pseudo (00001) »", "Tous vos dossiers de pseudos : chaque média prend le nom de son dossier (amine (00001)_plage.jpg, mots-clés gardés). Les dossiers d'applis (DownAll, WhatsApp, Instagram, Snap, Screen…, Camera, Download…) et les dossiers épinglés ne sont pas touchés. Aperçu et cases à décocher avant.",
                 this::renameAllPseudoFolders);
         actionRow("Annuler le dernier renommage « (00001) »", "Remet les noms d'avant le dernier « Renommer en « dossier (00001) » » (Albums → appui long → ⋮).",
                 this::undoNumbered);
-        actionRow("Nettoyer les noms (@, « (1) », ahatik_)", "Dossiers : « @amine », « amine (1) » et « ahatik_amine_7382 » deviennent « amine » (contenu réuni si « amine » existe). Fichiers : « @amine_12.jpg » / « ahatik_amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…).",
+        actionRow("Nettoyer les noms (@, « (1) », ahatik_)", "Dossiers : « @amine6273 », « amine6273 (1) » et « ahatik_amine6273 » deviennent « amine6273 » (contenu réuni s'il existe ; chiffres et symboles du pseudo gardés). Fichiers : « @amine_12.jpg » / « ahatik_amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…). Dossiers d'applis et épinglés jamais touchés.",
                 this::stripAtFolders);
         actionRow("Enlever « ahatik_ » au début des fichiers", "« ahatik_amine6273.jpg » → « amine6273.jpg », « ahatik__amine.jpg » → « _amine.jpg ». Toute la galerie (sauf coffre) ; aperçu avant, nom pris : _1, _2…",
                 this::stripAppPrefixFiles);
-        actionRow("Créer des dossiers selon le pseudo", "Toute la galerie ou un dossier : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine). Les noms sans pseudo (IMG, Snapchat…) et les captures / enregistrements d'écran ne sont jamais touchés. Rangé dans le dossier exact du pseudo (ou créé), renommé « amine (00001)_plage » en gardant vos mots-clés ; vous vérifiez avant.",
+        actionRow("Créer des dossiers selon le pseudo", "Toute la galerie ou un dossier : le pseudo est pris dans le nom de chaque photo et vidéo (ahatik_amine6273.jpg → amine6273, _amine27732.mp4 → _amine27732, amine_72847282.mp4 → amine). Chiffres et symboles du pseudo gardés ; « ahatik_ » et le @ enlevés. Les noms sans pseudo (IMG, Snapchat…) et les captures / enregistrements d'écran ne sont jamais touchés. Rangé dans le dossier exact du pseudo (ou créé), renommé « amine (00001)_plage » en gardant vos mots-clés ; vous vérifiez avant.",
                 this::pickFolderByName);
 
         section("Onglets");

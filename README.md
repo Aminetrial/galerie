@@ -613,3 +613,16 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 - Codes aléatoires (a8f3k2931b) et dates d'appareil (VID20240101123456) toujours ignorés ; une date n'exclut plus un nom qui commence par des lettres.
 - « Regrouper les petits dossiers » : champ 🔍 pour chercher un dossier ; « Tout cocher / décocher » agit sur les dossiers trouvés ; compteur cochés / total.
 - Nouveau réglage « Enlever « ahatik_ » au début des fichiers » (aperçu avant ; ahatik__amine → _amine).
+
+## v161
+- Après « ahatik_ », tout le reste du nom est le pseudo (chiffres, _, . compris) : ahatik_amine_6273 → amine_6273, ahatik_amine.27_x → amine.27_x. Seuls « (00001) » et vos mots-clés de fin sont retirés.
+
+## v161
+- Textes des réglages « Nettoyer les noms » et « Créer des dossiers selon le pseudo » mis à jour (exemples avec chiffres gardés et « ahatik_ » enlevé).
+
+## v162
+- « Créer des dossiers selon le pseudo » : 📁 Divers proposé en premier (puis « Un autre dossier… », « Toute la galerie »). Dans l'écran, bouton « Créer un dossier : pour tous les pseudos / à partir de N médias ▾ » (Tous, 2 à 10) : les pseudos qui ont moins de médias restent dans le dossier d'origine (sauf si leur dossier existe déjà). Choix mémorisé.
+- « Regrouper les petits dossiers » : de 1 à 10 médias.
+
+## v163
+- « Créer des dossiers selon le pseudo » (nom des fichiers) : correspondance EXACTE à 100 % avec les dossiers existants et entre fichiers (seuls les majuscules et le @ du début sont ignorés). Avant, la comparaison tolérante prévue pour la lecture d'images confondait 1 / i / l et 0 / o (amine1 aurait pu aller dans « aminel »). Sinon, un nouveau dossier est créé.
