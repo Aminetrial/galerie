@@ -599,3 +599,17 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v157
 - « Regrouper les petits dossiers » : la liste n'était fabriquée qu'en bloc (une ligne par dossier, des milliers) → l'appli se figeait (journal : INTERFACE BLOQUEE dans regroupSmall). Elle est maintenant une liste défilante qui ne fabrique que les lignes visibles.
 - « ahatik » est reconnu comme préfixe d'appli : ahatik_lea.jpg → pseudo « lea » (rangement par pseudo, mots-clés des noms).
+
+## v158
+- « Nettoyer les noms (@, « (1) », ahatik_) » : les dossiers « ahatik_lea » ou « ahatik_lea_7382 » deviennent « lea » (contenu réuni si « lea » existe déjà) ; les fichiers « ahatik_lea_12.jpg » → « lea_12.jpg ». « Renommer selon le dossier » utilise aussi le pseudo sans « ahatik_ ».
+
+## v159
+- Lecture du pseudo dans les noms revue : le pseudo garde ses « _ », « . » et chiffres du début ou de la fin (_amine, amine_, 1amine) ; on enlève le @ devant, « ahatik_ » (un seul « _ » : ahatik__amine → _amine), « (00001) », les mots-clés et le numéro final (collé dès 4 chiffres : amine272727 → amine ; ou après un séparateur : amine_27732 → amine).
+- Plus de fusion « amine_lea » → « amine » (un pseudo peut contenir des « _ »).
+- « Nettoyer les noms » : les dossiers « amine272727 », « ahatik_amine6273 » deviennent « amine » (réunis si « amine » existe) ; dossiers d'applis et épinglés jamais touchés.
+
+## v160
+- Les chiffres collés font partie du pseudo : amine272727 → dossier « amine272727 » (plus « amine »). Seul un numéro après « _ » ou « . » est retiré (amine_27732 → amine). « Nettoyer les noms » ne touche plus aux chiffres des dossiers (seulement @, « (1) », ahatik_).
+- Codes aléatoires (a8f3k2931b) et dates d'appareil (VID20240101123456) toujours ignorés ; une date n'exclut plus un nom qui commence par des lettres.
+- « Regrouper les petits dossiers » : champ 🔍 pour chercher un dossier ; « Tout cocher / décocher » agit sur les dossiers trouvés ; compteur cochés / total.
+- Nouveau réglage « Enlever « ahatik_ » au début des fichiers » (aperçu avant ; ahatik__amine → _amine).

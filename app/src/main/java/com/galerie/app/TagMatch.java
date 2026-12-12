@@ -29,7 +29,7 @@ public final class TagMatch {
         int dot = name.lastIndexOf('.');
         if (dot > 0) name = name.substring(0, dot);
         name = ScreenSort.stripAppPrefix(name);              // ahatik_lea_robe : le pseudo est « lea »
-        String[] parts = SearchIndex.norm(name).split("[\\s_\\-.()\\[\\]]+");
+        String[] parts = SearchIndex.norm(name).replaceAll("^[\\s_\\-.()\\[\\]@]+", "").split("[\\s_\\-.()\\[\\]]+");
         List<String> out = new ArrayList<>();
         for (int i = 1; i < parts.length; i++) {           // i = 0 : le pseudo
             String p = parts[i];

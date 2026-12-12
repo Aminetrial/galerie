@@ -541,7 +541,7 @@ public class ScreenSortActivity extends Activity {
         for (String v : found.values()) if (!v.matches(".*[_\\-. ].*")) roots.add(ScreenSort.fold(v));
         for (String k : existing.keySet()) roots.add(k);
         if (globalCount != null) roots.addAll(globalCount.keySet());
-        for (Map.Entry<MediaItem, String> e : found.entrySet()) e.setValue(ScreenSort.rootPseudo(e.getValue(), roots));
+        // (plus de fusion « amine_lea » → « amine » : un pseudo peut contenir des « _ »)
         Map<String, Row> byDest = new LinkedHashMap<>();
         final boolean renumOn = c.getSharedPreferences("galerie", android.content.Context.MODE_PRIVATE).getBoolean("ss_renum", true);
         int alreadyDone = 0;

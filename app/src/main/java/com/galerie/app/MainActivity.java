@@ -2603,10 +2603,19 @@ public class MainActivity extends Activity {
             }
         });
 
+        // 🔍 chercher un dossier dans la liste
+        final List<MediaRepo.Album> shown = new ArrayList<>(singles);
+        final EditText find = new EditText(this);
+        find.setSingleLine(true);
+        find.setHint("🔍  Chercher un dossier…");
+        find.setTextSize(14);
+        LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(-1, -2);
+        fl.topMargin = dp(8);
+        box.addView(find, fl);
         final TextView all = new TextView(this);
         all.setTextColor(Ui.ACCENT);
         all.setTextSize(14);
-        all.setPadding(0, dp(12), 0, dp(6));
+        all.setPadding(0, dp(8), 0, dp(6));
         box.addView(all);
         // liste défilante : seules les lignes visibles sont fabriquées (des milliers de dossiers sans bloquer)
         final Runnable[] update = new Runnable[1];
@@ -2615,7 +2624,7 @@ public class MainActivity extends Activity {
         rv.setItemAnimator(null);
         final androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder> ad =
                 new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
-            @Override public int getItemCount() { return singles.size(); }
+            @Override public int getItemCount() { return shown.size(); }
             @Override public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int type) {
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
@@ -2641,7 +2650,7 @@ public class MainActivity extends Activity {
                 return new androidx.recyclerview.widget.RecyclerView.ViewHolder(row) { };
             }
             @Override public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder hd, int pos) {
-                final MediaRepo.Album al = singles.get(pos);
+                final MediaRepo.Album al = shown.get(pos);
                 LinearLayout row = (LinearLayout) hd.itemView;
                 TextView cb = (TextView) row.getChildAt(0);
                 ImageView iv = (ImageView) row.getChildAt(1);
@@ -2669,6 +2678,17 @@ public class MainActivity extends Activity {
             }
         };
         rv.setAdapter(ad);
+        find.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence q, int a, int b, int c) {}
+            public void onTextChanged(CharSequence q, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable e) {
+                String q = ScreenSort.fold(e.toString().trim());
+                shown.clear();
+                for (MediaRepo.Album al : singles) if (q.isEmpty() || ScreenSort.fold(al.name).contains(q)) shown.add(al);
+                ad.notifyDataSetChanged();
+                if (update[0] != null) update[0].run();
+            }
+        });
         box.addView(rv, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.42f)));
 
         final AlertDialog d = new AlertDialog.Builder(this)
@@ -2679,12 +2699,17 @@ public class MainActivity extends Activity {
                 .create();
         update[0] = () -> {
             int on = singles.size() - off.size();
-            all.setText(on == singles.size() ? "Tout décocher" : "Tout cocher");
+            boolean anyOn = false;
+            for (MediaRepo.Album al : shown) if (!off.contains(al.path)) { anyOn = true; break; }
+            String scope = shown.size() == singles.size() ? "" : " (" + shown.size() + " trouvés)";
+            all.setText((anyOn ? "Tout décocher" : "Tout cocher") + scope + "  ·  " + on + " / " + singles.size() + " cochés");
             if (d.getButton(AlertDialog.BUTTON_POSITIVE) != null)
                 d.getButton(AlertDialog.BUTTON_POSITIVE).setText("Regrouper " + on);
         };
         all.setOnClickListener(v -> {
-            if (off.isEmpty()) for (MediaRepo.Album al : singles) off.add(al.path); else off.clear();
+            boolean anyOn = false;
+            for (MediaRepo.Album al : shown) if (!off.contains(al.path)) { anyOn = true; break; }
+            for (MediaRepo.Album al : shown) { if (anyOn) off.add(al.path); else off.remove(al.path); }   // seulement ceux affichés
             ad.notifyDataSetChanged();
             update[0].run();
         });
@@ -2771,13 +2796,28 @@ public class MainActivity extends Activity {
     private static String noAt(String n) { return n.replaceAll("^[@\\s]+", ""); }
 
     /** Nom de dossier propre : sans @ devant ni « (1) » / « [2] ». */
-    private static String cleanFolder(String n) { return noAt(n).replaceAll("\\s*[(\\[]\\d+[)\\]]", "").trim(); }
+    private static String cleanFolder(String n) {
+        String s = noAt(n).replaceAll("\\s*[(\\[]\\d+[)\\]]", "").trim();
+        // « ahatik_amine6273 » → « amine6273 » ; « ahatik__amine » → « _amine » ; les chiffres du pseudo sont gardés
+        String st = ScreenSort.stripAppPrefix(s);
+        return st.isEmpty() ? s : st.trim();
+    }
+
+    /** Nom de fichier propre : sans @ ni préfixe d'appli (« ahatik_lea_12.jpg » → « lea_12.jpg »). Inchangé si rien ne reste. */
+    private static String cleanFile(String n) {
+        int dot = n.lastIndexOf('.');
+        String base = dot > 0 ? n.substring(0, dot) : n, ext = dot > 0 ? n.substring(dot) : "";
+        String b = ScreenSort.stripAppPrefix(noAt(base));
+        if (b.isEmpty() || b.startsWith(".")) return n;
+        return b + ext;
+    }
 
     /** Enlève le @ au début des noms de dossiers ET de fichiers (« @amine_12.jpg » → « amine_12.jpg »). */
     private void stripAtFolders() {
         final List<MediaRepo.Album> at = new ArrayList<>();
         for (MediaRepo.Album al : repo.albums) {
             if (al.path.contains("/.Galerie-coffre")) continue;
+            if (isAppFolder(al.path, al.name) || Pins.is(this, al.path)) continue;   // Camera, WhatsApp…, épinglés : jamais
             String cf = cleanFolder(al.name);
             if (!cf.isEmpty() && !cf.equals(al.name)) at.add(al);
         }
@@ -2785,9 +2825,9 @@ public class MainActivity extends Activity {
         for (MediaItem m : repo.all) {
             if (m.path.contains("/.Galerie-coffre")) continue;
             String n = new File(m.path).getName();
-            if (n.trim().startsWith("@") && !noAt(n).isEmpty() && !noAt(n).startsWith(".")) files.add(m);
+            if (!cleanFile(n).equals(n)) files.add(m);
         }
-        if (at.isEmpty() && files.isEmpty()) { toast("Rien à corriger : aucun @ ni « (1) »"); return; }
+        if (at.isEmpty() && files.isEmpty()) { toast("Rien à corriger : aucun @, « (1) » ni « ahatik_ »"); return; }
         StringBuilder ex = new StringBuilder();
         if (!at.isEmpty()) {
             ex.append(at.size()).append(at.size() > 1 ? " dossiers" : " dossier").append(" :\n");
@@ -2798,15 +2838,40 @@ public class MainActivity extends Activity {
             ex.append(ex.length() > 0 ? "\n" : "").append(files.size()).append(files.size() > 1 ? " fichiers" : " fichier").append(" :\n");
             for (int i = 0; i < files.size() && i < 5; i++) {
                 String n = new File(files.get(i).path).getName();
-                ex.append(n).append("  →  ").append(noAt(n)).append('\n');
+                ex.append(n).append("  →  ").append(cleanFile(n)).append('\n');
             }
             if (files.size() > 5) ex.append("…\n");
         }
         ex.append("\nSi le nom est déjà pris : _1, _2… (dossier : contenu réuni).");
         new AlertDialog.Builder(this)
-                .setTitle("Enlever le @ ?")
+                .setTitle("Nettoyer les noms ?")
                 .setMessage(ex.toString().trim())
                 .setPositiveButton("Enlever", (d, w) -> doStripAt(at, files))
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void stripAppPrefixFiles() {
+        final List<MediaItem> files = new ArrayList<>();
+        for (MediaItem m : repo.all) {
+            if (m.path.contains("/.Galerie-coffre")) continue;
+            String n = new File(m.path).getName();
+            int dot = n.lastIndexOf('.');
+            String base = dot > 0 ? n.substring(0, dot) : n;
+            String b = ScreenSort.stripAppPrefix(base);
+            if (!b.equals(base) && !b.isEmpty() && !b.startsWith(".")) files.add(m);
+        }
+        if (files.isEmpty()) { toast("Aucun fichier ne commence par « ahatik_ »"); return; }
+        StringBuilder ex = new StringBuilder();
+        for (int i = 0; i < files.size() && i < 6; i++) {
+            String n = new File(files.get(i).path).getName();
+            ex.append(n).append("\n   →  ").append(cleanFile(n)).append('\n');
+        }
+        if (files.size() > 6) ex.append("…\n");
+        new AlertDialog.Builder(this)
+                .setTitle("Renommer " + files.size() + (files.size() > 1 ? " fichiers ?" : " fichier ?"))
+                .setMessage(ex.toString().trim())
+                .setPositiveButton("Renommer", (d, w) -> doStripAt(new ArrayList<>(), files))
                 .setNegativeButton("Annuler", null)
                 .show();
     }
@@ -2817,14 +2882,14 @@ public class MainActivity extends Activity {
         final List<String> olds = new ArrayList<>(), news = new ArrayList<>();
         final List<String> sources = new ArrayList<>();
         for (MediaRepo.Album al : at) sources.add(al.path);
-        runWithProgress("Enlève le @…", files.size() + at.size(), tick -> {
+        runWithProgress("Nettoyage des noms…", files.size() + at.size(), tick -> {
             int i = 0;
             // 1) fichiers (dans leurs dossiers actuels)
             for (MediaItem m : files) {
                 File src = new File(m.path);
                 File parent = src.getParentFile();
                 if (parent != null && src.exists()) {
-                    File dst = FileUtil.uniqueFile(parent, noAt(src.getName()));
+                    File dst = FileUtil.uniqueFile(parent, cleanFile(src.getName()));
                     if (src.renameTo(dst)) {
                         moved.add(new String[]{src.getAbsolutePath(), dst.getAbsolutePath()});
                         olds.add(src.getAbsolutePath());
@@ -3391,8 +3456,10 @@ public class MainActivity extends Activity {
                 this::renameAllPseudoFolders);
         actionRow("Annuler le dernier renommage « (00001) »", "Remet les noms d'avant le dernier « Renommer en « dossier (00001) » » (Albums → appui long → ⋮).",
                 this::undoNumbered);
-        actionRow("Nettoyer les noms (@ et « (1) »)", "Dossiers : « @amine » et « amine (1) » deviennent « amine » (contenu réuni si « amine » existe). Fichiers : « @amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…).",
+        actionRow("Nettoyer les noms (@, « (1) », ahatik_)", "Dossiers : « @amine », « amine (1) » et « ahatik_amine_7382 » deviennent « amine » (contenu réuni si « amine » existe). Fichiers : « @amine_12.jpg » / « ahatik_amine_12.jpg » → « amine_12.jpg » (nom pris : _1, _2…).",
                 this::stripAtFolders);
+        actionRow("Enlever « ahatik_ » au début des fichiers", "« ahatik_amine6273.jpg » → « amine6273.jpg », « ahatik__amine.jpg » → « _amine.jpg ». Toute la galerie (sauf coffre) ; aperçu avant, nom pris : _1, _2…",
+                this::stripAppPrefixFiles);
         actionRow("Créer des dossiers selon le pseudo", "Toute la galerie ou un dossier : le pseudo est pris dans le nom de chaque photo et vidéo (amine_72847282.mp4 → amine). Les noms sans pseudo (IMG, Snapchat…) et les captures / enregistrements d'écran ne sont jamais touchés. Rangé dans le dossier exact du pseudo (ou créé), renommé « amine (00001)_plage » en gardant vos mots-clés ; vous vérifiez avant.",
                 this::pickFolderByName);
 

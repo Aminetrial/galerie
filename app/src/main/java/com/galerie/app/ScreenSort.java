@@ -267,7 +267,9 @@ public final class ScreenSort {
             for (String pre : APP_PREFIXES) {
                 if (b.length() >= pre.length() && b.regionMatches(true, 0, pre, 0, pre.length())
                         && (b.length() == pre.length() || "_-. @".indexOf(b.charAt(pre.length())) >= 0)) {
-                    b = b.substring(pre.length()).replaceAll("^[_\\-. @]+", "");
+                    b = b.substring(pre.length());
+                    if (!b.isEmpty() && "_-. ".indexOf(b.charAt(0)) >= 0) b = b.substring(1);   // ahatik__amine → _amine
+                    b = b.replaceAll("^@+", "");
                     again = true;
                 }
             }
@@ -279,21 +281,56 @@ public final class ScreenSort {
         String name = new File(path).getName();
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
-        base = base.replaceAll("\\s*[(\\[]\\d+[)\\]]", "");   // « lea (1) », « lea(2)_5 », « lea [3] » → sans le numéro
-        base = base.replaceAll("(?i)[\\s_-]*(-\\s*)?(copie|copy)(\\s*\\d+)?$", "");
-        base = base.replaceAll("^[@\\s]+", "");
-        base = stripAppPrefix(base);                          // ahatik_lea.jpg → lea (ahatik = préfixe d'une appli)
-        if (base.isEmpty()) return null;
-        String p = KeywordRename.prefix(base, knownWords == null ? new ArrayList<>() : knownWords);
-        p = p.replaceAll("[_\\-. ()\\[\\]]+$", "").replaceAll("^[_\\-. ()\\[\\]]+", "");
+        String p = cleanPseudo(base, knownWords);
         if (p.length() < 2) return null;
-        String first = p.split("[_\\-. ]+")[0].toLowerCase(Locale.ROOT);
+        String core = p.replaceAll("^[_.]+", "");
+        if (core.length() < 2) return null;
+        String first = core.split("[_\\-. ]+")[0].toLowerCase(Locale.ROOT);
         if (GENERIC_NAMES.contains(first)) return null;
+        String lead = first.replaceAll("[^\\p{L}].*$", "");        // VID20240101123456 → vid
+        if (GENERIC_NAMES.contains(lead) && first.replaceAll("\\D", "").length() >= 6) return null;
         if (!p.matches(".*\\p{L}.*")) return null;            // que des chiffres
-        if (p.matches("(?i).*\\d{8}.*")) return null;          // une date (20240101) : pas un pseudo
+        if (p.matches(".*(19|20)\\d\\d(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01]).*") && !p.matches("^[_.@]*\\p{L}.*")) return null;   // une date (20240101) : pas un pseudo
         String digits = p.replaceAll("\\D+", "");
-        if (digits.length() >= 5 && digits.length() * 2 >= p.replaceAll("[_\\-. ]", "").length()) return null;   // code aléatoire (a8f3k2931…)
+        // code aléatoire (a8f3k2931b : lettres et chiffres mélangés) ; « amine272727 » (lettres puis chiffres) reste un pseudo
+        int switches = 0;
+        String alnum = p.replaceAll("[^\\p{L}\\d]", "");
+        for (int i = 1; i < alnum.length(); i++) if (Character.isDigit(alnum.charAt(i)) != Character.isDigit(alnum.charAt(i - 1))) switches++;
+        if (digits.length() >= 5 && digits.length() * 2 >= alnum.length() && switches >= 3) return null;
         return p;
+    }
+
+    /**
+     * Pseudo tiré d'un nom (sans extension). Le pseudo garde ses « _ » / « . » / chiffres du début ou de la fin
+     * (_amine, amine_, 1amine, amine.) ; on enlève : @ devant, préfixe d'appli « ahatik_ » (un seul « _ »),
+     * « (00001) », copie, mots-clés connus à la fin, et le numéro d'identifiant final
+     * après UN séparateur (amine_27732 → amine, amine__27732 → amine_). Les chiffres collés font partie du pseudo (amine272727).
+     * « » si rien ne reste.
+     */
+    public static String cleanPseudo(String base, List<String> knownWords) {
+        List<String> known = knownWords == null ? new ArrayList<>() : knownWords;
+        String b = base.replaceAll("\\s*[(\\[]\\d+[)\\]]", "");   // « lea (00001) », « lea [3] »
+        b = b.replaceAll("(?i)[\\s_-]*(-\\s*)?(copie|copy)(\\s*\\d+)?$", "");
+        b = b.replaceAll("^[@\\s]+", "");
+        b = stripAppPrefix(b);
+        b = b.replaceAll("^[@\\s]+", "");
+        boolean changed = true;
+        while (changed && !b.isEmpty()) {
+            changed = false;
+            String n = b.replaceAll("[_\\-. ]\\d+$", "");          // _27732, .123, -5 (un seul séparateur) ; chiffres collés = pseudo (amine272727)
+            if (!n.equals(b) && n.matches(".*\\p{L}.*")) { b = n; changed = true; continue; }
+            for (String k : known) {
+                if (k.isEmpty()) continue;
+                int cut = b.length() - k.length() - 1;
+                if (cut > 0 && b.regionMatches(true, cut + 1, k, 0, k.length()) && "_- .".indexOf(b.charAt(cut)) >= 0
+                        && b.substring(0, cut).matches(".*\\p{L}.*")) {
+                    b = b.substring(0, cut);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        return b.replaceAll("[\\s\\-]+$", "").replaceAll("^[\\s\\-]+", "");
     }
 
     /**
