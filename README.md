@@ -626,3 +626,14 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v163
 - « Créer des dossiers selon le pseudo » (nom des fichiers) : correspondance EXACTE à 100 % avec les dossiers existants et entre fichiers (seuls les majuscules et le @ du début sont ignorés). Avant, la comparaison tolérante prévue pour la lecture d'images confondait 1 / i / l et 0 / o (amine1 aurait pu aller dans « aminel »). Sinon, un nouveau dossier est créé.
+
+## v164
+- « Créer des dossiers selon le pseudo » : préparation bien plus rapide. Elle ne relit plus toute la galerie (65 000 noms) pour l'ancien « Once », ne charge plus le cache de lecture des images, ne vérifie plus chaque fichier un par un sur le stockage (vérifié au rangement), et les motifs de lecture des noms sont compilés une seule fois.
+
+## v165
+- « Créer des dossiers selon le pseudo » refait sur le modèle de « Regrouper les petits dossiers » :
+  1. Divers / un autre dossier / toute la galerie ;
+  2. AVANT d'afficher : « Tous les pseudos » ou « 2 à 10 médias ou plus » (mémorisé) ;
+  3. liste rapide à cocher (miniature = voir les médias, 🔍 chercher, tout cocher, « → dossier existant » / « → nouveau dossier »), case « Renommer en pseudo (00001) » ;
+  4. « Ranger N ». Pseudo identique à 100 % → dossier existant, sinon créé. Les pseudos sous le minimum restent en place.
+- « ↩ Annuler un rangement » dans le choix du minimum (ouvre l'écran avec « Tout remettre comme avant »).

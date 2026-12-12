@@ -3160,10 +3160,7 @@ public class MainActivity extends Activity {
                         if (divers.isDirectory()) sortFolderByName(divers.getAbsolutePath());
                         else toast("Pas de dossier « Divers » : utilisez « Regrouper les petits dossiers » d'abord, ou choisissez un autre dossier");
                     } else if (w == 2) {
-                        Intent it = new Intent(this, ScreenSortActivity.class);
-                        it.putExtra("by_name", true);
-                        it.putExtra("all", true);
-                        startActivity(it);
+                        pseudoFoldersAsk(null, true);
                     } else {
                         FolderPicker.show(this, divers.isDirectory() ? divers : pics, "Dossier à ranger par pseudo…", dir -> sortFolderByName(dir.getAbsolutePath()));
                     }
@@ -3172,12 +3169,302 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /** Ouvre le tri sur ce dossier, pseudo pris dans le nom des fichiers (photos + vidéos). */
-    private void sortFolderByName(String dir) {
-        Intent it = new Intent(this, ScreenSortActivity.class);
-        it.putExtra("source", dir);
-        it.putExtra("by_name", true);
-        startActivity(it);
+    /** Ouvre le tri sur ce dossier, pseudo pris dans le nom des fichiers : même principe que « Regrouper les petits dossiers ». */
+    private void sortFolderByName(String dir) { pseudoFoldersAsk(dir, false); }
+
+    private static final class PRow {
+        String name, dest;
+        boolean exists;
+        final List<MediaItem> items = new ArrayList<>();
+    }
+
+    /** 1) Choix du minimum de médias (1 à 10) avant d'afficher. */
+    private void pseudoFoldersAsk(final String src, final boolean all) {
+        final String[] labels = new String[10];
+        labels[0] = "Tous les pseudos (même 1 seul média)";
+        for (int k = 2; k <= 10; k++) labels[k - 1] = "Pseudos avec " + k + " médias ou plus";
+        int last = Math.max(1, Math.min(10, prefs().getInt("pseudo_min", 1)));
+        new AlertDialog.Builder(this)
+                .setTitle("Créer un dossier pour…")
+                .setSingleChoiceItems(labels, last - 1, (d, w) -> {
+                    d.dismiss();
+                    prefs().edit().putInt("pseudo_min", w + 1).apply();
+                    pseudoFoldersCompute(src, all, w + 1);
+                })
+                .setNeutralButton("↩ Annuler un rangement", (d, w) -> {
+                    Intent it = new Intent(this, ScreenSortActivity.class);
+                    if (src != null) it.putExtra("source", src);
+                    it.putExtra("by_name", true);
+                    if (all) it.putExtra("all", true);
+                    startActivity(it);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    /** 2) Lecture des noms (en arrière-plan) : pseudo exact → dossier existant du même nom, sinon nouveau dossier. */
+    private void pseudoFoldersCompute(final String src, final boolean all, final int min) {
+        final List<MediaItem> items = new ArrayList<>();
+        for (MediaItem m : repo.all) {
+            if (m.path.contains("/.Galerie-coffre")) continue;
+            if (all) { if (!ScreenSortActivity.isCaptureFolder(m.path)) items.add(m); continue; }
+            File p = new File(m.path).getParentFile();
+            if (p != null && p.getAbsolutePath().equals(src)) items.add(m);
+        }
+        if (items.isEmpty()) { toast("Aucun média dans ce dossier"); return; }
+        final Map<String, String> existing = new java.util.HashMap<>();   // nom exact (minuscules, sans @) → dossier
+        for (MediaRepo.Album a : repo.albums) {
+            if (a.path.contains("/.Galerie-coffre") || a.path.equals(src)) continue;
+            String k = ScreenSort.strictKey(a.name);
+            String prev = existing.get(k);
+            if (prev == null || (src != null && !prev.startsWith(new File(src).getParent() + "/") && a.path.startsWith(new File(src).getParent() + "/")))
+                existing.put(k, a.path);
+        }
+        final File pictures = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES);
+        final File base = all || src == null || new File(src).getParentFile() == null ? pictures : new File(src).getParentFile();
+        final List<String> known = KeywordRename.words(this);
+        final List<PRow> rows = new ArrayList<>();
+        final int[] noPseudo = {0}, few = {0};
+        runWithProgress("Lecture des noms…", items.size(), tick -> {
+            Map<String, PRow> by = new LinkedHashMap<>();
+            int i = 0;
+            for (MediaItem m : items) {
+                String ps = ScreenSort.pseudoFromName(m.path, known);
+                if (++i % 500 == 0) tick.accept(i);
+                if (ps == null) { noPseudo[0]++; continue; }
+                String k = ScreenSort.strictKey(ps);
+                PRow r = by.get(k);
+                if (r == null) {
+                    r = new PRow();
+                    String folder = ps.replaceAll("[\\\\/:*?\"<>|]", "_").replaceAll("^[@.\\s]+", "").trim();
+                    if (folder.isEmpty()) { noPseudo[0]++; continue; }
+                    String ex = existing.get(k);
+                    File nf = new File(base, folder);
+                    r.exists = ex != null || nf.isDirectory();
+                    r.dest = ex != null ? ex : nf.getAbsolutePath();
+                    r.name = new File(r.dest).getName();
+                    by.put(k, r);
+                }
+                if (new File(m.path).getParent().equals(r.dest)) continue;   // déjà dans son dossier
+                r.items.add(m);
+            }
+            for (PRow r : by.values()) {
+                if (r.items.isEmpty()) continue;
+                if (r.items.size() < min && !r.exists) { few[0] += r.items.size(); continue; }   // reste dans le dossier
+                rows.add(r);
+            }
+            Collections.sort(rows, (a, b) -> {
+                int d = b.items.size() - a.items.size();
+                return d != 0 ? d : a.name.compareToIgnoreCase(b.name);
+            });
+        }, () -> {
+            if (rows.isEmpty()) {
+                toast("Rien à ranger" + (few[0] > 0 ? " (" + few[0] + " média(s) sous le minimum de " + min + ")" : ""));
+                return;
+            }
+            pseudoFoldersShow(rows, min, noPseudo[0], few[0]);
+        });
+    }
+
+    /** 3) Liste à cocher, comme « Regrouper les petits dossiers ». */
+    private void pseudoFoldersShow(final List<PRow> rows, final int min, int noPseudo, int few) {
+        final Set<String> off = new HashSet<>();
+        final List<PRow> shown = new ArrayList<>(rows);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(18), dp(4), dp(18), 0);
+        TextView expl = new TextView(this);
+        StringBuilder e = new StringBuilder("Pseudo identique à 100 % → son dossier existant ; sinon un nouveau dossier est créé.");
+        if (min > 1) e.append(" Pseudos avec moins de ").append(min).append(" médias : laissés en place");
+        if (few > 0) e.append(" (").append(few).append(")");
+        if (min > 1) e.append(".");
+        if (noPseudo > 0) e.append(" Sans pseudo dans le nom : ").append(noPseudo).append(" (pas touchés).");
+        expl.setText(e);
+        expl.setTextColor(Ui.MUTED);
+        expl.setTextSize(13);
+        box.addView(expl);
+        final TextView renumV = new TextView(this);
+        renumV.setTextSize(14);
+        renumV.setTextColor(Ui.TEXT);
+        renumV.setPadding(0, dp(10), 0, 0);
+        final Runnable renumLabel = () -> renumV.setText((prefs().getBoolean("ss_renum", true) ? "☑" : "☐") + "  Renommer en « pseudo (00001) » (mots-clés gardés)");
+        renumLabel.run();
+        renumV.setOnClickListener(v -> { prefs().edit().putBoolean("ss_renum", !prefs().getBoolean("ss_renum", true)).apply(); renumLabel.run(); });
+        box.addView(renumV);
+        final EditText find = new EditText(this);
+        find.setSingleLine(true);
+        find.setHint("🔍  Chercher un pseudo…");
+        find.setTextSize(14);
+        box.addView(find, new LinearLayout.LayoutParams(-1, -2));
+        final TextView allV = new TextView(this);
+        allV.setTextColor(Ui.ACCENT);
+        allV.setTextSize(14);
+        allV.setPadding(0, dp(8), 0, dp(6));
+        box.addView(allV);
+        final Runnable[] update = new Runnable[1];
+        final androidx.recyclerview.widget.RecyclerView rv = new androidx.recyclerview.widget.RecyclerView(this);
+        rv.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
+        rv.setItemAnimator(null);
+        final androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder> ad =
+                new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            @Override public int getItemCount() { return shown.size(); }
+            @Override public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int type) {
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(4), 0, dp(4));
+                TextView cb = new TextView(MainActivity.this);
+                cb.setTextSize(22);
+                cb.setGravity(Gravity.CENTER);
+                row.addView(cb, new LinearLayout.LayoutParams(dp(36), dp(44)));
+                ImageView iv = new ImageView(MainActivity.this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setBackground(Ui.rect(MainActivity.this, Ui.CARD, 8));
+                iv.setClipToOutline(true);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
+                ip.setMargins(dp(4), 0, dp(10), 0);
+                row.addView(iv, ip);
+                LinearLayout col = new LinearLayout(MainActivity.this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                TextView nm = new TextView(MainActivity.this);
+                nm.setTextColor(Ui.TEXT);
+                nm.setTextSize(15);
+                nm.setSingleLine(true);
+                nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                col.addView(nm);
+                TextView sub = new TextView(MainActivity.this);
+                sub.setTextColor(Ui.MUTED);
+                sub.setTextSize(12);
+                col.addView(sub);
+                row.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+                row.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2));
+                return new androidx.recyclerview.widget.RecyclerView.ViewHolder(row) { };
+            }
+            @Override public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder hd, int pos) {
+                final PRow r = shown.get(pos);
+                LinearLayout row = (LinearLayout) hd.itemView;
+                TextView cb = (TextView) row.getChildAt(0);
+                ImageView iv = (ImageView) row.getChildAt(1);
+                LinearLayout col = (LinearLayout) row.getChildAt(2);
+                boolean c = !off.contains(r.dest);
+                cb.setText(c ? "☑" : "☐");
+                cb.setTextColor(c ? Ui.ACCENT : Ui.MUTED);
+                ((TextView) col.getChildAt(0)).setText(r.name + "  ·  " + r.items.size());
+                ((TextView) col.getChildAt(1)).setText(r.exists ? "→ dossier existant" : "→ nouveau dossier");
+                iv.setImageDrawable(null);
+                thumbs.load(r.items.get(0), iv);
+                row.setOnClickListener(v -> {
+                    if (!off.remove(r.dest)) off.add(r.dest);
+                    notifyItemChanged(hd.getAdapterPosition());
+                    update[0].run();
+                });
+                iv.setOnClickListener(v -> {
+                    ArrayList<String> ps = new ArrayList<>();
+                    for (MediaItem x : r.items) ps.add(x.path);
+                    ViewerActivity.sPaths = ps;
+                    Intent it = new Intent(MainActivity.this, ViewerActivity.class);
+                    it.putExtra("index", 0);
+                    it.putExtra("random", false);
+                    startActivity(it);
+                });
+            }
+        };
+        rv.setAdapter(ad);
+        box.addView(rv, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.42f)));
+        final AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("Dossiers selon le pseudo (" + rows.size() + ")")
+                .setView(box)
+                .setPositiveButton("Ranger", null)
+                .setNegativeButton("Annuler", null)
+                .create();
+        update[0] = () -> {
+            int on = 0, files = 0;
+            for (PRow r : rows) if (!off.contains(r.dest)) { on++; files += r.items.size(); }
+            boolean anyOn = false;
+            for (PRow r : shown) if (!off.contains(r.dest)) { anyOn = true; break; }
+            allV.setText((anyOn ? "Tout décocher" : "Tout cocher") + (shown.size() == rows.size() ? "" : " (" + shown.size() + " trouvés)")
+                    + "  ·  " + on + " / " + rows.size() + " dossiers");
+            if (d.getButton(AlertDialog.BUTTON_POSITIVE) != null) d.getButton(AlertDialog.BUTTON_POSITIVE).setText("Ranger " + files);
+        };
+        allV.setOnClickListener(v -> {
+            boolean anyOn = false;
+            for (PRow r : shown) if (!off.contains(r.dest)) { anyOn = true; break; }
+            for (PRow r : shown) { if (anyOn) off.add(r.dest); else off.remove(r.dest); }
+            ad.notifyDataSetChanged();
+            update[0].run();
+        });
+        find.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence q, int a, int b, int c) {}
+            public void onTextChanged(CharSequence q, int a, int b, int c) {}
+            public void afterTextChanged(android.text.Editable ed) {
+                String q = ed.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                shown.clear();
+                for (PRow r : rows) if (q.isEmpty() || r.name.toLowerCase(java.util.Locale.ROOT).contains(q)) shown.add(r);
+                ad.notifyDataSetChanged();
+                update[0].run();
+            }
+        });
+        d.setOnShowListener(x -> {
+            update[0].run();
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                List<PRow> work = new ArrayList<>();
+                for (PRow r : rows) if (!off.contains(r.dest)) work.add(r);
+                if (work.isEmpty()) { toast("Rien de coché"); return; }
+                d.dismiss();
+                pseudoFoldersMove(work);
+            });
+        });
+        d.show();
+    }
+
+    /** 4) Rangement (annulable : « ↩ Annuler un rangement »). */
+    private void pseudoFoldersMove(final List<PRow> work) {
+        int total = 0;
+        for (PRow r : work) total += r.items.size();
+        final boolean renum = prefs().getBoolean("ss_renum", true);
+        final List<String> known = KeywordRename.words(this);
+        final List<MediaItem> moved = new ArrayList<>(), gone = new ArrayList<>();
+        final List<String> olds = new ArrayList<>(), news = new ArrayList<>();
+        final int[] failed = {0};
+        runWithProgress("Rangement…", total, tick -> {
+            int i = 0;
+            for (PRow r : work) {
+                File dest = new File(r.dest);
+                if (!dest.isDirectory() && !dest.mkdirs()) { failed[0] += r.items.size(); i += r.items.size(); continue; }
+                List<MediaItem> ordered = new ArrayList<>(r.items);
+                if (renum) Collections.sort(ordered, (a, b) -> Long.compare(a.date, b.date));   // du plus ancien au plus récent
+                int[] next = { renum ? PseudoRename.maxNumber(dest, dest.getName()) : 0 };
+                for (MediaItem m : ordered) {
+                    File src = new File(m.path);
+                    i++;
+                    if (!src.exists()) { gone.add(m); continue; }
+                    File dst = renum ? PseudoRename.nextFree(dest, dest.getName(), PseudoRename.keywordSuffix(src.getName(), known),
+                                    PseudoRename.ext(src.getName()), next)
+                            : FileUtil.uniqueFile(dest, src.getName());
+                    if (src.renameTo(dst) || FileUtil.copyThenDelete(src, dst)) {
+                        moved.add(m);
+                        olds.add(m.path);
+                        news.add(dst.getAbsolutePath());
+                    } else failed[0]++;
+                    if (i % 20 == 0) tick.accept(i);
+                }
+            }
+            ScreenSort.renameInCache(getApplicationContext(), olds, news);
+            if (!olds.isEmpty()) ScreenSort.saveLastMove(getApplicationContext(), olds, news);
+        }, () -> {
+            for (int k = 0; k < moved.size(); k++) {
+                repo.moved(moved.get(k), news.get(k));
+                Favorites.rename(olds.get(k), news.get(k));
+            }
+            if (!gone.isEmpty()) repo.removed(this, gone);
+            repo.rebuildAlbums(this);
+            List<String> touched = new ArrayList<>(olds);
+            touched.addAll(news);
+            MediaRepo.scan(this, touched);
+            repo.dirty = true;
+            rebuildRows();
+            toast(moved.size() + (moved.size() > 1 ? " médias rangés" : " média rangé") + " dans " + work.size() + " dossier(s)"
+                    + (failed[0] > 0 ? " · " + failed[0] + " refusé(s)" : ""));
+        });
     }
 
     /** Ouvre « Trier par pseudo » sur ce dossier (lecture du pseudo écrit sur les images). */

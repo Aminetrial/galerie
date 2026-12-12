@@ -283,24 +283,39 @@ public final class ScreenSort {
         return b;
     }
 
+    // motifs compilés une seule fois (lecture des pseudos de milliers de fichiers)
+    private static final java.util.regex.Pattern P0 = java.util.regex.Pattern.compile("^[_.]+");
+    private static final java.util.regex.Pattern P1 = java.util.regex.Pattern.compile("[^\\p{L}].*$");
+    private static final java.util.regex.Pattern P2 = java.util.regex.Pattern.compile("\\D");
+    private static final java.util.regex.Pattern P3 = java.util.regex.Pattern.compile("\\D+");
+    private static final java.util.regex.Pattern P4 = java.util.regex.Pattern.compile("[^\\p{L}\\d]");
+    private static final java.util.regex.Pattern P5 = java.util.regex.Pattern.compile("\\s*[(\\[]\\d+[)\\]]");
+    private static final java.util.regex.Pattern P6 = java.util.regex.Pattern.compile("(?i)[\\s_-]*(-\\s*)?(copie|copy)(\\s*\\d+)?$");
+    private static final java.util.regex.Pattern P7 = java.util.regex.Pattern.compile("^[@\\s]+");
+    private static final java.util.regex.Pattern P8 = java.util.regex.Pattern.compile("[_\\-. ]\\d+$");
+    private static final java.util.regex.Pattern P9 = java.util.regex.Pattern.compile("[\\s\\-]+$");
+    private static final java.util.regex.Pattern P10 = java.util.regex.Pattern.compile(".*\\p{L}.*");
+    private static final java.util.regex.Pattern P11 = java.util.regex.Pattern.compile(".*(19|20)\\d\\d(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01]).*");
+    private static final java.util.regex.Pattern P12 = java.util.regex.Pattern.compile("^[_.@]*\\p{L}.*");
+
     public static String pseudoFromName(String path, List<String> knownWords) {
         String name = new File(path).getName();
         int dot = name.lastIndexOf('.');
         String base = dot > 0 ? name.substring(0, dot) : name;
         String p = cleanPseudo(base, knownWords);
         if (p.length() < 2) return null;
-        String core = p.replaceAll("^[_.]+", "");
+        String core = P0.matcher(p).replaceAll("");
         if (core.length() < 2) return null;
         String first = core.split("[_\\-. ]+")[0].toLowerCase(Locale.ROOT);
         if (GENERIC_NAMES.contains(first)) return null;
-        String lead = first.replaceAll("[^\\p{L}].*$", "");        // VID20240101123456 → vid
-        if (GENERIC_NAMES.contains(lead) && first.replaceAll("\\D", "").length() >= 6) return null;
-        if (!p.matches(".*\\p{L}.*")) return null;            // que des chiffres
-        if (p.matches(".*(19|20)\\d\\d(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01]).*") && !p.matches("^[_.@]*\\p{L}.*")) return null;   // une date (20240101) : pas un pseudo
-        String digits = p.replaceAll("\\D+", "");
+        String lead = P1.matcher(first).replaceAll("");        // VID20240101123456 → vid
+        if (GENERIC_NAMES.contains(lead) && P2.matcher(first).replaceAll("").length() >= 6) return null;
+        if (!P10.matcher(p).matches()) return null;            // que des chiffres
+        if (P11.matcher(p).matches() && !P12.matcher(p).matches()) return null;   // une date (20240101) : pas un pseudo
+        String digits = P3.matcher(p).replaceAll("");
         // code aléatoire (a8f3k2931b : lettres et chiffres mélangés) ; « amine272727 » (lettres puis chiffres) reste un pseudo
         int switches = 0;
-        String alnum = p.replaceAll("[^\\p{L}\\d]", "");
+        String alnum = P4.matcher(p).replaceAll("");
         for (int i = 1; i < alnum.length(); i++) if (Character.isDigit(alnum.charAt(i)) != Character.isDigit(alnum.charAt(i - 1))) switches++;
         if (digits.length() >= 5 && digits.length() * 2 >= alnum.length() && switches >= 3) return null;
         return p;
@@ -315,30 +330,30 @@ public final class ScreenSort {
      */
     public static String cleanPseudo(String base, List<String> knownWords) {
         List<String> known = knownWords == null ? new ArrayList<>() : knownWords;
-        String b = base.replaceAll("\\s*[(\\[]\\d+[)\\]]", "");   // « lea (00001) », « lea [3] »
-        b = b.replaceAll("(?i)[\\s_-]*(-\\s*)?(copie|copy)(\\s*\\d+)?$", "");
-        b = b.replaceAll("^[@\\s]+", "");
+        String b = P5.matcher(base).replaceAll("");   // « lea (00001) », « lea [3] »
+        b = P6.matcher(b).replaceAll("");
+        b = P7.matcher(b).replaceAll("");
         String before = b;
         b = stripAppPrefix(b);
-        b = b.replaceAll("^[@\\s]+", "");
-        final boolean fromApp = !b.equals(before.replaceAll("^[@\\s]+", ""));   // « ahatik_… » : tout ce qui suit est le pseudo
+        b = P7.matcher(b).replaceAll("");
+        final boolean fromApp = !b.equals(P7.matcher(before).replaceAll(""));   // « ahatik_… » : tout ce qui suit est le pseudo
         boolean changed = true;
         while (changed && !b.isEmpty()) {
             changed = false;
-            String n = b.replaceAll("[_\\-. ]\\d+$", "");          // _27732, .123, -5 (un seul séparateur) ; chiffres collés = pseudo (amine272727)
-            if (!fromApp && !n.equals(b) && n.matches(".*\\p{L}.*")) { b = n; changed = true; continue; }
+            String n = P8.matcher(b).replaceAll("");          // _27732, .123, -5 (un seul séparateur) ; chiffres collés = pseudo (amine272727)
+            if (!fromApp && !n.equals(b) && P10.matcher(n).matches()) { b = n; changed = true; continue; }
             for (String k : known) {
                 if (k.isEmpty()) continue;
                 int cut = b.length() - k.length() - 1;
                 if (cut > 0 && b.regionMatches(true, cut + 1, k, 0, k.length()) && "_- .".indexOf(b.charAt(cut)) >= 0
-                        && b.substring(0, cut).matches(".*\\p{L}.*")) {
+                        && P10.matcher(b.substring(0, cut)).matches()) {
                     b = b.substring(0, cut);
                     changed = true;
                     break;
                 }
             }
         }
-        return b.replaceAll("[\\s\\-]+$", "").replaceAll("^[\\s\\-]+", "");
+        return P9.matcher(b).replaceAll("").replaceAll("^[\\s\\-]+", "");
     }
 
     /**

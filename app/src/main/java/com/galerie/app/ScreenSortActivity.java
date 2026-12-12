@@ -419,7 +419,7 @@ public class ScreenSortActivity extends Activity {
         final List<MediaItem> items = new ArrayList<>();
         final boolean all = allGallery;
         // pour « Once » : combien de fois chaque pseudo apparaît dans TOUTE la galerie (nom des fichiers)
-        final List<MediaItem> everything = byName && !all ? new ArrayList<>(MediaRepo.get().all) : null;
+        final List<MediaItem> everything = null;   // (ancien « Once » : plus besoin de relire toute la galerie → bien plus rapide)
         for (MediaItem m : MediaRepo.get().all) {
             if (all) { if (!m.path.contains("/.Galerie-coffre") && !isCaptureFolder(m.path)) items.add(m); continue; }
             File p = new File(m.path).getParentFile();
@@ -499,7 +499,8 @@ public class ScreenSortActivity extends Activity {
                                 List<MediaItem> everything) {
         Result res = new Result();
         res.total = items.size();
-        Map<String, String[]> cache = ScreenSort.loadCache(c);
+        // nom des fichiers : pas besoin du cache de lecture des images (gros fichier)
+        Map<String, String[]> cache = byName ? new HashMap<>() : ScreenSort.loadCache(c);
         Map<String, String> chosen = ScreenSort.loadDest(c);
         Set<String> ignore = ScreenSort.loadIgnore(c);
         Map<MediaItem, String> found = new HashMap<>();
@@ -507,7 +508,7 @@ public class ScreenSortActivity extends Activity {
         List<String> known = KeywordRename.words(c);
         Set<String> skip = loadSkip(c);
         for (MediaItem m : items) {
-            if (!new File(m.path).exists()) { res.gone.add(m); continue; }
+            if (!byName && !new File(m.path).exists()) { res.gone.add(m); continue; }   // (nom des fichiers : vérifié au rangement)
             if (skip.contains(m.path)) { res.skipped++; continue; }   // écarté à la vérification
             if (m.video || byName) {       // vidéo (ou mode « nom des fichiers ») : pseudo pris dans le nom
                 String vp = ScreenSort.pseudoFromName(m.path, known);
