@@ -79,8 +79,8 @@ public final class Learn {
         Map<String, Float> p = new HashMap<>();
         for (Map.Entry<String, DinoIndex.Rec> e : di.entrySet()) {
             if (!byPath.containsKey(e.getKey())) continue;
-            float[] v = feat(e.getKey(), di, co);
-            if (v != null) p.put(e.getKey(), score(w, v));
+            ColorIndex.Rec ch = co.get(e.getKey());
+            p.put(e.getKey(), scoreFast(w, e.getValue().v, ch == null ? null : ch.v));
         }
 
         // 1) exemples explicites en tête, tels quels
@@ -155,6 +155,16 @@ public final class Learn {
     private static float sig(float z) { return (float) (1.0 / (1.0 + Math.exp(-Math.max(-30f, Math.min(30f, z))))); }
 
     static float score(float[] w, float[] x) { return sig(dotf(w, x)); }
+
+    /** Même note que score(w, join(...)), directement depuis les octets stockés (pas d'allocation : bien plus rapide). */
+    static float scoreFast(float[] w, byte[] dino, byte[] hist) {
+        float s = w[w.length - 1];
+        int d = Math.min(DinoModel.DIM, dino.length);
+        float k = 1f / (127f * 4f);
+        for (int i = 0; i < d; i++) s += w[i] * dino[i] * k;
+        if (hist != null) for (int i = 0; i < ColorHist.N && i < hist.length; i++) s += w[DinoModel.DIM + i] * COLOR_W * ((hist[i] & 0xFF) / 255f);
+        return sig(s);
+    }
 
     /** Poids des couleurs face à la forme : assez fort pour que « rouge » ≠ « bleu » à forme égale. */
     private static final float COLOR_W = 1.6f;

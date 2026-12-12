@@ -198,7 +198,10 @@ public class SearchActivity extends Activity {
             boolean on = !getSharedPreferences("galerie", MODE_PRIVATE).getBoolean("search_only_new", false);
             getSharedPreferences("galerie", MODE_PRIVATE).edit().putBoolean("search_only_new", on).apply();
             styleNewOnly();
-            if (lastAction != null) lastAction.run();
+            String q0 = query.getText().toString().trim();
+            if (q0.isEmpty()) { toast(on ? "🆕 activé : tapez un mot (ex. plage) pour voir ses nouvelles images" : "🆕 désactivé"); return; }
+            toast(on ? "🆕 Seulement les images qui n'ont pas encore « " + q0 + " » dans leur nom" : "Toutes les images pour « " + q0 + " »");
+            search();   // relance toujours la recherche du mot tapé
         });
         styleNewOnly();
         LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-2, -2);
@@ -513,6 +516,10 @@ public class SearchActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (ViewerActivity.sTaggedFromViewer) {             // mot ajouté depuis la visionneuse : liste à jour
+            ViewerActivity.sTaggedFromViewer = false;
+            if (lastAction != null) lastAction.run(); else if (lastQuery != null) search();
+        }
         SearchIndexService.listener = () -> h.post(() -> {
             updateIndexCard();
             // Inspo : quand l'analyse avance / se termine, la liste se complète
@@ -896,7 +903,8 @@ public class SearchActivity extends Activity {
                 hits.clear();
                 hits.addAll(r);
                 adapter.notifyDataSetChanged();
-                resultTitle.setText("INSPO · " + r.size() + " MÉDIA" + (r.size() > 1 ? "S" : "") + " SANS PERSONNE");
+                resultTitle.setText("INSPO · " + r.size() + " MÉDIA" + (r.size() > 1 ? "S" : "") + " SANS PERSONNE"
+                        + (onlyNew() ? " · " + alreadyTagged + " DÉJÀ NOMMÉS" : ""));
                 showFeedbackLine();
                 boolean running = SearchIndexService.isRunning();
                 if (todo > 0) {
@@ -1383,6 +1391,15 @@ public class SearchActivity extends Activity {
         Intent i = new Intent(this, ViewerActivity.class);
         i.putExtra("index", pos);
         i.putExtra("random", false);
+        // recherche par mot (Rapide / IA, pas Inspo) : bouton « 🏷 Mettre dans « mot » » dans la visionneuse
+        if (lastQuery != null && !isInspo(lastQuery) && viewMode == 0) {
+            ArrayList<String> w = new ArrayList<>(queryWords());
+            if (!w.isEmpty()) {
+                i.putStringArrayListExtra("tag_words", w);
+                i.putExtra("tag_query", lastQuery);
+            }
+        }
+        ViewerActivity.sTaggedFromViewer = false;
         startActivity(i);
     }
 

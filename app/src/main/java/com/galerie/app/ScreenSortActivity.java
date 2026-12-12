@@ -506,6 +506,10 @@ public class ScreenSortActivity extends Activity {
                 else { found.put(m, vp); scores.put(m, 4f); }
                 continue;
             }
+            // photo dont le NOM contient déjà un pseudo (ahatik (00001).jpg, ahatik_plage.jpg) : pris dans le nom,
+            // sans lecture de l'image (plus rapide, et juste même s'il n'y a rien d'écrit dessus)
+            String np = ScreenSort.pseudoFromName(m.path, known);
+            if (np != null) { found.put(m, np); scores.put(m, 4f); continue; }
             String[] ce = cache.get(m.path);
             if (ce == null || !ce[0].equals(Long.toString(new File(m.path).lastModified()))) { res.toRead.add(m); continue; }
             if (ce[1].isEmpty()) {
@@ -532,6 +536,12 @@ public class ScreenSortActivity extends Activity {
                 globalCount.put(k, n == null ? 1 : n + 1);
             }
         }
+        // « ahatik_xxx » rejoint « ahatik » si « ahatik » existe déjà (fichier seul, dossier, ailleurs dans la galerie)
+        java.util.Set<String> roots = new java.util.HashSet<>();
+        for (String v : found.values()) if (!v.matches(".*[_\\-. ].*")) roots.add(ScreenSort.fold(v));
+        for (String k : existing.keySet()) roots.add(k);
+        if (globalCount != null) roots.addAll(globalCount.keySet());
+        for (Map.Entry<MediaItem, String> e : found.entrySet()) e.setValue(ScreenSort.rootPseudo(e.getValue(), roots));
         Map<String, Row> byDest = new LinkedHashMap<>();
         final boolean renumOn = c.getSharedPreferences("galerie", android.content.Context.MODE_PRIVATE).getBoolean("ss_renum", true);
         int alreadyDone = 0;

@@ -581,3 +581,21 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v152
 - Rechercher dans les images : bouton « 🆕 Nouvelles seulement » sous la recherche. Activé : n'affiche que les images trouvées qui n'ont PAS encore le mot dans leur nom (ni 👍) — les trouvailles à vérifier puis nommer avec « 🏷 + mot ». Titre : « N nouvelles · M déjà nommées ». Rappel : toute image dont le nom contient le mot (mot-clé ajouté n'importe comment) sert d'exemple pour ce mot.
+
+## v153
+- « 🆕 Nouvelles seulement » : toucher relance toujours la recherche du mot tapé (avant : rien ne se passait selon le cas) ; message de confirmation ; sans mot tapé, il explique quoi faire. Titre « N nouvelles · M déjà nommées » (aussi pour Inspo).
+
+## v154
+- Recherche plus rapide : les mots des noms de fichiers et les caractéristiques des images sont gardés en mémoire (plus relus à chaque recherche) ; le 🧠 note les images directement sans créer de données intermédiaires ; l'ajout de « semblables » sur toute la galerie utilise les 40 exemples les plus récents. La 1re recherche reste un peu plus lente, les suivantes (et 🆕, 👎, 🏷 + mot) sont bien plus rapides.
+
+## v155
+- Visionneuse ouverte depuis une recherche Rapide ou IA : bouton « 🏷 Mettre dans « mot » » au-dessus des commandes. Il ajoute le mot cherché au nom de l'image ou de la vidéo affichée (comme « 🏷 + mot ») ; si le nom le contient déjà, le bouton affiche « ✓ Déjà dans « mot » ». Au retour, la recherche se met à jour.
+
+## v156
+- Dossiers selon le pseudo (ex. depuis « Divers ») : une photo dont le NOM contient déjà un pseudo (ahatik.jpg, ahatik (00001)_plage.jpg, ahatik_72847.jpg) est rangée d'après son nom, sans lire l'image. Avant, elle passait par la lecture du texte écrit dessus et finissait en « sans pseudo ». Seules les photos sans pseudo dans le nom (Screenshot, IMG…) sont encore lues.
+- « ahatik_xxx » rejoint « ahatik » quand « ahatik » est déjà un pseudo connu (un autre fichier, un dossier existant).
+- Les noms qui ressemblent à un code aléatoire (a8f3k2931b) ne sont plus pris pour un pseudo.
+
+## v157
+- « Regrouper les petits dossiers » : la liste n'était fabriquée qu'en bloc (une ligne par dossier, des milliers) → l'appli se figeait (journal : INTERFACE BLOQUEE dans regroupSmall). Elle est maintenant une liste défilante qui ne fabrique que les lignes visibles.
+- « ahatik » est reconnu comme préfixe d'appli : ahatik_lea.jpg → pseudo « lea » (rangement par pseudo, mots-clés des noms).

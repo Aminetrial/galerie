@@ -103,6 +103,8 @@ public final class Refine {
         }
 
         // 3) images très semblables aux 👍 / 🏷 mais absentes des résultats : les 300 PLUS ressemblantes sont ajoutées
+        //    (balayage de toute la galerie : avec les 40 exemples les plus récents, pour rester rapide)
+        if (pos.size() > 40) pos = new ArrayList<>(pos.subList(0, 40));
         //    (dès que vous en marquez, les suivantes prennent leur place à la recherche d'après)
         if (!pos.isEmpty()) {
             List<SearchIndex.Hit> cand = new ArrayList<>();
@@ -136,9 +138,21 @@ public final class Refine {
 
     // ------------------------------------------------------------------ ressemblance
 
+    /** Caractéristiques déjà lues (recalculées seulement si l'analyse de l'image a changé). */
+    private static final Map<String, Object[]> FEAT_CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static Feat feat(String path, Map<String, SearchIndex.Entry> idx, Map<String, long[]> hum) {
         SearchIndex.Entry e = idx.get(path);
         long[] h = hum.get(path);
+        Object[] c = FEAT_CACHE.get(path);
+        if (c != null && c[0] == e && c[1] == h) return (Feat) c[2];
+        Feat f = featNow(e, h);
+        if (FEAT_CACHE.size() > 200000) FEAT_CACHE.clear();
+        FEAT_CACHE.put(path, new Object[]{e, h, f});
+        return f;
+    }
+
+    private static Feat featNow(SearchIndex.Entry e, long[] h) {
         if (e == null && (h == null || h.length < 4 || h[3] != 1)) return null;
         Feat f = new Feat();
         if (e != null && e.hasHash) { f.hash = e.hash; f.hasHash = true; }

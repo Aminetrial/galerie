@@ -12,11 +12,23 @@ import java.util.List;
 public final class TagMatch {
     private TagMatch() { }
 
-    /** Mots-clés d'un nom de fichier (sans le pseudo du début ni les numéros). */
+    private static final java.util.Map<String, List<String>> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Mots-clés d'un nom de fichier (sans le pseudo du début ni les numéros) — gardés en mémoire. */
     static List<String> tags(String path) {
+        List<String> c = CACHE.get(path);
+        if (c != null) return c;
+        List<String> t = compute(path);
+        if (CACHE.size() > 200000) CACHE.clear();
+        CACHE.put(path, t);
+        return t;
+    }
+
+    private static List<String> compute(String path) {
         String name = new File(path).getName();
         int dot = name.lastIndexOf('.');
         if (dot > 0) name = name.substring(0, dot);
+        name = ScreenSort.stripAppPrefix(name);              // ahatik_lea_robe : le pseudo est « lea »
         String[] parts = SearchIndex.norm(name).split("[\\s_\\-.()\\[\\]]+");
         List<String> out = new ArrayList<>();
         for (int i = 1; i < parts.length; i++) {           // i = 0 : le pseudo

@@ -2608,52 +2608,68 @@ public class MainActivity extends Activity {
         all.setTextSize(14);
         all.setPadding(0, dp(12), 0, dp(6));
         box.addView(all);
-        final LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        final List<TextView> checks = new ArrayList<>();
+        // liste défilante : seules les lignes visibles sont fabriquées (des milliers de dossiers sans bloquer)
         final Runnable[] update = new Runnable[1];
-        for (final MediaRepo.Album al : singles) {
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(0, dp(4), 0, dp(4));
-            final TextView cb = new TextView(this);
-            cb.setTextSize(22);
-            cb.setGravity(Gravity.CENTER);
-            checks.add(cb);
-            row.addView(cb, new LinearLayout.LayoutParams(dp(36), dp(44)));
-            ImageView iv = new ImageView(this);
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            iv.setBackground(Ui.rect(this, Ui.CARD, 8));
-            iv.setClipToOutline(true);
-            if (al.cover() != null) thumbs.loadInOrder(al.cover(), iv);
-            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
-            ip.setMargins(dp(4), 0, dp(10), 0);
-            row.addView(iv, ip);
-            TextView nm = new TextView(this);
-            nm.setText(al.name + "  ·  " + al.items.size());
-            nm.setTextColor(Ui.TEXT);
-            nm.setTextSize(15);
-            nm.setSingleLine(true);
-            nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-            row.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
-            row.setOnClickListener(v -> {
-                if (!off.remove(al.path)) off.add(al.path);
-                update[0].run();
-            });
-            iv.setOnClickListener(v -> {           // miniature = voir les médias du dossier
-                ArrayList<String> ps = new ArrayList<>();
-                for (MediaItem x : al.items) ps.add(x.path);
-                ViewerActivity.sPaths = ps;
-                Intent it = new Intent(this, ViewerActivity.class);
-                it.putExtra("index", 0);
-                it.putExtra("random", false);
-                startActivity(it);
-            });
-            list.addView(row);
-        }
-        ScrollView sc = new ScrollView(this);
-        sc.addView(list);
-        box.addView(sc, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.42f)));
+        final androidx.recyclerview.widget.RecyclerView rv = new androidx.recyclerview.widget.RecyclerView(this);
+        rv.setLayoutManager(new androidx.recyclerview.widget.LinearLayoutManager(this));
+        rv.setItemAnimator(null);
+        final androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder> ad =
+                new androidx.recyclerview.widget.RecyclerView.Adapter<androidx.recyclerview.widget.RecyclerView.ViewHolder>() {
+            @Override public int getItemCount() { return singles.size(); }
+            @Override public androidx.recyclerview.widget.RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent, int type) {
+                LinearLayout row = new LinearLayout(MainActivity.this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(4), 0, dp(4));
+                TextView cb = new TextView(MainActivity.this);
+                cb.setTextSize(22);
+                cb.setGravity(Gravity.CENTER);
+                row.addView(cb, new LinearLayout.LayoutParams(dp(36), dp(44)));
+                ImageView iv = new ImageView(MainActivity.this);
+                iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                iv.setBackground(Ui.rect(MainActivity.this, Ui.CARD, 8));
+                iv.setClipToOutline(true);
+                LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(44), dp(44));
+                ip.setMargins(dp(4), 0, dp(10), 0);
+                row.addView(iv, ip);
+                TextView nm = new TextView(MainActivity.this);
+                nm.setTextColor(Ui.TEXT);
+                nm.setTextSize(15);
+                nm.setSingleLine(true);
+                nm.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                row.addView(nm, new LinearLayout.LayoutParams(0, -2, 1));
+                row.setLayoutParams(new androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, -2));
+                return new androidx.recyclerview.widget.RecyclerView.ViewHolder(row) { };
+            }
+            @Override public void onBindViewHolder(androidx.recyclerview.widget.RecyclerView.ViewHolder hd, int pos) {
+                final MediaRepo.Album al = singles.get(pos);
+                LinearLayout row = (LinearLayout) hd.itemView;
+                TextView cb = (TextView) row.getChildAt(0);
+                ImageView iv = (ImageView) row.getChildAt(1);
+                TextView nm = (TextView) row.getChildAt(2);
+                boolean c = !off.contains(al.path);
+                cb.setText(c ? "☑" : "☐");
+                cb.setTextColor(c ? Ui.ACCENT : Ui.MUTED);
+                nm.setText(al.name + "  ·  " + al.items.size());
+                iv.setImageDrawable(null);
+                if (al.cover() != null) thumbs.load(al.cover(), iv);
+                row.setOnClickListener(v -> {
+                    if (!off.remove(al.path)) off.add(al.path);
+                    notifyItemChanged(hd.getAdapterPosition());
+                    update[0].run();
+                });
+                iv.setOnClickListener(v -> {           // miniature = voir les médias du dossier
+                    ArrayList<String> ps = new ArrayList<>();
+                    for (MediaItem x : al.items) ps.add(x.path);
+                    ViewerActivity.sPaths = ps;
+                    Intent it = new Intent(MainActivity.this, ViewerActivity.class);
+                    it.putExtra("index", 0);
+                    it.putExtra("random", false);
+                    startActivity(it);
+                });
+            }
+        };
+        rv.setAdapter(ad);
+        box.addView(rv, new LinearLayout.LayoutParams(-1, (int) (getResources().getDisplayMetrics().heightPixels * 0.42f)));
 
         final AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle((max == 1 ? "Dossiers à 1 seul média (" : "Dossiers de " + max + " médias ou moins (") + singles.size() + ")")
@@ -2662,19 +2678,14 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Annuler", null)
                 .create();
         update[0] = () -> {
-            int on = 0;
-            for (int i = 0; i < singles.size(); i++) {
-                boolean c = !off.contains(singles.get(i).path);
-                if (c) on++;
-                checks.get(i).setText(c ? "☑" : "☐");
-                checks.get(i).setTextColor(c ? Ui.ACCENT : Ui.MUTED);
-            }
+            int on = singles.size() - off.size();
             all.setText(on == singles.size() ? "Tout décocher" : "Tout cocher");
             if (d.getButton(AlertDialog.BUTTON_POSITIVE) != null)
                 d.getButton(AlertDialog.BUTTON_POSITIVE).setText("Regrouper " + on);
         };
         all.setOnClickListener(v -> {
             if (off.isEmpty()) for (MediaRepo.Album al : singles) off.add(al.path); else off.clear();
+            ad.notifyDataSetChanged();
             update[0].run();
         });
         pickBtn.setOnClickListener(v -> FolderPicker.show(this, pictures, "Regrouper dans…", dir -> {

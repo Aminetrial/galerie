@@ -255,6 +255,26 @@ public final class ScreenSort {
      * Pseudo lu dans le nom d'une vidéo : amine_72847282.mp4 → amine ; amine_plage_2.mp4 → amine.
      * null si le nom n'a pas de pseudo (VID_20240101_1234.mp4, Snapchat-12345.mp4, 98765.mp4…).
      */
+    /** Préfixes ajoutés par des applis de téléchargement devant le vrai pseudo. */
+    static final String[] APP_PREFIXES = { "ahatik" };
+
+    /** « ahatik_lea_plage » → « lea_plage » ; le nom sans préfixe reste tel quel. */
+    public static String stripAppPrefix(String base) {
+        String b = base;
+        boolean again = true;
+        while (again) {
+            again = false;
+            for (String pre : APP_PREFIXES) {
+                if (b.length() >= pre.length() && b.regionMatches(true, 0, pre, 0, pre.length())
+                        && (b.length() == pre.length() || "_-. @".indexOf(b.charAt(pre.length())) >= 0)) {
+                    b = b.substring(pre.length()).replaceAll("^[_\\-. @]+", "");
+                    again = true;
+                }
+            }
+        }
+        return b;
+    }
+
     public static String pseudoFromName(String path, List<String> knownWords) {
         String name = new File(path).getName();
         int dot = name.lastIndexOf('.');
@@ -262,6 +282,8 @@ public final class ScreenSort {
         base = base.replaceAll("\\s*[(\\[]\\d+[)\\]]", "");   // « lea (1) », « lea(2)_5 », « lea [3] » → sans le numéro
         base = base.replaceAll("(?i)[\\s_-]*(-\\s*)?(copie|copy)(\\s*\\d+)?$", "");
         base = base.replaceAll("^[@\\s]+", "");
+        base = stripAppPrefix(base);                          // ahatik_lea.jpg → lea (ahatik = préfixe d'une appli)
+        if (base.isEmpty()) return null;
         String p = KeywordRename.prefix(base, knownWords == null ? new ArrayList<>() : knownWords);
         p = p.replaceAll("[_\\-. ()\\[\\]]+$", "").replaceAll("^[_\\-. ()\\[\\]]+", "");
         if (p.length() < 2) return null;
@@ -269,6 +291,24 @@ public final class ScreenSort {
         if (GENERIC_NAMES.contains(first)) return null;
         if (!p.matches(".*\\p{L}.*")) return null;            // que des chiffres
         if (p.matches("(?i).*\\d{8}.*")) return null;          // une date (20240101) : pas un pseudo
+        String digits = p.replaceAll("\\D+", "");
+        if (digits.length() >= 5 && digits.length() * 2 >= p.replaceAll("[_\\-. ]", "").length()) return null;   // code aléatoire (a8f3k2931…)
+        return p;
+    }
+
+    /**
+     * « ahatik_lea » → « ahatik » quand « ahatik » est déjà un pseudo connu (autre fichier, dossier existant) :
+     * le reste du nom n'est qu'un ajout. roots = pseudos connus (repliés avec fold).
+     */
+    public static String rootPseudo(String p, java.util.Set<String> roots) {
+        String[] parts = p.split("(?<=[_\\-. ])");
+        if (parts.length < 2) return p;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length - 1; i++) {
+            sb.append(parts[i]);
+            String cand = sb.toString().replaceAll("[_\\-. ]+$", "");
+            if (cand.length() >= 2 && roots.contains(fold(cand))) return cand;
+        }
         return p;
     }
 

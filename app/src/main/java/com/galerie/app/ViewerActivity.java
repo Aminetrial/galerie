@@ -51,6 +51,11 @@ import java.util.concurrent.Executors;
 public class ViewerActivity extends Activity {
 
     public static ArrayList<String> sPaths;
+    /** Vrai si un fichier a été renommé depuis la visionneuse : la recherche se met à jour au retour. */
+    public static volatile boolean sTaggedFromViewer;
+    private List<String> tagWords;
+    private String tagQuery;
+    private Button tagBtn;
     /** Dernier média affiché : la galerie se replace dessus au retour (comme la galerie Redmi). */
     public static volatile String sLastPath;
 
@@ -157,6 +162,9 @@ public class ViewerActivity extends Activity {
             finish();
             return;
         }
+        // ouverte depuis une recherche Rapide / IA : bouton « 🏷 Mettre dans « mot » »
+        tagWords = getIntent().getStringArrayListExtra("tag_words");
+        tagQuery = getIntent().getStringExtra("tag_query");
         if (index < 0 || index >= paths.size()) index = 0;
 
         buildUi();
@@ -396,6 +404,20 @@ public class ViewerActivity extends Activity {
         pill.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         pill.addView(delBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
         bottom.addView(pill, new LinearLayout.LayoutParams(-1, -2));
+        if (tagWords != null && !tagWords.isEmpty()) {
+            tagBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
+            tagBtn.setAllCaps(false);
+            tagBtn.setTextColor(Color.WHITE);
+            tagBtn.setTextSize(14);
+            tagBtn.setPadding(dp(18), dp(8), dp(18), dp(8));
+            tagBtn.setMinHeight(0);
+            tagBtn.setMinimumHeight(0);
+            tagBtn.setOnClickListener(v -> tagCurrent());
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+            tl.gravity = Gravity.CENTER_HORIZONTAL;
+            tl.bottomMargin = dp(8);
+            bottom.addView(tagBtn, 0, tl);
+        }
         root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         // --- bandeau « supprimé · ANNULER » (indépendant des commandes)
@@ -953,6 +975,66 @@ public class ViewerActivity extends Activity {
         super.onBackPressed();
     }
 
+    private String tagLabel() { return android.text.TextUtils.join(" ", tagWords); }
+
+    /** Bouton « 🏷 Mettre dans « mot » » : grisé (✓) si le nom contient déjà le mot. */
+    private void updateTagBtn() {
+        if (tagBtn == null || paths == null || index < 0 || index >= paths.size()) return;
+        boolean has = TagMatch.matches(paths.get(index), tagWords.toArray(new String[0]));
+        tagBtn.setText(has ? "✓ Déjà dans « " + tagLabel() + " »" : "🏷 Mettre dans « " + tagLabel() + " »");
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(20));
+        g.setColor(has ? 0x33FFFFFF : Ui.ACCENT);
+        tagBtn.setBackground(g);
+        tagBtn.setAlpha(has ? 0.75f : 1f);
+        tagBtn.setEnabled(!has);
+    }
+
+    /** Ajoute le(s) mot(s) de la recherche au nom du média affiché (exemple permanent pour ce mot). */
+    private void tagCurrent() {
+        if (paths == null || index < 0 || index >= paths.size()) return;
+        commitPending();
+        final String old = paths.get(index);
+        MediaItem m = currentItem();
+        if (m == null) { Toast.makeText(this, "Média introuvable", Toast.LENGTH_SHORT).show(); return; }
+        List<String> known = KeywordRename.words(this);
+        boolean changed = false;
+        for (String w : tagWords) {
+            boolean has = false;
+            for (String k : known) if (k.equalsIgnoreCase(w)) { has = true; break; }
+            if (!has && known.size() < KeywordRename.MAX_WORDS) { known.add(w); changed = true; }
+        }
+        if (changed) KeywordRename.saveWords(this, known);
+        if (tagQuery != null) ClipFeedback.unmark(this, tagQuery, Collections.singletonList(old));
+        List<String[]> plan = KeywordRename.planAppend(Collections.singletonList(m), tagWords, known);
+        if (plan.isEmpty()) { updateTagBtn(); return; }
+        File src = new File(plan.get(0)[0]), dst = new File(plan.get(0)[1]);
+        if (dst.exists() || !src.renameTo(dst)) {
+            Toast.makeText(this, "Impossible de renommer", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String np = dst.getAbsolutePath();
+        MediaRepo repo = MediaRepo.get();
+        repo.moved(m, np);
+        Favorites.rename(old, np);
+        SearchIndex.moved(this, old, np);
+        List<String> o = new ArrayList<>(), n = new ArrayList<>();
+        o.add(old);
+        n.add(np);
+        ScreenSort.renameInCache(this, o, n);
+        List<String> touched = new ArrayList<>(o);
+        touched.add(np);
+        MediaRepo.scan(this, touched);
+        repo.dirty = true;
+        paths.set(index, np);
+        sLastPath = np;
+        sTaggedFromViewer = true;
+        title.setText(dst.getName());
+        updateTagBtn();
+        if (root != null) root.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        Toast.makeText(this, "🏷 Ajouté à « " + tagLabel() + " »", Toast.LENGTH_SHORT).show();
+    }
+
     private MediaItem currentItem() {
         String p = paths.get(index);
         for (MediaItem m : MediaRepo.get().all) if (m.path.equals(p)) return m;
@@ -1356,6 +1438,7 @@ public class ViewerActivity extends Activity {
         updateFolderLabel(f);
         counter.setText((i + 1) + " / " + paths.size());
         updateFavIcon();
+        updateTagBtn();
         final int token = ++loadToken;
         h.removeCallbacks(slideNext);
         slidePaused = false;
