@@ -643,3 +643,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v167
 - Lecture du pseudo : le « _ » placé juste avant un numéro (4 chiffres ou plus) sépare le pseudo du reste, même s'il y a quelque chose après le numéro. 0amine_727382848383_n.jpg → 0amine (avant : « sans pseudo ») ; 0amine__727382848383 → 0amine_ ; ahatik_amine_6273_robe → amine.
+
+## v168
+- « Fusionner des dossiers / en album » : en plus de « Fusionner », bouton « 📚 Album » → les dossiers cochés vont dans un album (nouveau, nom proposé = le plus court, ou un album existant). Rien n'est déplacé sur le téléphone.
+- Toucher le titre d'un groupe de noms proches coche / décoche tout le groupe ; chaque dossier affiche son album (📚).

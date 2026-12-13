@@ -58,7 +58,7 @@ public class MergeActivity extends Activity {
     private Adapter adapter;
     private TextView statusView;
     private ProgressBar progress;
-    private Button mergeBtn;
+    private Button mergeBtn, albumBtn;
     private EditText search;
     private final List<Item> items = new ArrayList<>();
     private final Set<String> checked = new LinkedHashSet<>();
@@ -145,6 +145,18 @@ public class MergeActivity extends Activity {
         clear.setTextColor(Ui.MUTED);
         clear.setOnClickListener(v -> { checked.clear(); refresh(); });
         bottom.addView(clear, new LinearLayout.LayoutParams(-2, dp(48)));
+        // 📚 Album : regrouper les dossiers cochés dans un album (rien n'est déplacé)
+        albumBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        albumBtn.setAllCaps(false);
+        albumBtn.setTextSize(15);
+        albumBtn.setTypeface(null, Typeface.BOLD);
+        albumBtn.setTextColor(Ui.TEXT);
+        albumBtn.setBackground(Ui.rect(this, Ui.CARD, 24));
+        albumBtn.setText("📚 Album");
+        albumBtn.setOnClickListener(v -> askAlbum());
+        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(-2, dp(48));
+        abp.setMargins(dp(4), 0, 0, 0);
+        bottom.addView(albumBtn, abp);
         mergeBtn = new Button(this, null, android.R.attr.borderlessButtonStyle);
         mergeBtn.setAllCaps(false);
         mergeBtn.setTextSize(15);
@@ -235,6 +247,10 @@ public class MergeActivity extends Activity {
         int n = checked.size();
         mergeBtn.setText(n < 2 ? "Cochez au moins 2 dossiers" : "Fusionner " + n + " dossiers");
         mergeBtn.setAlpha(n < 2 || busy ? 0.5f : 1f);
+        if (albumBtn != null) {
+            albumBtn.setText(n < 1 ? "📚 Album" : "📚 Album (" + n + ")");
+            albumBtn.setAlpha(n < 1 || busy ? 0.5f : 1f);
+        }
     }
 
     // ------------------------------------------------------------------ voir / fusionner
@@ -263,6 +279,81 @@ public class MergeActivity extends Activity {
             for (MediaRepo.Album a : sel) dirs.add(a.path);
             doMerge(dirs, target, newName);
         });
+    }
+
+    /** Met les dossiers cochés dans un album (nouveau ou existant) : rien ne bouge sur le téléphone. */
+    private void askAlbum() {
+        if (busy || checked.isEmpty()) { toast("Cochez des dossiers"); return; }
+        final List<String> paths = new ArrayList<>();
+        String shortest = null;
+        for (String p : checked) {
+            MediaRepo.Album a = MediaRepo.get().album(p);
+            if (a == null) continue;
+            paths.add(p);
+            if (shortest == null || a.name.length() < shortest.length()) shortest = a.name;
+        }
+        if (paths.isEmpty()) return;
+        final List<String> existing = new ArrayList<>(AlbumGroups.all(this).keySet());
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView info = new TextView(this);
+        info.setText(paths.size() + (paths.size() > 1 ? " dossiers seront rangés" : " dossier sera rangé")
+                + " dans l'album (rien n'est déplacé sur le téléphone)."
+                + (AlbumGroups.multi(this) ? "" : " Un dossier déjà dans un autre album le quitte."));
+        info.setTextColor(Ui.MUTED);
+        info.setTextSize(13);
+        box.addView(info);
+        final EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setHint("Nom du nouvel album");
+        name.setText(shortest == null ? "" : shortest);
+        name.setSelectAllOnFocus(true);
+        box.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        final android.app.AlertDialog[] dlg = new android.app.AlertDialog[1];
+        if (!existing.isEmpty()) {
+            TextView or = new TextView(this);
+            or.setText("ou un album existant :");
+            or.setTextColor(Ui.MUTED);
+            or.setTextSize(13);
+            or.setPadding(0, dp(12), 0, dp(4));
+            box.addView(or);
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            for (final String g : existing) {
+                TextView t = new TextView(this);
+                t.setText("📚  " + g + "  ·  " + AlbumGroups.all(this).get(g).size());
+                t.setTextColor(Ui.TEXT);
+                t.setTextSize(15);
+                t.setPadding(dp(4), dp(10), dp(4), dp(10));
+                t.setOnClickListener(v -> {
+                    if (dlg[0] != null) dlg[0].dismiss();
+                    putInAlbum(g, paths);
+                });
+                col.addView(t);
+            }
+            android.widget.ScrollView sc = new android.widget.ScrollView(this);
+            sc.addView(col);
+            box.addView(sc, new LinearLayout.LayoutParams(-1, Math.min(dp(56) * existing.size(), dp(240))));
+        }
+        dlg[0] = new android.app.AlertDialog.Builder(this)
+                .setTitle("📚 Mettre dans un album")
+                .setView(box)
+                .setPositiveButton("Créer l'album", (d, w) -> {
+                    String n = name.getText().toString().trim();
+                    if (n.isEmpty()) { toast("Donnez un nom"); return; }
+                    putInAlbum(n, paths);
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void putInAlbum(String group, List<String> paths) {
+        AlbumGroups.add(this, group, paths);
+        MediaRepo.get().dirty = true;
+        checked.clear();
+        refresh();
+        toast(paths.size() + (paths.size() > 1 ? " dossiers ajoutés" : " dossier ajouté") + " à l'album « " + group + " »");
     }
 
     private void doMerge(final List<String> dirs, final String target, final String newName) {
@@ -335,9 +426,18 @@ public class MergeActivity extends Activity {
         t.setText(it.title);
         t.setTextColor(it.group == null ? Ui.ACCENT : Ui.MUTED);
         if (it.group == null) {
+            t.setOnClickListener(null);
             ign.setVisibility(View.GONE);
         } else {
             ign.setVisibility(View.VISIBLE);
+            t.setText(it.title + "   ☑ cocher");
+            t.setOnClickListener(v -> {
+                if (busy) return;
+                boolean all = true;
+                for (MediaRepo.Album a : it.group.albums) if (!checked.contains(a.path)) { all = false; break; }
+                for (MediaRepo.Album a : it.group.albums) { if (all) checked.remove(a.path); else checked.add(a.path); }
+                refresh();
+            });
             ign.setOnClickListener(v -> {
                 FolderMerge.ignore(this, it.group);
                 groups.remove(it.group);
@@ -406,7 +506,8 @@ public class MergeActivity extends Activity {
         LinearLayout txt = (LinearLayout) row.getChildAt(1);
         ((TextView) txt.getChildAt(0)).setText(a.name + "  ·  " + a.items.size());
         File parent = new File(a.path).getParentFile();
-        ((TextView) txt.getChildAt(1)).setText(parent != null ? parent.getName() + "/" : "");
+        String alb = AlbumGroups.groupOf(this, a.path);
+        ((TextView) txt.getChildAt(1)).setText((parent != null ? parent.getName() + "/" : "") + (alb != null ? "   📚 " + alb : ""));
         LinearLayout strip = (LinearLayout) txt.getChildAt(2);
         for (int i = 0; i < 4; i++) {
             ImageView iv = (ImageView) strip.getChildAt(i);
