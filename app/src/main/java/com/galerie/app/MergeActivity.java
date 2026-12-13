@@ -85,17 +85,17 @@ public class MergeActivity extends Activity {
 
     private void updateScopeView() {
         if (scopeView == null) return;
-        scopeView.setText(scope == null ? "Chercher dans : 🌍 toute la galerie  ▾" : "Chercher dans : 📚 l'album « " + scope + " » seulement  ▾");
+        scopeView.setText(scope == null ? "Comparer : 🌍 toute la galerie entre elle  ▾" : "Comparer : la galerie aux pseudos de 📚 « " + scope + " »  ▾");
     }
 
     private void pickScope() {
         final List<String> gs = new ArrayList<>(AlbumGroups.all(this).keySet());
         String[] labels = new String[gs.size() + 1];
-        labels[0] = "🌍 Toute la galerie";
-        for (int i = 0; i < gs.size(); i++) labels[i + 1] = "📚 " + gs.get(i) + "  ·  " + AlbumGroups.all(this).get(gs.get(i)).size() + " dossiers";
+        labels[0] = "🌍 Toute la galerie (tous les noms entre eux)";
+        for (int i = 0; i < gs.size(); i++) labels[i + 1] = "📚 Pseudos de « " + gs.get(i) + " » (" + AlbumGroups.all(this).get(gs.get(i)).size() + ")";
         int cur = scope == null ? 0 : gs.indexOf(scope) + 1;
         new AlertDialog.Builder(this)
-                .setTitle("Chercher les noms proches dans…")
+                .setTitle("Chercher les noms proches de…")
                 .setSingleChoiceItems(labels, Math.max(0, cur), (d, w) -> {
                     d.dismiss();
                     scope = w == 0 ? null : gs.get(w - 1);
@@ -244,10 +244,11 @@ public class MergeActivity extends Activity {
         progress.setVisibility(View.VISIBLE);
         final List<MediaRepo.Album> albums = scopedAlbums();
         final boolean wholeGallery = scope == null;
+        final List<MediaRepo.Album> gallery = new ArrayList<>(MediaRepo.get().albums);
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             List<FolderMerge.Group> gs;
-            try { gs = FolderMerge.groups(app, albums); } catch (Throwable e) { gs = new ArrayList<>(); }
+            try { gs = wholeGallery ? FolderMerge.groups(app, albums) : closeToAlbum(albums, gallery); } catch (Throwable e) { gs = new ArrayList<>(); }
             final List<FolderMerge.Group> fgs = gs;
             java.util.LinkedHashMap<String, List<MediaRepo.Album>> as0;
             try { as0 = wholeGallery ? albumSuggestions(app, albums) : new java.util.LinkedHashMap<>(); } catch (Throwable e) { as0 = new java.util.LinkedHashMap<>(); }
@@ -264,6 +265,35 @@ public class MergeActivity extends Activity {
                 buildItems();
             });
         }, "fusion-analyse").start();
+    }
+
+    /**
+     * Portée « album » : pour chaque dossier (pseudo) de l'album, les dossiers de TOUTE la galerie (hors album)
+     * dont le nom est proche. Un groupe = le dossier de l'album en premier + ses proches.
+     */
+    private static List<FolderMerge.Group> closeToAlbum(List<MediaRepo.Album> members, List<MediaRepo.Album> gallery) {
+        Set<String> inAlbum = new HashSet<>();
+        for (MediaRepo.Album m : members) inAlbum.add(m.path);
+        List<String> gKeys = new ArrayList<>();
+        for (MediaRepo.Album a : gallery) gKeys.add(FolderMerge.key(a.name));
+        Set<String> used = new HashSet<>();
+        List<FolderMerge.Group> out = new ArrayList<>();
+        for (MediaRepo.Album m : members) {
+            String mk = FolderMerge.key(m.name);
+            FolderMerge.Group g = new FolderMerge.Group();
+            g.albums.add(m);
+            for (int i = 0; i < gallery.size(); i++) {
+                MediaRepo.Album a = gallery.get(i);
+                if (inAlbum.contains(a.path) || used.contains(a.path) || a.path.contains("/.Galerie-coffre")) continue;
+                if (a.path.startsWith(m.path + "/") || m.path.startsWith(a.path + "/")) continue;
+                if (FolderMerge.closeReason(gKeys.get(i), mk) != null) { g.albums.add(a); used.add(a.path); }
+            }
+            if (g.albums.size() > 1) {
+                g.reason = "≈ « " + m.name + " » (album) · " + (g.albums.size() - 1) + " proche(s)";
+                out.add(g);
+            }
+        }
+        return out;
     }
 
     /**
@@ -314,7 +344,7 @@ public class MergeActivity extends Activity {
             }
         }
         if (q.isEmpty() && !groups.isEmpty()) {
-            items.add(new Item("NOMS PROCHES · " + groups.size() + (groups.size() > 1 ? " groupes" : " groupe"), null));
+            items.add(new Item((scope == null ? "NOMS PROCHES · " : "PROCHES DES PSEUDOS DE L'ALBUM · ") + groups.size() + (groups.size() > 1 ? " groupes" : " groupe"), null));
             for (FolderMerge.Group g : groups) {
                 items.add(new Item(g.reason.isEmpty() ? "Groupe" : g.reason, g));
                 for (MediaRepo.Album a : g.albums) {
@@ -324,7 +354,8 @@ public class MergeActivity extends Activity {
             }
         }
         List<MediaRepo.Album> rest = new ArrayList<>();
-        for (MediaRepo.Album a : scopedAlbums()) {
+        // album : ses autres dossiers ; une recherche, elle, cherche dans toute la galerie
+        for (MediaRepo.Album a : (q.isEmpty() ? scopedAlbums() : new ArrayList<>(MediaRepo.get().albums))) {
             if (inGroups.contains(a.path)) continue;
             if (!q.isEmpty() && !ScreenSort.fold(a.name).contains(q)) continue;
             rest.add(a);

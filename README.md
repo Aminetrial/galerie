@@ -654,3 +654,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v170
 - Fusionner des dossiers : choix de la portée en haut « Chercher dans : 🌍 toute la galerie / 📚 l'album « X » seulement ▾ ». Dans un album, les noms proches sont cherchés seulement parmi ses dossiers.
 - Menu d'un album : « 🔗 Fusionner les noms proches (dans cet album) » ouvre directement la fusion limitée à l'album. Après une fusion, le dossier final reste dans l'album et les dossiers vidés en sortent.
+
+## v171
+- Fusion « dans un album » revue : ce sont les dossiers de TOUTE la galerie qui sont comparés aux pseudos (dossiers) de l'album. Pour chaque pseudo de l'album, un groupe « ≈ « pseudo » (album) » liste les dossiers proches de la galerie ; on coche puis Fusionner (dans le dossier de l'album) ou 📚 Album. Une recherche cherche dans toute la galerie.
