@@ -1230,8 +1230,15 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 1, 0, "Renommer l'album…");
         pm.getMenu().add(0, 3, 0, "➕ Ajouter des dossiers…");
         pm.getMenu().add(0, 4, 0, "➖ Retirer des dossiers…");
+        pm.getMenu().add(0, 6, 0, "🔗 Fusionner les noms proches (dans cet album)");
         pm.getMenu().add(0, 2, 0, "Défaire l'album (les dossiers restent)");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 6) {
+                Intent mi = new Intent(this, MergeActivity.class);
+                mi.putExtra("album", g);
+                startActivity(mi);
+                return true;
+            }
             if (it.getItemId() == 5) { openFavorites(g, AlbumGroups.all(this).get(g)); return true; }
             if (it.getItemId() == 3) { pickFoldersForGroup(g, false); return true; }
             if (it.getItemId() == 4) { pickFoldersForGroup(g, true); return true; }

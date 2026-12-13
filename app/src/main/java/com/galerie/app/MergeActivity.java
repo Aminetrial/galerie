@@ -48,6 +48,8 @@ public class MergeActivity extends Activity {
         final String title;              // pour un titre
         final FolderMerge.Group group;   // pour un titre de groupe (bouton « Ignorer »), sinon null
         final MediaRepo.Album album;     // pour un dossier
+        String albumName;                // titre « à ajouter à l'album X » (bouton ➕), sinon null
+        List<MediaRepo.Album> albumCands;
 
         Item(String title, FolderMerge.Group g) { type = T_HEADER; this.title = title; group = g; album = null; }
         Item(MediaRepo.Album a) { type = T_FOLDER; title = null; group = null; album = a; }
@@ -63,7 +65,47 @@ public class MergeActivity extends Activity {
     private final List<Item> items = new ArrayList<>();
     private final Set<String> checked = new LinkedHashSet<>();
     private List<FolderMerge.Group> groups = new ArrayList<>();
+    /** Album → dossiers hors de cet album dont le nom ressemble à l'album ou à un de ses dossiers. */
+    private java.util.LinkedHashMap<String, List<MediaRepo.Album>> albumSugg = new java.util.LinkedHashMap<>();
     private boolean busy = false;
+    /** Portée : null = toute la galerie, sinon le nom d'un album (seulement ses dossiers). */
+    private String scope;
+    private TextView scopeView;
+
+    private List<MediaRepo.Album> scopedAlbums() {
+        List<MediaRepo.Album> all = new ArrayList<>(MediaRepo.get().albums);
+        if (scope == null) return all;
+        List<String> mem = AlbumGroups.all(this).get(scope);
+        if (mem == null) { scope = null; return all; }
+        Set<String> ms = new HashSet<>(mem);
+        List<MediaRepo.Album> out = new ArrayList<>();
+        for (MediaRepo.Album a : all) if (ms.contains(a.path)) out.add(a);
+        return out;
+    }
+
+    private void updateScopeView() {
+        if (scopeView == null) return;
+        scopeView.setText(scope == null ? "Chercher dans : 🌍 toute la galerie  ▾" : "Chercher dans : 📚 l'album « " + scope + " » seulement  ▾");
+    }
+
+    private void pickScope() {
+        final List<String> gs = new ArrayList<>(AlbumGroups.all(this).keySet());
+        String[] labels = new String[gs.size() + 1];
+        labels[0] = "🌍 Toute la galerie";
+        for (int i = 0; i < gs.size(); i++) labels[i + 1] = "📚 " + gs.get(i) + "  ·  " + AlbumGroups.all(this).get(gs.get(i)).size() + " dossiers";
+        int cur = scope == null ? 0 : gs.indexOf(scope) + 1;
+        new AlertDialog.Builder(this)
+                .setTitle("Chercher les noms proches dans…")
+                .setSingleChoiceItems(labels, Math.max(0, cur), (d, w) -> {
+                    d.dismiss();
+                    scope = w == 0 ? null : gs.get(w - 1);
+                    checked.clear();
+                    updateScopeView();
+                    analyze();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
     private int token = 0;
 
     private int dp(int v) { return Ui.dp(this, v); }
@@ -113,6 +155,16 @@ public class MergeActivity extends Activity {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
         sp.setMargins(dp(12), dp(8), dp(12), dp(4));
         root.addView(search, sp);
+
+        scope = getIntent().getStringExtra("album");
+        scopeView = new TextView(this);
+        scopeView.setTextColor(Ui.ACCENT);
+        scopeView.setTextSize(14);
+        scopeView.setTypeface(null, Typeface.BOLD);
+        scopeView.setPadding(dp(16), dp(6), dp(16), dp(4));
+        scopeView.setOnClickListener(v -> pickScope());
+        updateScopeView();
+        root.addView(scopeView, new LinearLayout.LayoutParams(-1, -2));
 
         statusView = new TextView(this);
         statusView.setTextColor(Ui.MUTED);
@@ -190,16 +242,21 @@ public class MergeActivity extends Activity {
         }
         final int t = ++token;
         progress.setVisibility(View.VISIBLE);
-        final List<MediaRepo.Album> albums = new ArrayList<>(MediaRepo.get().albums);
+        final List<MediaRepo.Album> albums = scopedAlbums();
+        final boolean wholeGallery = scope == null;
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             List<FolderMerge.Group> gs;
             try { gs = FolderMerge.groups(app, albums); } catch (Throwable e) { gs = new ArrayList<>(); }
             final List<FolderMerge.Group> fgs = gs;
+            java.util.LinkedHashMap<String, List<MediaRepo.Album>> as0;
+            try { as0 = wholeGallery ? albumSuggestions(app, albums) : new java.util.LinkedHashMap<>(); } catch (Throwable e) { as0 = new java.util.LinkedHashMap<>(); }
+            final java.util.LinkedHashMap<String, List<MediaRepo.Album>> fas = as0;
             h.post(() -> {
                 if (t != token || isFinishing()) return;
                 progress.setVisibility(View.GONE);
                 groups = fgs;
+                albumSugg = fas;
                 // ne garder cochés que les dossiers qui existent encore
                 Set<String> alive = new HashSet<>();
                 for (MediaRepo.Album a : MediaRepo.get().albums) alive.add(a.path);
@@ -209,10 +266,53 @@ public class MergeActivity extends Activity {
         }, "fusion-analyse").start();
     }
 
+    /**
+     * Compare chaque dossier à TOUT le contenu de chaque album : le nom de l'album et le nom de chacun de ses dossiers.
+     * Proche (même début / fin sur 5 lettres, ressemblance 75 %) → proposé pour cet album.
+     */
+    private static java.util.LinkedHashMap<String, List<MediaRepo.Album>> albumSuggestions(android.content.Context c, List<MediaRepo.Album> albums) {
+        java.util.LinkedHashMap<String, List<MediaRepo.Album>> out = new java.util.LinkedHashMap<>();
+        java.util.Map<String, List<String>> all = AlbumGroups.all(c);
+        if (all.isEmpty()) return out;
+        java.util.Map<String, String> nameOf = new java.util.HashMap<>();
+        for (MediaRepo.Album a : albums) nameOf.put(a.path, a.name);
+        Set<String> ignored = c.getSharedPreferences("galerie", android.content.Context.MODE_PRIVATE).getStringSet("album_sugg_ignore", new HashSet<>());
+        boolean multi = AlbumGroups.multi(c);
+        for (java.util.Map.Entry<String, List<String>> e : all.entrySet()) {
+            String g = e.getKey();
+            Set<String> members = new HashSet<>(e.getValue());
+            List<String> refKeys = new ArrayList<>();
+            refKeys.add(FolderMerge.key(g));
+            for (String p : e.getValue()) { String n = nameOf.get(p); if (n != null) refKeys.add(FolderMerge.key(n)); }
+            List<MediaRepo.Album> cands = new ArrayList<>();
+            for (MediaRepo.Album a : albums) {
+                if (members.contains(a.path) || a.path.contains("/.Galerie-coffre")) continue;
+                if (!multi && AlbumGroups.groupOf(c, a.path) != null) continue;   // déjà dans un autre album
+                if (ignored.contains(g + "|" + a.path)) continue;
+                String k = FolderMerge.key(a.name);
+                for (String rk : refKeys) if (FolderMerge.closeReason(k, rk) != null) { cands.add(a); break; }
+            }
+            if (!cands.isEmpty()) out.put(g, cands);
+        }
+        return out;
+    }
+
     private void buildItems() {
         items.clear();
         String q = ScreenSort.fold(search.getText().toString().trim());
         Set<String> inGroups = new HashSet<>();
+        if (q.isEmpty() && !albumSugg.isEmpty()) {
+            int tot = 0;
+            for (List<MediaRepo.Album> l : albumSugg.values()) tot += l.size();
+            items.add(new Item("PROCHES DE VOS ALBUMS · " + tot, null));
+            for (java.util.Map.Entry<String, List<MediaRepo.Album>> e : albumSugg.entrySet()) {
+                Item h0 = new Item("📚 " + e.getKey() + " · " + e.getValue().size() + " dossier(s) proche(s)", null);
+                h0.albumName = e.getKey();
+                h0.albumCands = e.getValue();
+                items.add(h0);
+                for (MediaRepo.Album a : e.getValue()) { items.add(new Item(a)); inGroups.add(a.path); }
+            }
+        }
         if (q.isEmpty() && !groups.isEmpty()) {
             items.add(new Item("NOMS PROCHES · " + groups.size() + (groups.size() > 1 ? " groupes" : " groupe"), null));
             for (FolderMerge.Group g : groups) {
@@ -224,14 +324,14 @@ public class MergeActivity extends Activity {
             }
         }
         List<MediaRepo.Album> rest = new ArrayList<>();
-        for (MediaRepo.Album a : MediaRepo.get().albums) {
+        for (MediaRepo.Album a : scopedAlbums()) {
             if (inGroups.contains(a.path)) continue;
             if (!q.isEmpty() && !ScreenSort.fold(a.name).contains(q)) continue;
             rest.add(a);
         }
         Collections.sort(rest, (x, y) -> x.name.compareToIgnoreCase(y.name));
         if (!rest.isEmpty()) {
-            items.add(new Item(q.isEmpty() ? "TOUS LES AUTRES DOSSIERS · " + rest.size() : "RÉSULTATS · " + rest.size(), null));
+            items.add(new Item(q.isEmpty() ? (scope == null ? "TOUS LES AUTRES DOSSIERS · " : "AUTRES DOSSIERS DE L'ALBUM · ") + rest.size() : "RÉSULTATS · " + rest.size(), null));
             for (MediaRepo.Album a : rest) items.add(new Item(a));
         }
         adapter.notifyDataSetChanged();
@@ -352,7 +452,7 @@ public class MergeActivity extends Activity {
         AlbumGroups.add(this, group, paths);
         MediaRepo.get().dirty = true;
         checked.clear();
-        refresh();
+        analyze();
         toast(paths.size() + (paths.size() > 1 ? " dossiers ajoutés" : " dossier ajouté") + " à l'album « " + group + " »");
     }
 
@@ -370,6 +470,11 @@ public class MergeActivity extends Activity {
                     String np = FolderMerge.renameFolder(this, MediaRepo.get(), target, newName);
                     if (np != null) finalPath = np; else toast("Renommage impossible");
                 }
+                // albums : les dossiers vidés par la fusion en sortent ; le dossier final reste dans l'album en cours
+                List<String> gone = new ArrayList<>();
+                for (String d0 : dirs) if (!d0.equals(target) && !new File(d0).isDirectory()) gone.add(d0);
+                if (!gone.isEmpty()) AlbumGroups.remove(this, gone);
+                if (scope != null) AlbumGroups.add(this, scope, Collections.singletonList(finalPath));
                 busy = false;
                 checked.clear();
                 progress.setVisibility(View.GONE);
@@ -425,6 +530,49 @@ public class MergeActivity extends Activity {
         TextView ign = (TextView) row.getChildAt(1);
         t.setText(it.title);
         t.setTextColor(it.group == null ? Ui.ACCENT : Ui.MUTED);
+        if (it.albumName != null) {
+            // proches d'un album : titre = cocher le groupe ; ➕ = ajouter les cochés (ou tous) à l'album
+            t.setTextColor(Ui.TEXT);
+            t.setOnClickListener(v -> {
+                boolean all = true;
+                for (MediaRepo.Album a : it.albumCands) if (!checked.contains(a.path)) { all = false; break; }
+                for (MediaRepo.Album a : it.albumCands) { if (all) checked.remove(a.path); else checked.add(a.path); }
+                refresh();
+            });
+            ign.setVisibility(View.VISIBLE);
+            ign.setText("➕ Ajouter");
+            ign.setTextColor(Ui.ACCENT);
+            ign.setOnClickListener(v -> {
+                List<String> ps = new ArrayList<>();
+                for (MediaRepo.Album a : it.albumCands) if (checked.contains(a.path)) ps.add(a.path);
+                if (ps.isEmpty()) for (MediaRepo.Album a : it.albumCands) ps.add(a.path);
+                final List<String> fps = ps;
+                new AlertDialog.Builder(this)
+                        .setTitle("Ajouter à « " + it.albumName + " » ?")
+                        .setMessage(fps.size() + (fps.size() > 1 ? " dossiers" : " dossier")
+                                + (fps.size() == it.albumCands.size() ? " (tous ceux proposés)" : " (cochés)")
+                                + " rejoindront l'album. Rien n'est déplacé sur le téléphone.")
+                        .setPositiveButton("Ajouter", (d, w) -> {
+                            AlbumGroups.add(this, it.albumName, fps);
+                            MediaRepo.get().dirty = true;
+                            checked.removeAll(fps);
+                            toast(fps.size() + " dossier(s) ajouté(s) à « " + it.albumName + " »");
+                            analyze();
+                        })
+                        .setNeutralButton("Ignorer ces propositions", (d, w) -> {
+                            Set<String> ig = new HashSet<>(getSharedPreferences("galerie", MODE_PRIVATE).getStringSet("album_sugg_ignore", new HashSet<>()));
+                            for (String p0 : fps) ig.add(it.albumName + "|" + p0);
+                            getSharedPreferences("galerie", MODE_PRIVATE).edit().putStringSet("album_sugg_ignore", ig).apply();
+                            checked.removeAll(fps);
+                            analyze();
+                        })
+                        .setNegativeButton("Annuler", null)
+                        .show();
+            });
+            return;
+        }
+        ign.setText("Ignorer ce groupe");
+        ign.setTextColor(Ui.MUTED);
         if (it.group == null) {
             t.setOnClickListener(null);
             ign.setVisibility(View.GONE);

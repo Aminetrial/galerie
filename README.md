@@ -647,3 +647,10 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v168
 - « Fusionner des dossiers / en album » : en plus de « Fusionner », bouton « 📚 Album » → les dossiers cochés vont dans un album (nouveau, nom proposé = le plus court, ou un album existant). Rien n'est déplacé sur le téléphone.
 - Toucher le titre d'un groupe de noms proches coche / décoche tout le groupe ; chaque dossier affiche son album (📚).
+
+## v169
+- « Fusionner des dossiers / en album » : nouvelle section en haut « PROCHES DE VOS ALBUMS ». Chaque dossier est comparé à TOUT l'album (son nom + le nom de chacun de ses dossiers) ; ceux qui ressemblent (même début / fin sur 5 lettres, 75 %) sont proposés sous l'album. Titre = cocher le groupe ; « ➕ Ajouter » = ajouter les cochés (ou tous) à l'album, ou « Ignorer ces propositions ».
+
+## v170
+- Fusionner des dossiers : choix de la portée en haut « Chercher dans : 🌍 toute la galerie / 📚 l'album « X » seulement ▾ ». Dans un album, les noms proches sont cherchés seulement parmi ses dossiers.
+- Menu d'un album : « 🔗 Fusionner les noms proches (dans cet album) » ouvre directement la fusion limitée à l'album. Après une fusion, le dossier final reste dans l'album et les dossiers vidés en sortent.
