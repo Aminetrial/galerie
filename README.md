@@ -672,3 +672,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v176
 - « Ranger par pseudo… » : les choix deviennent « 📁 Seulement les dossiers déjà créés », « 1 seul média », « 2 médias (seulement) » … « 10 médias (seulement) », « 10 médias et plus », « Tous les pseudos ». Un nombre = exactement ce nombre de médias ; les autres pseudos restent en place.
+
+## v177
+- « 🔀 Lancer au hasard » en tête du menu d'un album (appui long) et du menu ⋮ de chaque dossier : ouvre un média au hasard de cet album / ce dossier, en mode aléatoire.

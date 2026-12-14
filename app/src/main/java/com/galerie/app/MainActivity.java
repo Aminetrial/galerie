@@ -1226,6 +1226,7 @@ public class MainActivity extends Activity {
 
     private void groupMenu(View anchor, final String g) {
         PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 88, 0, "🔀 Lancer au hasard");
         pm.getMenu().add(0, 5, 0, "♥ Favoris de cet album");
         pm.getMenu().add(0, 1, 0, "Renommer l'album…");
         pm.getMenu().add(0, 3, 0, "➕ Ajouter des dossiers…");
@@ -1233,6 +1234,7 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 6, 0, "🔗 Fusionner les noms proches (dans cet album)");
         pm.getMenu().add(0, 2, 0, "Défaire l'album (les dossiers restent)");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 88) { playRandom(groupItems(g)); return true; }
             if (it.getItemId() == 6) {
                 Intent mi = new Intent(this, MergeActivity.class);
                 mi.putExtra("album", g);
@@ -1981,6 +1983,7 @@ public class MainActivity extends Activity {
     private void albumMenu(View anchor, final MediaRepo.Album a) {
         PopupMenu pm = new PopupMenu(this, anchor);
         final boolean pinned = Pins.is(this, a.path);
+        pm.getMenu().add(0, 88, 0, "🔀 Lancer au hasard");
         pm.getMenu().add(0, 4, 0, pinned ? "Désépingler" : "Épingler en haut");
         pm.getMenu().add(0, 77, 0, "♥ Favoris de ce dossier");
         pm.getMenu().add(0, 1, 0, "Renommer");
@@ -1989,6 +1992,7 @@ public class MainActivity extends Activity {
         pm.getMenu().add(0, 5, 0, "Taille et infos");
         pm.getMenu().add(0, 6, 0, "Masquer (coffre-fort)");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 88) { playRandom(new ArrayList<>(a.items)); return true; }
             if (it.getItemId() == 77) { openFavorites(a.name, java.util.Collections.singletonList(a.path)); return true; }
             if (it.getItemId() == 5) { showFolderInfo(a); return true; }
             if (it.getItemId() == 6) {
