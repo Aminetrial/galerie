@@ -663,3 +663,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v173
 - Trier par pseudo, plus rapide : choisir un dossier met la carte à jour tout de suite (plus de recalcul de toute la liste) ; « Ranger » fait disparaître les cartes immédiatement, le déplacement continue en arrière-plan ; la mise à jour des index et de l'historique se fait après l'affichage ; pas de recalcul au retour si tout s'est bien passé.
+
+## v174
+- Correction : « Trier les captures par pseudo » affichait « La liste n'a pas pu être préparée (NullPointerException…) ». La v173 avait effacé par erreur la ligne qui donne son nom à chaque carte. Remise, et tri des cartes protégé.

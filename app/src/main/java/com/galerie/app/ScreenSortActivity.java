@@ -574,6 +574,7 @@ public class ScreenSortActivity extends Activity {
             if (r == null) {
                 r = new Row();
                 r.dest = dest;
+                r.label = new File(dest).getName();
                 r.existing = new File(dest).isDirectory();
                 byDest.put(dest, r);
             }
@@ -600,7 +601,7 @@ public class ScreenSortActivity extends Activity {
         List<Row> rows = new ArrayList<>(byDest.values());
         Collections.sort(rows, (a, b) -> {   // le plus de médias en haut
             int d = b.items.size() - a.items.size();
-            return d != 0 ? d : a.label.compareToIgnoreCase(b.label);
+            return d != 0 ? d : String.valueOf(a.label).compareToIgnoreCase(String.valueOf(b.label));
         });
         res.rows.addAll(rows);
         return res;
@@ -1600,7 +1601,7 @@ public class ScreenSortActivity extends Activity {
         final List<String> rowNorm = new ArrayList<>();
         if (result != null) {
             rowsSorted.addAll(result.rows);
-            Collections.sort(rowsSorted, (x, y) -> x.label.compareToIgnoreCase(y.label));
+            Collections.sort(rowsSorted, (x, y) -> String.valueOf(x.label).compareToIgnoreCase(String.valueOf(y.label)));
             for (Row o : rowsSorted) rowNorm.add(SearchIndex.norm(o.label) + "\n" + SearchIndex.norm(new File(o.dest).getName()));
         }
         final List<MediaRepo.Album> albs = new ArrayList<>(MediaRepo.get().albums);
