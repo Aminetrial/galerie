@@ -669,3 +669,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v175
 - Correction : « Ranger » dans Trier par pseudo affichait « 0 média rangé ». La v173 retirait les cartes de l'écran avant de lire leur contenu ; le rangement travaille maintenant sur une copie faite avant.
+
+## v176
+- « Ranger par pseudo… » : les choix deviennent « 📁 Seulement les dossiers déjà créés », « 1 seul média », « 2 médias (seulement) » … « 10 médias (seulement) », « 10 médias et plus », « Tous les pseudos ». Un nombre = exactement ce nombre de médias ; les autres pseudos restent en place.

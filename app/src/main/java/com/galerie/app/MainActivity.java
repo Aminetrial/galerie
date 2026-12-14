@@ -3187,17 +3187,19 @@ public class MainActivity extends Activity {
 
     /** 1) Choix du minimum de médias (1 à 10) avant d'afficher. */
     private void pseudoFoldersAsk(final String src, final boolean all) {
-        // 0 = seulement vers les dossiers déjà créés ; 1 à 10 = minimum de médias pour créer un dossier
-        final String[] labels = new String[11];
+        // 0 = dossiers déjà créés ; 1 à 10 = EXACTEMENT ce nombre de médias ; 11 = 10 et plus ; 12 = tous
+        final String[] labels = new String[13];
         labels[0] = "📁 Seulement les dossiers déjà créés (peu importe le nombre)";
-        labels[1] = "Tous les pseudos (même 1 seul média)";
-        for (int k = 2; k <= 10; k++) labels[k] = "Pseudos avec " + k + " médias ou plus";
-        int last = Math.max(0, Math.min(10, prefs().getInt("pseudo_min", 1)));
+        labels[1] = "Pseudos avec 1 seul média";
+        for (int k = 2; k <= 10; k++) labels[k] = "Pseudos avec " + k + " médias (seulement)";
+        labels[11] = "Pseudos avec 10 médias et plus";
+        labels[12] = "Tous les pseudos";
+        int last = Math.max(0, Math.min(12, prefs().getInt("pseudo_mode", 12)));
         new AlertDialog.Builder(this)
                 .setTitle("Ranger par pseudo…")
                 .setSingleChoiceItems(labels, last, (d, w) -> {
                     d.dismiss();
-                    prefs().edit().putInt("pseudo_min", w).apply();
+                    prefs().edit().putInt("pseudo_mode", w).apply();
                     pseudoFoldersCompute(src, all, w);
                 })
                 .setNeutralButton("↩ Annuler un rangement", (d, w) -> {
@@ -3259,7 +3261,9 @@ public class MainActivity extends Activity {
             }
             for (PRow r : by.values()) {
                 if (r.items.isEmpty()) continue;
-                if (!r.exists && (min == 0 || r.items.size() < min)) { few[0] += r.items.size(); continue; }   // reste dans le dossier
+                int n = r.items.size();
+                boolean keep = min == 0 ? r.exists : min <= 10 ? n == min : min == 11 ? n >= 10 : true;
+                if (!keep) { few[0] += n; continue; }   // pas dans ce choix : reste en place
                 rows.add(r);
             }
             Collections.sort(rows, (a, b) -> {
@@ -3268,7 +3272,7 @@ public class MainActivity extends Activity {
             });
         }, () -> {
             if (rows.isEmpty()) {
-                toast("Rien à ranger" + (few[0] > 0 ? (min == 0 ? " (" + few[0] + " média(s) sans dossier existant)" : " (" + few[0] + " média(s) sous le minimum de " + min + ")") : ""));
+                toast("Rien à ranger pour « " + modeLabel(min) + " »");
                 return;
             }
             pseudoFoldersShow(rows, min, noPseudo[0], few[0]);
@@ -3276,6 +3280,14 @@ public class MainActivity extends Activity {
     }
 
     /** 3) Liste à cocher, comme « Regrouper les petits dossiers ». */
+    private static String modeLabel(int mode) {
+        if (mode == 0) return "dossiers déjà créés";
+        if (mode == 1) return "1 seul média";
+        if (mode <= 10) return mode + " médias seulement";
+        if (mode == 11) return "10 médias et plus";
+        return "tous les pseudos";
+    }
+
     private void pseudoFoldersShow(final List<PRow> rows, final int min, int noPseudo, int few) {
         final Set<String> off = new HashSet<>();
         final List<PRow> shown = new ArrayList<>(rows);
@@ -3283,11 +3295,9 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(18), dp(4), dp(18), 0);
         TextView expl = new TextView(this);
-        StringBuilder e = new StringBuilder("Pseudo identique à 100 % → son dossier existant ; sinon un nouveau dossier est créé.");
-        if (min == 0) e.append(" Mode « dossiers déjà créés » : aucun nouveau dossier ; les autres pseudos restent en place");
-        else if (min > 1) e.append(" Pseudos avec moins de ").append(min).append(" médias : laissés en place (sauf si leur dossier existe déjà)");
-        if (few > 0) e.append(" (").append(few).append(" médias)");
-        if (min != 1) e.append(".");
+        StringBuilder e = new StringBuilder("Choix : " + modeLabel(min) + ". Pseudo identique à 100 % → son dossier existant ; sinon un nouveau dossier est créé.");
+        if (min == 0) e.append(" Aucun nouveau dossier.");
+        if (few > 0) e.append(" Autres pseudos laissés en place : ").append(few).append(" média(s).");
         if (noPseudo > 0) e.append(" Sans pseudo dans le nom : ").append(noPseudo).append(" (pas touchés).");
         expl.setText(e);
         expl.setTextColor(Ui.MUTED);
