@@ -1778,8 +1778,27 @@ public class ScreenSortActivity extends Activity {
         };
     }
 
-    private void doMove(final List<Row> work) {
+    /** Copie des lignes à ranger (la liste affichée peut changer pendant le déplacement). */
+    private static List<Row> copyRows(List<Row> in) {
+        List<Row> out = new ArrayList<>();
+        for (Row r : in) {
+            Row c = new Row();
+            c.dest = r.dest;
+            c.label = r.label;
+            c.existing = r.existing;
+            c.chosen = r.chosen;
+            c.once = r.once;
+            c.items.addAll(r.items);
+            c.keys.addAll(r.keys);
+            c.pseudoOf.putAll(r.pseudoOf);
+            out.add(c);
+        }
+        return out;
+    }
+
+    private void doMove(final List<Row> work0) {
         if (moving) { toast("Un rangement est déjà en cours, patientez"); return; }
+        final List<Row> work = copyRows(work0);   // copie AVANT de retirer les cartes de l'écran
         moving = true;
         progress.setVisibility(View.VISIBLE);
         progress.setIndeterminate(true);

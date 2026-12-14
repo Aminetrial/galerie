@@ -666,3 +666,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v174
 - Correction : « Trier les captures par pseudo » affichait « La liste n'a pas pu être préparée (NullPointerException…) ». La v173 avait effacé par erreur la ligne qui donne son nom à chaque carte. Remise, et tri des cartes protégé.
+
+## v175
+- Correction : « Ranger » dans Trier par pseudo affichait « 0 média rangé ». La v173 retirait les cartes de l'écran avant de lire leur contenu ; le rangement travaille maintenant sur une copie faite avant.
