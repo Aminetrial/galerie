@@ -574,7 +574,6 @@ public class ScreenSortActivity extends Activity {
             if (r == null) {
                 r = new Row();
                 r.dest = dest;
-                r.label = new File(dest).getName();
                 r.existing = new File(dest).isDirectory();
                 byDest.put(dest, r);
             }
@@ -1284,7 +1283,12 @@ public class ScreenSortActivity extends Activity {
         }
         ScreenSort.saveDest(this, m);
         unchecked.remove(r.dest);
-        compute();
+        if (dest == null) { compute(); return; }
+        // mise à jour immédiate de la carte (plus de nouveau calcul de toute la liste : bien plus rapide)
+        r.dest = dest;
+        r.existing = new File(dest).isDirectory();
+        r.chosen = true;
+        showResults();
     }
 
     private void renameRow(final Row r) {
@@ -1778,6 +1782,18 @@ public class ScreenSortActivity extends Activity {
         moving = true;
         progress.setVisibility(View.VISIBLE);
         progress.setIndeterminate(true);
+        // les cartes rangées disparaissent tout de suite (le déplacement continue en arrière-plan)
+        if (result != null) {
+            final Set<MediaItem> going = new HashSet<>();
+            for (Row r : work) going.addAll(r.items);
+            for (java.util.Iterator<Row> it = result.rows.iterator(); it.hasNext(); ) {
+                Row r = it.next();
+                r.items.removeAll(going);
+                if (r.items.isEmpty()) it.remove();
+            }
+            result.unknown.removeAll(going);
+            showResults();
+        }
         statusView.setText("Rangement…");
         final android.content.Context app = getApplicationContext();
         final boolean renum = getSharedPreferences("galerie", MODE_PRIVATE).getBoolean("ss_renum", true);
@@ -1827,8 +1843,6 @@ public class ScreenSortActivity extends Activity {
                     }
                 }
             }
-            ScreenSort.renameInCache(app, oldPaths, newPaths);
-            if (!oldPaths.isEmpty()) ScreenSort.saveLastMove(app, oldPaths, newPaths);
             final List<String> usedDests = new ArrayList<>();
             for (Row r : work) if (!usedDests.contains(r.dest)) usedDests.add(r.dest);
             h.post(() -> { for (int k = usedDests.size() - 1; k >= 0; k--) pushRecentDest(usedDests.get(k)); });
@@ -1866,9 +1880,16 @@ public class ScreenSortActivity extends Activity {
                             .setMessage(msg.toString().trim())
                             .setPositiveButton("OK", null)
                             .show();
+                    compute();   // quelque chose n'a pas bougé : liste recalculée pour rester juste
+                } else {
+                    computedVersion = MediaRepo.get().version;   // liste déjà à jour : pas de recalcul au retour
+                    showResults();
                 }
-                compute();
             });
+            // index et historique mis à jour APRÈS l'affichage (plus d'attente à l'écran)
+            ScreenSort.renameInCache(app, oldPaths, newPaths);
+            if (!oldPaths.isEmpty()) ScreenSort.saveLastMove(app, oldPaths, newPaths);
+            h.post(() -> { if (!moving && !isFinishing()) showResults(); });   // bouton « Annuler » à jour
         }), "rangement").start();
     }
 

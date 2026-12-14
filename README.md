@@ -660,3 +660,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v172
 - Trier les captures par pseudo (pseudo lu sur l'image) : plus aucun dossier créé tout seul. Un pseudo sans dossier existant (ni choisi) affiche « → ? Choisir le dossier » en jaune et un bouton « Choisir… » : on prend un dossier existant ou on crée celui qu'on veut (nom tapé dans la recherche → « Créer « nom » »). « Tout ranger » ne range que les pseudos qui ont déjà leur dossier (existant ou choisi) et indique combien restent à choisir. Même règle dans l'écran « Vérifier ».
+
+## v173
+- Trier par pseudo, plus rapide : choisir un dossier met la carte à jour tout de suite (plus de recalcul de toute la liste) ; « Ranger » fait disparaître les cartes immédiatement, le déplacement continue en arrière-plan ; la mise à jour des index et de l'historique se fait après l'affichage ; pas de recalcul au retour si tout s'est bien passé.
