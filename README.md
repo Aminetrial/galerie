@@ -657,3 +657,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v171
 - Fusion « dans un album » revue : ce sont les dossiers de TOUTE la galerie qui sont comparés aux pseudos (dossiers) de l'album. Pour chaque pseudo de l'album, un groupe « ≈ « pseudo » (album) » liste les dossiers proches de la galerie ; on coche puis Fusionner (dans le dossier de l'album) ou 📚 Album. Une recherche cherche dans toute la galerie.
+
+## v172
+- Trier les captures par pseudo (pseudo lu sur l'image) : plus aucun dossier créé tout seul. Un pseudo sans dossier existant (ni choisi) affiche « → ? Choisir le dossier » en jaune et un bouton « Choisir… » : on prend un dossier existant ou on crée celui qu'on veut (nom tapé dans la recherche → « Créer « nom » »). « Tout ranger » ne range que les pseudos qui ont déjà leur dossier (existant ou choisi) et indique combien restent à choisir. Même règle dans l'écran « Vérifier ».

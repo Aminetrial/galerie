@@ -718,7 +718,7 @@ public class ScreenSortActivity extends Activity {
             if (!rowFilter.isEmpty() ? !matchesFilter(r) : hidden(r)) continue;
             shown++;
             final boolean on = !unchecked.contains(r.dest);
-            if (on) toMove += r.items.size();
+            if (on && !needsChoice(r)) toMove += r.items.size();
             if (shown <= rowLimit) resultBox.addView(rowView(r, on), lp());
         }
         if (shown > rowLimit) {   // moins de lignes à la fois : miniatures qui s'affichent vite
@@ -911,23 +911,26 @@ public class ScreenSortActivity extends Activity {
         foot.setGravity(Gravity.CENTER_VERTICAL);
         TextView chip = new TextView(this);
         String dn = new File(r.dest).getName();
-        chip.setText("→ " + dn + (r.existing ? "  (existe)" : "  (nouveau)") + "  ▾");
+        final boolean choose = needsChoice(r);
+        chip.setText(choose ? "→ ? Choisir le dossier (aucun « " + dn + " »)  ▾"
+                : "→ " + dn + (r.existing ? "  (existe)" : "  (nouveau, choisi)") + "  ▾");
         chip.setTextSize(13);
         chip.setSingleLine(true);
         chip.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        chip.setTextColor(r.existing ? 0xFF085041 : Ui.TEXT);
-        chip.setBackground(Ui.rect(this, r.existing ? 0xFFE1F5EE : 0xFF2C313B, 16));
+        chip.setTextColor(r.existing ? 0xFF085041 : choose ? 0xFF3A2A00 : Ui.TEXT);
+        chip.setBackground(Ui.rect(this, r.existing ? 0xFFE1F5EE : choose ? 0xFFFFD27A : 0xFF2C313B, 16));
         chip.setPadding(dp(12), dp(7), dp(12), dp(7));
         chip.setOnClickListener(v -> chooseDest(r));
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -2, 1);
         cp.setMargins(0, 0, dp(10), 0);
         foot.addView(chip, cp);
-        Button one = button("Ranger", true);
+        Button one = button(choose ? "Choisir…" : "Ranger", true);
         one.setTextSize(14);
         one.setPadding(dp(16), 0, dp(16), 0);
         one.setMinWidth(0);
         one.setMinimumWidth(0);
         one.setOnClickListener(v -> {
+            if (needsChoice(r)) { chooseDest(r); return; }   // pas de création automatique : on choisit d'abord
             List<Row> l = new ArrayList<>();
             l.add(r);
             doMove(l);
@@ -1223,6 +1226,18 @@ public class ScreenSortActivity extends Activity {
             dlg.dismiss();
             if (nr.items.isEmpty()) return;
             if (moving) { toast("Un rangement est en cours, réessayez dans un instant"); return; }
+            if (needsChoice(r)) {   // pas de dossier existant : on choisit (existant, ou créer avec le nom voulu)
+                quickDest("Ranger « " + r.label + " » dans…", r.dest, dir -> {
+                    setDest(r, dir.getAbsolutePath());
+                    nr.dest = dir.getAbsolutePath();
+                    nr.existing = dir.isDirectory();
+                    nr.chosen = true;
+                    List<Row> l = new ArrayList<>();
+                    l.add(nr);
+                    doMove(l);
+                });
+                return;
+            }
             List<Row> l = new ArrayList<>();
             l.add(nr);
             doMove(l);
@@ -1304,6 +1319,11 @@ public class ScreenSortActivity extends Activity {
     private interface DestCb { void picked(File dir); }
 
     /** Choisir où ranger une ligne : autre pseudo (fusion), dossier existant, nouveau dossier — avec recherche. */
+    /** Captures (pseudo lu sur l'image) : aucun dossier n'est créé tout seul. Sans dossier existant ni choix → à choisir. */
+    private boolean needsChoice(Row r) {
+        return !byName && !r.existing && !r.chosen;
+    }
+
     private void chooseDest(final Row r) {
         quickDest("Ranger « " + r.label + " » dans…", r.dest, dir -> setDest(r, dir.getAbsolutePath()));
     }
@@ -1713,13 +1733,19 @@ public class ScreenSortActivity extends Activity {
         final List<Row> work = new ArrayList<>();
         int n = 0;
         StringBuilder sb = new StringBuilder();
+        int toChoose = 0;
         for (Row r : result.rows) {
             if (hidden(r) || unchecked.contains(r.dest)) continue;
+            if (needsChoice(r)) { toChoose++; continue; }   // sans dossier : rien n'est créé tout seul
             work.add(r);
             n += r.items.size();
             if (sb.length() < 1500) sb.append("• ").append(r.items.size()).append("  →  ").append(r.label).append('\n');
         }
-        if (work.isEmpty()) return;
+        if (work.isEmpty()) {
+            if (toChoose > 0) toast(toChoose + " pseudo(s) sans dossier : touchez « Choisir… » sur chaque carte");
+            return;
+        }
+        if (toChoose > 0) sb.append("\n").append(toChoose).append(" pseudo(s) sans dossier existant ne bougent pas : choisissez d'abord leur dossier (« Choisir… »).");
         new AlertDialog.Builder(this)
                 .setTitle("Ranger " + n + (n > 1 ? " captures ?" : " capture ?"))
                 .setMessage(sb.toString())
