@@ -58,6 +58,11 @@ public class QuickSortActivity extends Activity {
     private final ArrayDeque<String[]> undo = new ArrayDeque<>();   // {ancien chemin, nouveau chemin ou "" , index}
     private int sorted = 0, outfits = 0;
 
+    // gardé en mémoire entre deux ouvertures : on reprend où on s'était arrêté, sans « préparation »
+    private static List<MediaItem> sQueue;
+    private static Set<String> sSeen;
+    private static int sPos, sOutfits, sVersion = -1;
+
     private ImageView image;
     private TextView counter, badge, flash, hint, empty;
     private FrameLayout stage;
@@ -186,6 +191,32 @@ public class QuickSortActivity extends Activity {
     private void load() {
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         final Context app = getApplicationContext();
+        if (sQueue != null) {
+            queue.addAll(sQueue);
+            seen.addAll(sSeen);
+            pos = Math.min(sPos, queue.size());
+            outfits = sOutfits;
+            show();
+            final int ver = MediaRepo.get().version;
+            if (ver != sVersion) {                     // nouveaux médias depuis : ajoutés à la suite, en arrière-plan
+                final Set<String> known = new HashSet<>(seen);
+                for (MediaItem m : queue) known.add(m.path);
+                new Thread(() -> {
+                    List<MediaItem> add = new ArrayList<>();
+                    for (MediaItem m : all) if (eligible(m) && !known.contains(m.path) && !isOutfit(m.path)) add.add(m);
+                    Collections.shuffle(add, new Random());
+                    h.post(() -> {
+                        if (isFinishing()) return;
+                        boolean wasEnd = current() == null;
+                        queue.addAll(add);
+                        sVersion = ver;
+                        save();
+                        if (wasEnd || !add.isEmpty()) show();
+                    });
+                }, "tri-rapide+").start();
+            }
+            return;
+        }
         new Thread(() -> {
             Set<String> s = readSeen(app);
             List<MediaItem> q = new ArrayList<>();
@@ -204,6 +235,8 @@ public class QuickSortActivity extends Activity {
                 queue.addAll(q);
                 pos = 0;
                 sorted = fDone;
+                sVersion = MediaRepo.get().version;
+                save();
                 show();
             });
         }, "tri-rapide").start();
@@ -234,7 +267,22 @@ public class QuickSortActivity extends Activity {
 
     private MediaItem current() { return pos >= 0 && pos < queue.size() ? queue.get(pos) : null; }
 
+    private void save() {
+        sQueue = new ArrayList<>(queue);
+        sSeen = new HashSet<>(seen);
+        sPos = pos;
+        sOutfits = outfits;
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (!queue.isEmpty() || sQueue != null) save();
+    }
+
     private void show() {
+        // déjà trié ailleurs (ou renommé « outfit ») depuis : on saute
+        while (current() != null && (seen.contains(current().path) || isOutfit(current().path))) pos++;
         int left = Math.max(0, queue.size() - pos);
         counter.setText("  " + left + " à voir · " + outfits + " 👗 cette fois");
         final MediaItem m = current();

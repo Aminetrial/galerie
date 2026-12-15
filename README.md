@@ -678,3 +678,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v178
 - Nouveau « 👗 Tri rapide outfit » (Réglages, et menu ⋮ du haut) : toute la galerie en plein écran, un média à la fois, dans le désordre. Double tap à droite = outfit (« _outfit » ajouté au nom du fichier, mot ajouté aux mots-clés : la recherche apprend), double tap à gauche = pas outfit, glisser = passer / revenir, toucher = ouvrir. Un média trié ne revient plus (liste « déjà vus » gardée sur le téléphone). ↩ annule le dernier choix (nom remis). « 👗 Collection » : grille de tous les fichiers outfit, avec 🔀. Captures, enregistrements d'écran et coffre exclus.
+
+## v179
+- Plus de « préparation » à chaque retour : le Tri rapide outfit reprend exactement où vous étiez (la liste reste en mémoire ; les nouveaux médias sont ajoutés à la suite en arrière-plan). Trier par pseudo / captures : la liste est reprise tout de suite si la galerie n'a pas changé.

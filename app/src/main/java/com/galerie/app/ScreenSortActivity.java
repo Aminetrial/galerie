@@ -77,6 +77,18 @@ public class ScreenSortActivity extends Activity {
     private int computeToken = 0;
     private String rowFilter = "";
     private int computedVersion = -1;      // version de la galerie au dernier calcul
+    // liste gardée en mémoire entre deux ouvertures de l'écran (plus de « préparation » si rien n'a changé)
+    private static Result sCache;
+    private static String sCacheKey;
+    private static int sCacheVersion = -1;
+
+    private String cacheKey() { return sourceDir + "|" + byName + "|" + allGallery; }
+
+    private void remember() {
+        sCache = result;
+        sCacheKey = cacheKey();
+        sCacheVersion = computedVersion;
+    }
     private int rowLimit = 40;             // lignes affichées (le reste avec « Afficher plus »)
     private boolean byName = false;        // pseudo pris dans le nom des fichiers (photos + vidéos), sans lecture
     private boolean customSource = false;
@@ -261,6 +273,10 @@ public class ScreenSortActivity extends Activity {
         if (isRunning()) {
             recomputeAfterRun = true;
             renderProgress();
+        } else if (result == null && sCache != null && cacheKey().equals(sCacheKey) && sCacheVersion == MediaRepo.get().version) {
+            result = sCache;                       // même écran, galerie inchangée : liste reprise tout de suite
+            computedVersion = sCacheVersion;
+            showResults();
         } else if (result == null || MediaRepo.get().version != computedVersion) {
             compute();   // la galerie a changé (ou premier affichage) ; sinon on garde la liste et sa position
         }
@@ -460,6 +476,7 @@ public class ScreenSortActivity extends Activity {
                 }
                 result = fr;
                 computedVersion = MediaRepo.get().version;
+                remember();
                 showResults();
             });
         }, "tri-liste").start();
@@ -1903,6 +1920,7 @@ public class ScreenSortActivity extends Activity {
                     compute();   // quelque chose n'a pas bougé : liste recalculée pour rester juste
                 } else {
                     computedVersion = MediaRepo.get().version;   // liste déjà à jour : pas de recalcul au retour
+                    remember();
                     showResults();
                 }
             });
