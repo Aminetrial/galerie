@@ -47,6 +47,7 @@ public class QuickSortActivity extends Activity {
 
     static final String WORD = "outfit";
     private static final String SEEN_FILE = "quicksort_seen.txt";
+    private static final String QUEUE_FILE = "quicksort_queue.txt";   // ordre restant, pour reprendre même après fermeture de l'appli
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -189,8 +190,45 @@ public class QuickSortActivity extends Activity {
     }
 
     private void load() {
+        if (!MediaRepo.get().loaded) {                 // appli rouverte directement ici : on attend la galerie
+            counter.setText("  La galerie se charge…");
+            h.postDelayed(this::load, 400);
+            return;
+        }
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         final Context app = getApplicationContext();
+        if (sQueue == null && new File(getFilesDir(), QUEUE_FILE).exists()) {
+            // appli fermée depuis : on relit l'ordre enregistré (rapide), les nouveautés sont ajoutées ensuite
+            new Thread(() -> {
+                Set<String> sn = readSeen(app);
+                java.util.Map<String, MediaItem> byPath = new java.util.HashMap<>();
+                for (MediaItem m : all) byPath.put(m.path, m);
+                List<MediaItem> q = new ArrayList<>();
+                Set<String> inQ = new HashSet<>();
+                try (BufferedReader r = new BufferedReader(new FileReader(new File(app.getFilesDir(), QUEUE_FILE)))) {
+                    String l;
+                    while ((l = r.readLine()) != null) {
+                        MediaItem m = byPath.get(l);
+                        if (m != null && !sn.contains(l) && inQ.add(l)) q.add(m);
+                    }
+                } catch (Throwable ignored) { }
+                List<MediaItem> add = new ArrayList<>();
+                for (MediaItem m : all) if (!inQ.contains(m.path) && !sn.contains(m.path) && eligible(m) && !isOutfit(m.path)) add.add(m);
+                Collections.shuffle(add, new Random());
+                q.addAll(add);
+                h.post(() -> {
+                    if (isFinishing()) return;
+                    seen.addAll(sn);
+                    queue.clear();
+                    queue.addAll(q);
+                    pos = 0;
+                    sVersion = MediaRepo.get().version;
+                    save();
+                    show();
+                });
+            }, "tri-rapide-reprise").start();
+            return;
+        }
         if (sQueue != null) {
             queue.addAll(sQueue);
             seen.addAll(sSeen);
@@ -274,10 +312,25 @@ public class QuickSortActivity extends Activity {
         sOutfits = outfits;
     }
 
+    private int savedPos = -1, savedSize = -1;
+
     @Override
     protected void onPause() {
         super.onPause();
         if (!queue.isEmpty() || sQueue != null) save();
+        if (queue.isEmpty() || (pos == savedPos && queue.size() == savedSize)) return;
+        savedPos = pos;
+        savedSize = queue.size();
+        // ordre restant écrit sur le téléphone : même si Android ferme l'appli, on reprend ici sans préparation
+        final List<String> rest = new ArrayList<>();
+        for (int i = Math.max(0, pos); i < queue.size(); i++) rest.add(queue.get(i).path);
+        final File f = new File(getFilesDir(), QUEUE_FILE), tmp = new File(getFilesDir(), QUEUE_FILE + ".tmp");
+        io.execute(() -> {
+            try (java.io.BufferedWriter w = new java.io.BufferedWriter(new FileWriter(tmp))) {
+                for (String p0 : rest) { w.write(p0); w.write('\n'); }
+            } catch (Throwable t) { return; }
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f); }
+        });
     }
 
     private void show() {
