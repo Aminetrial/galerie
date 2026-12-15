@@ -675,3 +675,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v177
 - « 🔀 Lancer au hasard » en tête du menu d'un album (appui long) et du menu ⋮ de chaque dossier : ouvre un média au hasard de cet album / ce dossier, en mode aléatoire.
+
+## v178
+- Nouveau « 👗 Tri rapide outfit » (Réglages, et menu ⋮ du haut) : toute la galerie en plein écran, un média à la fois, dans le désordre. Double tap à droite = outfit (« _outfit » ajouté au nom du fichier, mot ajouté aux mots-clés : la recherche apprend), double tap à gauche = pas outfit, glisser = passer / revenir, toucher = ouvrir. Un média trié ne revient plus (liste « déjà vus » gardée sur le téléphone). ↩ annule le dernier choix (nom remis). « 👗 Collection » : grille de tous les fichiers outfit, avec 🔀. Captures, enregistrements d'écran et coffre exclus.

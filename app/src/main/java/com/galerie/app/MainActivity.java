@@ -3593,6 +3593,7 @@ public class MainActivity extends Activity {
         }
         if (tab == TAB_ALBUMS && !isFolderView()) pm.getMenu().add(0, 6, 0, "Fusionner des dossiers…");
         if (tab != TAB_SETTINGS) pm.getMenu().add(0, 9, 0, "Rechercher dans les images…");
+        pm.getMenu().add(0, 41, 0, "👗 Tri rapide outfit");
         pm.getMenu().add(0, 5, 0, "Corbeille");
         pm.getMenu().add(0, 4, 0, "Actualiser");
         pm.setOnMenuItemClickListener(it -> {
@@ -3600,6 +3601,7 @@ public class MainActivity extends Activity {
                 case 6: showSimilarFolders(); break;
                 case 7: chooseDisplay(); break;
                 case 9: startActivity(new Intent(this, SearchActivity.class)); break;
+                case 41: startActivity(new Intent(this, QuickSortActivity.class)); break;
                 case 8: chooseJumpStep(); break;
                 case 1:
                     if (!visibleMedia.isEmpty()) {
@@ -3759,6 +3761,8 @@ public class MainActivity extends Activity {
                 () -> startActivity(new Intent(this, DuplicatesActivity.class)));
         actionRow("Fusionner des dossiers / en album", "Tous vos dossiers, les noms proches en haut (même début ou même fin sur 5 lettres, ou ressemblance de 75 %). Cochez-les, puis « Fusionner » (un seul dossier sur le téléphone) ou « 📚 Album » (regroupés dans un album, rien n'est déplacé).",
                 this::showSimilarFolders);
+        actionRow("👗 Tri rapide outfit", "Toute la galerie, un média à la fois : double tap à droite = outfit (« outfit » ajouté au nom du fichier, ça entraîne aussi la recherche), à gauche = pas outfit. Un média trié ne revient plus ; « 👗 Collection » pour revoir les outfits. ↩ annule.",
+                () -> startActivity(new Intent(this, QuickSortActivity.class)));
         actionRow("Inspo : médias sans personne", "Tous les médias de tous les dossiers (sauf épinglés) où il n'y a aucune personne. Vous sélectionnez ce que vous voulez, puis 📁 pour les déplacer. Aussi en tapant « inspo » dans Rechercher dans les images.",
                 () -> {
                     Intent it = new Intent(this, SearchActivity.class);
