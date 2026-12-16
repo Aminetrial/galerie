@@ -195,6 +195,56 @@ public final class ScreenSort {
         return out;
     }
 
+    /**
+     * Vidéo (TikTok…) : lit le filigrane « @pseudo » sur quelques images de la vidéo (début, milieu, fin, écran final).
+     * Le « @pseudo » vu le plus souvent gagne. À appeler hors du fil principal.
+     */
+    public static Detection readVideo(TextRecognizer rec, File f) throws Exception {
+        android.media.MediaMetadataRetriever mr = new android.media.MediaMetadataRetriever();
+        try {
+            mr.setDataSource(f.getAbsolutePath());
+            long dur = 0;
+            try { dur = Long.parseLong(mr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)); } catch (Throwable ignored) { }
+            long[] at = dur > 3000
+                    ? new long[]{1000, dur / 4, dur / 2, dur * 3 / 4, Math.max(0, dur - 1500)}
+                    : new long[]{Math.max(0, dur / 2)};
+            Map<String, Integer> votes = new HashMap<>();
+            Map<String, String> shown = new HashMap<>();
+            for (long ms : at) {
+                Bitmap fr = null;
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 27)
+                        fr = mr.getScaledFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 1280);
+                    else fr = mr.getFrameAtTime(ms * 1000, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                } catch (Throwable ignored) { }
+                if (fr == null) continue;
+                Text t;
+                try { t = ocr(rec, fr); } finally { fr.recycle(); }
+                if (t == null) continue;
+                for (Text.TextBlock block : t.getTextBlocks()) {
+                    for (Text.Line line : block.getLines()) {
+                        for (String raw : SEPARATORS.split(line.getText())) {
+                            if (!raw.startsWith("@")) continue;              // filigrane TikTok : « @pseudo »
+                            String w = raw.substring(1);
+                            while (w.endsWith(".") || w.endsWith("-")) w = w.substring(0, w.length() - 1);
+                            if (!TOKEN.matcher(w).matches() || letters(w) < 2) continue;
+                            String k = w.toLowerCase(Locale.ROOT);
+                            Integer v = votes.get(k);
+                            votes.put(k, v == null ? 1 : v + 1);
+                            if (!shown.containsKey(k)) shown.put(k, w);
+                        }
+                    }
+                }
+            }
+            String best = "";
+            int bv = 0;
+            for (Map.Entry<String, Integer> e : votes.entrySet()) if (e.getValue() > bv) { bv = e.getValue(); best = shown.get(e.getKey()); }
+            return bv == 0 ? new Detection("", 0f) : new Detection(best, 2.6f + bv);
+        } finally {
+            try { mr.release(); } catch (Throwable ignored) { }
+        }
+    }
+
     /** Lit l'image et devine le pseudo. À appeler hors du fil principal. */
     public static Detection read(TextRecognizer rec, File f) throws Exception {
         Bitmap bm = null;

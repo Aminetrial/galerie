@@ -688,3 +688,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 ## v181
 - Correction (journal) : « 👗 Collection » bloquait l'appli (« ne répond plus ») en relisant les noms de 94 000 fichiers sur l'écran. La recherche se fait maintenant en arrière-plan, et seuls les fichiers dont le nom contient « outfit » sont examinés.
 - Lecture des mots des noms de fichiers plus rapide partout (motifs préparés une seule fois) : recherche, 🧠, tri rapide.
+
+## v182
+- Trier par pseudo (captures) : les vidéos sans pseudo dans le nom sont maintenant lues comme les captures — le filigrane TikTok « @pseudo » est cherché sur 5 images de la vidéo (début, quart, milieu, trois quarts, écran final) ; le « @pseudo » vu le plus souvent gagne. Résultat gardé en mémoire (pas relu ensuite). Les vidéos dont le nom contient déjà un pseudo restent rangées d'après leur nom.

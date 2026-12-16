@@ -527,12 +527,13 @@ public class ScreenSortActivity extends Activity {
         for (MediaItem m : items) {
             if (!byName && !new File(m.path).exists()) { res.gone.add(m); continue; }   // (nom des fichiers : vérifié au rangement)
             if (skip.contains(m.path)) { res.skipped++; continue; }   // écarté à la vérification
-            if (m.video || byName) {       // vidéo (ou mode « nom des fichiers ») : pseudo pris dans le nom
+            if (byName) {                  // mode « nom des fichiers » : pseudo pris dans le nom
                 String vp = ScreenSort.pseudoFromName(m.path, known);
                 if (vp == null) { if (all) { res.total--; continue; } res.none++; res.unknown.add(m); }   // toute la galerie : sans pseudo = on ne touche pas
                 else { found.put(m, vp); scores.put(m, 4f); }
                 continue;
             }
+            // vidéo sans pseudo dans le nom : filigrane TikTok « @pseudo » lu sur quelques images (comme les captures)
             // photo dont le NOM contient déjà un pseudo (ahatik (00001).jpg, ahatik_plage.jpg) : pris dans le nom,
             // sans lecture de l'image (plus rapide, et juste même s'il n'y a rien d'écrit dessus)
             String np = ScreenSort.pseudoFromName(m.path, known);

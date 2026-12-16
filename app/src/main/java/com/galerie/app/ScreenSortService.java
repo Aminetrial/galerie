@@ -156,7 +156,7 @@ public class ScreenSortService extends Service {
                         } else {
                             try {
                                 if (recs[wi] == null) recs[wi] = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                                ScreenSort.Detection d = ScreenSort.read(recs[wi], f);
+                                ScreenSort.Detection d = m.video ? ScreenSort.readVideo(recs[wi], f) : ScreenSort.read(recs[wi], f);
                                 if (d != null) {
                                     pseudo = d.pseudo;
                                     ok = true;
