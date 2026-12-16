@@ -684,3 +684,7 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v180
 - Tri rapide outfit : l'ordre restant est enregistré sur le téléphone en quittant l'écran. Même après fermeture complète de l'appli, il reprend au même endroit sans refaire la préparation (les nouveaux médias sont ajoutés à la fin). Si l'appli est rouverte directement sur cet écran, il attend que la galerie soit chargée.
+
+## v181
+- Correction (journal) : « 👗 Collection » bloquait l'appli (« ne répond plus ») en relisant les noms de 94 000 fichiers sur l'écran. La recherche se fait maintenant en arrière-plan, et seuls les fichiers dont le nom contient « outfit » sont examinés.
+- Lecture des mots des noms de fichiers plus rapide partout (motifs préparés une seule fois) : recherche, 🧠, tri rapide.

@@ -24,16 +24,20 @@ public final class TagMatch {
         return t;
     }
 
+    private static final java.util.regex.Pattern LEAD = java.util.regex.Pattern.compile("^[\\s_\\-.()\\[\\]@]+");
+    private static final java.util.regex.Pattern SPLIT = java.util.regex.Pattern.compile("[\\s_\\-.()\\[\\]]+");
+    private static final java.util.regex.Pattern DIGITS = java.util.regex.Pattern.compile("\\d+");
+
     private static List<String> compute(String path) {
         String name = new File(path).getName();
         int dot = name.lastIndexOf('.');
         if (dot > 0) name = name.substring(0, dot);
         name = ScreenSort.stripAppPrefix(name);              // ahatik_lea_robe : le pseudo est « lea »
-        String[] parts = SearchIndex.norm(name).replaceAll("^[\\s_\\-.()\\[\\]@]+", "").split("[\\s_\\-.()\\[\\]]+");
+        String[] parts = SPLIT.split(LEAD.matcher(SearchIndex.norm(name)).replaceAll(""));
         List<String> out = new ArrayList<>();
         for (int i = 1; i < parts.length; i++) {           // i = 0 : le pseudo
             String p = parts[i];
-            if (p.length() < 2 || p.matches("\\d+")) continue;
+            if (p.length() < 2 || DIGITS.matcher(p).matches()) continue;
             out.add(p);
         }
         return out;

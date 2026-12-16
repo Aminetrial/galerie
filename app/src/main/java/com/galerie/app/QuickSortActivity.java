@@ -182,6 +182,8 @@ public class QuickSortActivity extends Activity {
     // ------------------------------------------------------------------ données
 
     static boolean isOutfit(String path) {
+        // tri rapide : sans « outfit » dans le chemin, inutile de découper le nom (94 000 fichiers)
+        if (path.toLowerCase(java.util.Locale.ROOT).indexOf(WORD) < 0) return false;
         return TagMatch.matches(path, new String[]{WORD});
     }
 
@@ -536,10 +538,20 @@ public class QuickSortActivity extends Activity {
     // ------------------------------------------------------------------ collection
 
     private void showCollection() {
-        final List<MediaItem> list = new ArrayList<>();
-        for (MediaItem m : MediaRepo.get().all) if (isOutfit(m.path)) list.add(m);
-        Collections.sort(list, (a, b) -> Long.compare(b.date, a.date));
-        if (list.isEmpty()) { toast("Aucun outfit pour l'instant"); return; }
+        final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
+        new Thread(() -> {                                  // recherche hors de l'écran (plus de blocage)
+            final List<MediaItem> list = new ArrayList<>();
+            for (MediaItem m : all) if (isOutfit(m.path)) list.add(m);
+            Collections.sort(list, (a, b) -> Long.compare(b.date, a.date));
+            h.post(() -> {
+                if (isFinishing()) return;
+                if (list.isEmpty()) { toast("Aucun outfit pour l'instant"); return; }
+                showCollection(list);
+            });
+        }, "collection").start();
+    }
+
+    private void showCollection(final List<MediaItem> list) {
         final ArrayList<String> paths = new ArrayList<>();
         for (MediaItem m : list) paths.add(m.path);
 

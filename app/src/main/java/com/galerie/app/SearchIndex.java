@@ -142,10 +142,13 @@ public final class SearchIndex {
     // ------------------------------------------------------------------ texte
 
     /** minuscules, sans accents, seulement lettres / chiffres / espaces. */
+    private static final java.util.regex.Pattern MARKS = java.util.regex.Pattern.compile("\\p{M}+");
+    private static final java.util.regex.Pattern NON_ALNUM = java.util.regex.Pattern.compile("[^\\p{L}\\p{N}]+");
+
     public static String norm(String s) {
         if (s == null) return "";
-        String n = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
-        n = n.replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        String n = MARKS.matcher(Normalizer.normalize(s, Normalizer.Form.NFD)).replaceAll("").toLowerCase(Locale.ROOT);
+        n = NON_ALNUM.matcher(n).replaceAll(" ").trim();
         return n;
     }
 
