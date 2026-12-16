@@ -694,3 +694,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v183
 - Vidéos (Trier par pseudo / captures) : le pseudo du filigrane TikTok vu dans la vidéo passe AVANT le nom du fichier ; le nom ne sert que si aucun pseudo n'est trouvé dans la vidéo. Lecture renforcée : « @pseudo », mais aussi la ligne juste sous le logo « TikTok » (si le @ est mal lu, ou lu © / ®).
+
+## v184
+- Visionneuse (aussi en mode hasard, galerie ou album) : « 📁 Voir le dossier » dans le panneau de l'appui long et en tête du menu ⋮ → la galerie s'ouvre sur le dossier du média, positionnée sur ce média.

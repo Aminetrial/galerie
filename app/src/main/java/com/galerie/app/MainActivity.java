@@ -234,6 +234,7 @@ public class MainActivity extends Activity {
         buildUi();
         buildSettings();
         CrashLog.note("onCreate : interface construite");
+        openFolderFromIntent(getIntent());   // ouvert depuis la visionneuse (« Voir le dossier ») après fermeture de l'appli
     }
 
     @Override
@@ -722,6 +723,31 @@ public class MainActivity extends Activity {
             t.setBackground(g);
             t.setTextColor(on ? Color.BLACK : 0xFFE0E0E0);
         }
+    }
+
+    /** Visionneuse → « 📁 Voir le dossier » : ouvre ce dossier (onglet Albums), sur le média qu'on regardait. */
+    private void openFolderFromIntent(Intent it) {
+        if (it == null) return;
+        String f = it.getStringExtra("open_folder");
+        if (f == null) return;
+        it.removeExtra("open_folder");
+        openGroup = null;
+        if (selecting) endSelection();
+        if (searchBar.getVisibility() == View.VISIBLE) closeSearchQuiet();
+        listStateBeforeSearch = null;
+        listStateBeforeAlbum = null;
+        tab = TAB_ALBUMS;
+        openAlbum = f;
+        filter = F_ALL;
+        if (repo.loaded) rebuildRows();
+        updateChrome();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openFolderFromIntent(intent);
     }
 
     private void setTab(int t) {

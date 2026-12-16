@@ -680,6 +680,16 @@ public class ViewerActivity extends Activity {
         kwName.setBackground(Ui.rect(this, 0xFF22262E, 10));
         kwName.setPadding(dp(12), dp(8), dp(12), dp(8));
         kwCard.addView(kwName, new LinearLayout.LayoutParams(-1, -2));
+        // appui long → aussi « voir le dossier » de ce média
+        TextView seeDir = new TextView(this);
+        File curDir = new File(paths.get(index)).getParentFile();
+        seeDir.setText("📁  Voir le dossier « " + (curDir != null ? curDir.getName() : "?") + " »");
+        seeDir.setTextColor(Ui.ACCENT);
+        seeDir.setTextSize(15);
+        seeDir.setTypeface(null, android.graphics.Typeface.BOLD);
+        seeDir.setPadding(dp(12), dp(10), dp(12), dp(4));
+        seeDir.setOnClickListener(v -> openFolderOfCurrent());
+        kwCard.addView(seeDir, new LinearLayout.LayoutParams(-1, -2));
 
         kwFilter = new android.widget.EditText(this);
         kwFilter.setSingleLine(true);
@@ -975,6 +985,21 @@ public class ViewerActivity extends Activity {
         super.onBackPressed();
     }
 
+    /** Ouvre la galerie sur le dossier du média affiché (fonctionne aussi en mode hasard), positionnée sur ce média. */
+    private void openFolderOfCurrent() {
+        if (paths == null || index < 0 || index >= paths.size()) return;
+        commitPending();
+        String p = paths.get(index);
+        File dir = new File(p).getParentFile();
+        if (dir == null) return;
+        sLastPath = p;
+        Intent it = new Intent(this, MainActivity.class);
+        it.putExtra("open_folder", dir.getAbsolutePath());
+        it.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(it);
+        finish();
+    }
+
     private String tagLabel() { return android.text.TextUtils.join(" ", tagWords); }
 
     /** Bouton « 🏷 Mettre dans « mot » » : grisé (✓) si le nom contient déjà le mot. */
@@ -1091,6 +1116,7 @@ public class ViewerActivity extends Activity {
             updatePlayButton();
         };
         PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 40, 0, "📁 Voir le dossier");
         pm.getMenu().add(0, 4, 0, "Partager");
         pm.getMenu().add(0, 1, 0, "Déplacer vers…");
         pm.getMenu().add(0, 3, 0, "Propriétés");
@@ -1102,6 +1128,7 @@ public class ViewerActivity extends Activity {
         if (isVideo || photoDelay > 0) pm.getMenu().add(0, 6, 0, isVideo ? "Relancer la vidéo" : "Relancer le compte à rebours");
         pm.getMenu().add(0, 5, 0, "Boutons et gestes");
         pm.setOnMenuItemClickListener(it -> {
+            if (it.getItemId() == 40) { openFolderOfCurrent(); return true; }
             chosen[0] = true;
             if (it.getItemId() == 6) { resume.run(); restart(); }
             else if (it.getItemId() == 7 || it.getItemId() == 8) editCurrent();
