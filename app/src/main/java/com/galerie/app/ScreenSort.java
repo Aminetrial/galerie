@@ -221,11 +221,20 @@ public final class ScreenSort {
                 Text t;
                 try { t = ocr(rec, fr); } finally { fr.recycle(); }
                 if (t == null) continue;
+                boolean afterLogo = false;
                 for (Text.TextBlock block : t.getTextBlocks()) {
                     for (Text.Line line : block.getLines()) {
-                        for (String raw : SEPARATORS.split(line.getText())) {
-                            if (!raw.startsWith("@")) continue;              // filigrane TikTok : « @pseudo »
-                            String w = raw.substring(1);
+                        String lt = line.getText();
+                        boolean logo = lt.toLowerCase(Locale.ROOT).replace(" ", "").contains("tiktok");
+                        boolean under = afterLogo;           // ligne juste sous le logo « TikTok »
+                        afterLogo = logo;
+                        if (logo) continue;
+                        for (String raw : SEPARATORS.split(lt)) {
+                            String w;
+                            if (raw.startsWith("@") || raw.startsWith("©") || raw.startsWith("®")) w = raw.substring(1);   // « @pseudo » (le @ parfois lu © ou ®)
+                            else if (under) w = raw;          // sous le logo, même si le @ n'a pas été lu
+                            else continue;
+                            under = false;
                             while (w.endsWith(".") || w.endsWith("-")) w = w.substring(0, w.length() - 1);
                             if (!TOKEN.matcher(w).matches() || letters(w) < 2) continue;
                             String k = w.toLowerCase(Locale.ROOT);

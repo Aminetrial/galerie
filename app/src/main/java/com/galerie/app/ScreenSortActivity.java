@@ -533,7 +533,24 @@ public class ScreenSortActivity extends Activity {
                 else { found.put(m, vp); scores.put(m, 4f); }
                 continue;
             }
-            // vidéo sans pseudo dans le nom : filigrane TikTok « @pseudo » lu sur quelques images (comme les captures)
+            // vidéo : le filigrane TikTok « @pseudo » vu DANS la vidéo passe avant le nom du fichier.
+            // Le nom ne sert que si aucun « @pseudo » n'a été trouvé dans la vidéo.
+            if (m.video) {
+                String[] cv = cache.get(m.path);
+                if (cv == null || !cv[0].equals(Long.toString(new File(m.path).lastModified()))) { res.toRead.add(m); continue; }
+                if (!cv[1].isEmpty()) {
+                    found.put(m, cv[1]);
+                    float sc = 4f;
+                    if (cv.length > 2) { try { sc = Float.parseFloat(cv[2]); } catch (NumberFormatException ignored) { } }
+                    scores.put(m, sc);
+                    continue;
+                }
+                String vn = ScreenSort.pseudoFromName(m.path, known);
+                if (vn != null) { found.put(m, vn); scores.put(m, 3f); continue; }
+                res.none++;
+                res.unknown.add(m);
+                continue;
+            }
             // photo dont le NOM contient déjà un pseudo (ahatik (00001).jpg, ahatik_plage.jpg) : pris dans le nom,
             // sans lecture de l'image (plus rapide, et juste même s'il n'y a rien d'écrit dessus)
             String np = ScreenSort.pseudoFromName(m.path, known);

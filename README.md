@@ -691,3 +691,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v182
 - Trier par pseudo (captures) : les vidéos sans pseudo dans le nom sont maintenant lues comme les captures — le filigrane TikTok « @pseudo » est cherché sur 5 images de la vidéo (début, quart, milieu, trois quarts, écran final) ; le « @pseudo » vu le plus souvent gagne. Résultat gardé en mémoire (pas relu ensuite). Les vidéos dont le nom contient déjà un pseudo restent rangées d'après leur nom.
+
+## v183
+- Vidéos (Trier par pseudo / captures) : le pseudo du filigrane TikTok vu dans la vidéo passe AVANT le nom du fichier ; le nom ne sert que si aucun pseudo n'est trouvé dans la vidéo. Lecture renforcée : « @pseudo », mais aussi la ligne juste sous le logo « TikTok » (si le @ est mal lu, ou lu © / ®).
