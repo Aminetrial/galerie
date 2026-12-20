@@ -71,6 +71,8 @@ public class QuickSortActivity extends Activity {
     private static String sCfg;
 
     private ImageView image;
+    private android.widget.VideoView video;     // les vidéos se lisent directement ici (en boucle)
+    private String playing;
     private TextView counter, badge, flash, hint, empty;
     private FrameLayout stage;
     private int token = 0;
@@ -108,6 +110,9 @@ public class QuickSortActivity extends Activity {
         stage = new FrameLayout(this);
         image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        video = new android.widget.VideoView(this);
+        video.setVisibility(View.GONE);
+        stage.addView(video, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         stage.addView(image, new FrameLayout.LayoutParams(-1, -1));
         badge = new TextView(this);
         badge.setTextColor(Color.WHITE);
@@ -131,6 +136,8 @@ public class QuickSortActivity extends Activity {
         empty.setPadding(dp(32), 0, dp(32), 0);
         empty.setVisibility(View.GONE);
         stage.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        final View touch = new View(this);        // couche des gestes au-dessus de l'image / de la vidéo
+        stage.addView(touch, new FrameLayout.LayoutParams(-1, -1));
         root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
 
         // barre du haut : retour · compteur · ↩ · 👗
@@ -155,7 +162,7 @@ public class QuickSortActivity extends Activity {
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         hint = new TextView(this);
-        hint.setText("⬅ double tap : pas " + label + "          double tap : " + emoji + " " + label + " ➡\nglisser = passer · toucher une fois = ouvrir");
+        hint.setText("⬅ double tap : pas " + label + "          double tap : " + emoji + " " + label + " ➡\nglisser = passer · vidéo : toucher = pause · appui long = ouvrir");
         hint.setTextColor(0xCCFFFFFF);
         hint.setTextSize(12);
         hint.setGravity(Gravity.CENTER);
@@ -169,7 +176,16 @@ public class QuickSortActivity extends Activity {
                 if (e.getX() > stage.getWidth() / 2f) markOutfit(); else markNo();
                 return true;
             }
-            @Override public boolean onSingleTapConfirmed(MotionEvent e) { openCurrent(); return true; }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                MediaItem c = current();
+                if (c != null && c.video && playing != null) {        // vidéo : toucher = pause / lecture
+                    if (video.isPlaying()) video.pause(); else video.start();
+                    return true;
+                }
+                openCurrent();
+                return true;
+            }
+            @Override public void onLongPress(MotionEvent e) { openCurrent(); }   // appui long = ouvrir en grand
             @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
                 if (e1 == null) return false;
                 float dx = e2.getX() - e1.getX();
@@ -180,7 +196,7 @@ public class QuickSortActivity extends Activity {
                 return false;
             }
         });
-        stage.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
+        touch.setOnTouchListener((v, e) -> gd.onTouchEvent(e));
 
         setContentView(root);
         counter.setText("Préparation…");
@@ -370,6 +386,7 @@ public class QuickSortActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (video != null && video.isPlaying()) video.pause();
         if (!queue.isEmpty() || sQueue != null) save();
         if (queue.isEmpty() || (pos == savedPos && queue.size() == savedSize)) return;
         savedPos = pos;
@@ -396,6 +413,7 @@ public class QuickSortActivity extends Activity {
                 + " · " + outfits + " " + emoji);
         final MediaItem m = current();
         if (m == null) {
+            stopVideo();
             image.setImageDrawable(null);
             badge.setVisibility(View.GONE);
             empty.setVisibility(View.VISIBLE);
@@ -409,6 +427,8 @@ public class QuickSortActivity extends Activity {
         badge.setVisibility(View.VISIBLE);
         badge.setText((m.video ? "▶ " : "") + (p != null ? p.getName() : ""));
         final int t = ++token;
+        image.setVisibility(View.VISIBLE);
+        playVideo(m, t);
         Bitmap ready = pre.remove(m.path);
         if (ready != null) image.setImageBitmap(ready);
         else {
@@ -420,6 +440,29 @@ public class QuickSortActivity extends Activity {
             });
         }
         preloadNext();
+    }
+
+    /** Vidéo : lecture directe en boucle (l'aperçu reste affiché jusqu'au démarrage). Photo : lecture arrêtée. */
+    private void playVideo(final MediaItem m, final int t) {
+        if (m == null || !m.video) { stopVideo(); return; }
+        if (m.path.equals(playing) && video.getVisibility() == View.VISIBLE) return;
+        stopVideo();
+        playing = m.path;
+        video.setVisibility(View.VISIBLE);
+        video.setOnPreparedListener(mp -> {
+            if (t != token) return;
+            mp.setLooping(true);
+            video.start();
+            image.setVisibility(View.INVISIBLE);
+        });
+        video.setOnErrorListener((mp, what, extra) -> { image.setVisibility(View.VISIBLE); return true; });
+        try { video.setVideoPath(m.path); } catch (Throwable e) { image.setVisibility(View.VISIBLE); }
+    }
+
+    private void stopVideo() {
+        playing = null;
+        try { video.stopPlayback(); } catch (Throwable ignored) { }
+        video.setVisibility(View.GONE);
     }
 
     private void preloadNext() {
@@ -667,8 +710,15 @@ public class QuickSortActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (video != null && playing != null && video.getVisibility() == View.VISIBLE) video.start();
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
+        stopVideo();
         io.shutdown();
         dec.shutdownNow();
         thumbs.shutdown();

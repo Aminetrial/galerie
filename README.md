@@ -703,3 +703,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v186
 - Nouveau « ⭐ Tri rapide favori » (Réglages et menu ⋮) : même principe que l'outfit, avec son propre espace (son « déjà vu », sa liste, sa collection). Avant de commencer : photos et vidéos / photos seulement / vidéos seulement, puis au hasard ou du plus récent au plus ancien (choix mémorisés). Double tap à droite = « favori » ajouté au nom du fichier, à gauche = non ; un média trié ne revient plus dans ce tri. « ⭐ Collection » = tous les fichiers « favori ».
+
+## v187
+- Tri rapide (outfit et favori) : les vidéos se lisent directement dans l'écran de tri, en boucle, sans avoir à les ouvrir. Toucher = pause / lecture ; appui long = ouvrir en grand ; double tap et glisser comme avant. La lecture s'arrête dès qu'on passe au média suivant.
