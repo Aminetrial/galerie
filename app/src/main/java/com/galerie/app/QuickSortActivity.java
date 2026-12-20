@@ -46,8 +46,13 @@ import java.util.concurrent.Executors;
 public class QuickSortActivity extends Activity {
 
     static final String WORD = "outfit";
-    private static final String SEEN_FILE = "quicksort_seen.txt";
-    private static final String QUEUE_FILE = "quicksort_queue.txt";   // ordre restant, pour reprendre même après fermeture de l'appli
+    /** Mot ajouté au nom (« outfit » ou « favori »), type (0 photos+vidéos, 1 photos, 2 vidéos), ordre au hasard ou récent d'abord. */
+    private String word = WORD, emoji = "👗", label = "outfit";
+    private int kind = 0;
+    private boolean rnd = true;
+    private String cfg = WORD;
+    private String SEEN_FILE = "quicksort_seen.txt";
+    private String QUEUE_FILE = "quicksort_queue.txt";   // ordre restant, pour reprendre même après fermeture de l'appli
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -63,6 +68,7 @@ public class QuickSortActivity extends Activity {
     private static List<MediaItem> sQueue;
     private static Set<String> sSeen;
     private static int sPos, sOutfits, sVersion = -1;
+    private static String sCfg;
 
     private ImageView image;
     private TextView counter, badge, flash, hint, empty;
@@ -83,6 +89,18 @@ public class QuickSortActivity extends Activity {
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
         thumbs = new ThumbLoader(this);
+        String w0 = getIntent().getStringExtra("word");
+        if (w0 != null && !w0.trim().isEmpty() && !w0.equalsIgnoreCase(WORD)) {
+            word = w0.trim().toLowerCase(java.util.Locale.ROOT);
+            emoji = "⭐";
+            label = word;
+            kind = getIntent().getIntExtra("kind", 0);
+            rnd = getIntent().getBooleanExtra("rnd", true);
+            cfg = word + "_" + kind + "_" + (rnd ? "r" : "d");
+            SEEN_FILE = "quicksort_seen_" + word + ".txt";          // chaque mot a son propre « déjà vu »
+            QUEUE_FILE = "quicksort_queue_" + cfg + ".txt";
+        }
+        if (sCfg != null && !sCfg.equals(cfg)) sQueue = null;      // autre tri (outfit ↔ favori…) : liste propre
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -131,13 +149,13 @@ public class QuickSortActivity extends Activity {
         TextView undoB = topBtn("↩");
         undoB.setOnClickListener(v -> undoLast());
         top.addView(undoB);
-        TextView coll = topBtn("👗 Collection");
+        TextView coll = topBtn(emoji + " Collection");
         coll.setOnClickListener(v -> showCollection());
         top.addView(coll);
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
 
         hint = new TextView(this);
-        hint.setText("⬅ double tap : pas outfit          double tap : 👗 outfit ➡\nglisser = passer · toucher une fois = ouvrir");
+        hint.setText("⬅ double tap : pas " + label + "          double tap : " + emoji + " " + label + " ➡\nglisser = passer · toucher une fois = ouvrir");
         hint.setTextColor(0xCCFFFFFF);
         hint.setTextSize(12);
         hint.setGravity(Gravity.CENTER);
@@ -181,10 +199,28 @@ public class QuickSortActivity extends Activity {
 
     // ------------------------------------------------------------------ données
 
-    static boolean isOutfit(String path) {
-        // tri rapide : sans « outfit » dans le chemin, inutile de découper le nom (94 000 fichiers)
-        if (path.toLowerCase(java.util.Locale.ROOT).indexOf(WORD) < 0) return false;
-        return TagMatch.matches(path, new String[]{WORD});
+    static boolean hasWord(String path, String w) {
+        // sans le mot dans le chemin, inutile de découper le nom (94 000 fichiers)
+        if (path.toLowerCase(java.util.Locale.ROOT).indexOf(w) < 0) return false;
+        return TagMatch.matches(path, new String[]{w});
+    }
+
+    static boolean isOutfit(String path) { return hasWord(path, WORD); }
+
+    private boolean isTagged(String path) { return hasWord(path, word); }
+
+    private boolean wanted(MediaItem m) {
+        if (!eligible(m)) return false;
+        return kind == 0 || (kind == 1 ? !m.video : m.video);
+    }
+
+    /** Ordre : outfit = photos d'abord ; sinon au hasard, ou du plus récent au plus ancien. */
+    private void order(List<MediaItem> q, int from) {
+        if (!rnd) {
+            List<MediaItem> sub = new ArrayList<>(q.subList(Math.max(0, from), q.size()));
+            Collections.sort(sub, (a, b) -> Long.compare(b.date, a.date));
+            for (int i = 0; i < sub.size(); i++) q.set(from + i, sub.get(i));
+        } else if (word.equals(WORD)) photosFirst(q, from);
     }
 
     private static boolean eligible(MediaItem m) {
@@ -202,7 +238,7 @@ public class QuickSortActivity extends Activity {
         if (sQueue == null && new File(getFilesDir(), QUEUE_FILE).exists()) {
             // appli fermée depuis : on relit l'ordre enregistré (rapide), les nouveautés sont ajoutées ensuite
             new Thread(() -> {
-                Set<String> sn = readSeen(app);
+                Set<String> sn = readSeen(app, SEEN_FILE);
                 java.util.Map<String, MediaItem> byPath = new java.util.HashMap<>();
                 for (MediaItem m : all) byPath.put(m.path, m);
                 List<MediaItem> q = new ArrayList<>();
@@ -215,10 +251,10 @@ public class QuickSortActivity extends Activity {
                     }
                 } catch (Throwable ignored) { }
                 List<MediaItem> add = new ArrayList<>();
-                for (MediaItem m : all) if (!inQ.contains(m.path) && !sn.contains(m.path) && eligible(m) && !isOutfit(m.path)) add.add(m);
+                for (MediaItem m : all) if (!inQ.contains(m.path) && !sn.contains(m.path) && wanted(m) && !isTagged(m.path)) add.add(m);
                 Collections.shuffle(add, new Random());
                 q.addAll(add);
-                photosFirst(q, 0);
+                order(q, 0);
                 h.post(() -> {
                     if (isFinishing()) return;
                     seen.addAll(sn);
@@ -237,7 +273,7 @@ public class QuickSortActivity extends Activity {
             seen.addAll(sSeen);
             pos = Math.min(sPos, queue.size());
             outfits = sOutfits;
-            photosFirst(queue, pos);
+            order(queue, pos);
             show();
             final int ver = MediaRepo.get().version;
             if (ver != sVersion) {                     // nouveaux médias depuis : ajoutés à la suite, en arrière-plan
@@ -245,13 +281,13 @@ public class QuickSortActivity extends Activity {
                 for (MediaItem m : queue) known.add(m.path);
                 new Thread(() -> {
                     List<MediaItem> add = new ArrayList<>();
-                    for (MediaItem m : all) if (eligible(m) && !known.contains(m.path) && !isOutfit(m.path)) add.add(m);
+                    for (MediaItem m : all) if (wanted(m) && !known.contains(m.path) && !isTagged(m.path)) add.add(m);
                     Collections.shuffle(add, new Random());
                     h.post(() -> {
                         if (isFinishing()) return;
                         boolean wasEnd = current() == null;
                         queue.addAll(add);
-                        photosFirst(queue, pos + 1);   // le média affiché ne change pas
+                        order(queue, Math.min(queue.size(), pos + 1));   // le média affiché ne change pas
                         sVersion = ver;
                         save();
                         if (wasEnd || !add.isEmpty()) show();
@@ -261,16 +297,16 @@ public class QuickSortActivity extends Activity {
             return;
         }
         new Thread(() -> {
-            Set<String> s = readSeen(app);
+            Set<String> s = readSeen(app, SEEN_FILE);
             List<MediaItem> q = new ArrayList<>();
             int done = 0;
             for (MediaItem m : all) {
-                if (!eligible(m)) continue;
-                if (s.contains(m.path) || isOutfit(m.path)) { done++; continue; }
+                if (!wanted(m)) continue;
+                if (s.contains(m.path) || isTagged(m.path)) { done++; continue; }
                 q.add(m);
             }
             Collections.shuffle(q, new Random());
-            photosFirst(q, 0);
+            order(q, 0);
             final int fDone = done;
             h.post(() -> {
                 if (isFinishing()) return;
@@ -286,9 +322,9 @@ public class QuickSortActivity extends Activity {
         }, "tri-rapide").start();
     }
 
-    private static Set<String> readSeen(Context c) {
+    private static Set<String> readSeen(Context c, String file) {
         Set<String> s = new HashSet<>();
-        File f = new File(c.getFilesDir(), SEEN_FILE);
+        File f = new File(c.getFilesDir(), file);
         if (!f.exists()) return s;
         try (BufferedReader r = new BufferedReader(new FileReader(f))) {
             String l;
@@ -326,6 +362,7 @@ public class QuickSortActivity extends Activity {
         sSeen = new HashSet<>(seen);
         sPos = pos;
         sOutfits = outfits;
+        sCfg = cfg;
     }
 
     private int savedPos = -1, savedSize = -1;
@@ -351,19 +388,19 @@ public class QuickSortActivity extends Activity {
 
     private void show() {
         // déjà trié ailleurs (ou renommé « outfit ») depuis : on saute
-        while (current() != null && (seen.contains(current().path) || isOutfit(current().path))) pos++;
+        while (current() != null && (seen.contains(current().path) || isTagged(current().path))) pos++;
         int left = Math.max(0, queue.size() - pos), vids = 0;
         for (int i = Math.max(0, pos); i < queue.size(); i++) if (queue.get(i).video) vids++;
         int phot = left - vids;
         counter.setText("  " + (phot > 0 ? phot + " photos" + (vids > 0 ? " puis " + vids + " vidéos" : "") : vids + " vidéos")
-                + " · " + outfits + " 👗");
+                + " · " + outfits + " " + emoji);
         final MediaItem m = current();
         if (m == null) {
             image.setImageDrawable(null);
             badge.setVisibility(View.GONE);
             empty.setVisibility(View.VISIBLE);
-            empty.setText(queue.isEmpty() ? "Tout a déjà été trié 🎉\n\nLes nouveaux médias apparaîtront ici.\n« 👗 Collection » pour revoir vos outfits."
-                    : "Fin de la liste 🎉\n\n« 👗 Collection » pour revoir vos outfits.");
+            empty.setText(queue.isEmpty() ? "Tout a déjà été trié 🎉\n\nLes nouveaux médias apparaîtront ici.\n« " + emoji + " Collection » pour revoir « " + label + " »."
+                    : "Fin de la liste 🎉\n\n« " + emoji + " Collection » pour revoir « " + label + " ».");
             return;
         }
         empty.setVisibility(View.GONE);
@@ -464,9 +501,9 @@ public class QuickSortActivity extends Activity {
         final String old = m.path;
         List<String> known = KeywordRename.words(this);
         boolean has = false;
-        for (String k : known) if (k.equalsIgnoreCase(WORD)) { has = true; break; }
-        if (!has && known.size() < KeywordRename.MAX_WORDS) { known.add(WORD); KeywordRename.saveWords(this, known); }
-        List<String[]> plan = KeywordRename.planAppend(Collections.singletonList(m), Collections.singletonList(WORD), known);
+        for (String k : known) if (k.equalsIgnoreCase(word)) { has = true; break; }
+        if (!has && known.size() < KeywordRename.MAX_WORDS) { known.add(word); KeywordRename.saveWords(this, known); }
+        List<String[]> plan = KeywordRename.planAppend(Collections.singletonList(m), Collections.singletonList(word), known);
         String np = old;
         if (!plan.isEmpty()) {
             File src = new File(plan.get(0)[0]), dst = new File(plan.get(0)[1]);
@@ -479,7 +516,7 @@ public class QuickSortActivity extends Activity {
         undo.push(new String[]{old, np, String.valueOf(pos)});
         sorted++;
         outfits++;
-        flash("👗", Color.WHITE);
+        flash(emoji, Color.WHITE);
         stage.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         pos++;
         show();
@@ -558,11 +595,11 @@ public class QuickSortActivity extends Activity {
         final List<MediaItem> all = new ArrayList<>(MediaRepo.get().all);
         new Thread(() -> {                                  // recherche hors de l'écran (plus de blocage)
             final List<MediaItem> list = new ArrayList<>();
-            for (MediaItem m : all) if (isOutfit(m.path)) list.add(m);
+            for (MediaItem m : all) if (isTagged(m.path)) list.add(m);
             Collections.sort(list, (a, b) -> Long.compare(b.date, a.date));
             h.post(() -> {
                 if (isFinishing()) return;
-                if (list.isEmpty()) { toast("Aucun outfit pour l'instant"); return; }
+                if (list.isEmpty()) { toast("Aucun « " + label + " » pour l'instant"); return; }
                 showCollection(list);
             });
         }, "collection").start();
@@ -583,7 +620,7 @@ public class QuickSortActivity extends Activity {
         close.setOnClickListener(v -> d.dismiss());
         bar.addView(close);
         TextView title = new TextView(this);
-        title.setText("👗 Outfit · " + list.size());
+        title.setText(emoji + " " + label.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + label.substring(1) + " · " + list.size());
         title.setTextColor(Color.WHITE);
         title.setTextSize(18);
         title.setTypeface(null, Typeface.BOLD);

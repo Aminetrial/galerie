@@ -750,6 +750,33 @@ public class MainActivity extends Activity {
         openFolderFromIntent(intent);
     }
 
+    /** Tri rapide « favori » : choix photos / vidéos / les deux, puis au hasard ou du plus récent. */
+    private void askQuickFavori() {
+        final int lastKind = prefs().getInt("qs_fav_kind", 1);
+        new AlertDialog.Builder(this)
+                .setTitle("⭐ Tri rapide favori : quoi ?")
+                .setSingleChoiceItems(new String[]{"📷 Photos et ▶ vidéos", "📷 Photos seulement", "▶ Vidéos seulement"}, lastKind, (d, w) -> {
+                    d.dismiss();
+                    prefs().edit().putInt("qs_fav_kind", w).apply();
+                    final boolean lastRnd = prefs().getBoolean("qs_fav_rnd", true);
+                    new AlertDialog.Builder(this)
+                            .setTitle("Dans quel ordre ?")
+                            .setSingleChoiceItems(new String[]{"🔀 Au hasard", "🕒 Du plus récent au plus ancien"}, lastRnd ? 0 : 1, (d2, w2) -> {
+                                d2.dismiss();
+                                prefs().edit().putBoolean("qs_fav_rnd", w2 == 0).apply();
+                                Intent it = new Intent(this, QuickSortActivity.class);
+                                it.putExtra("word", "favori");
+                                it.putExtra("kind", w);
+                                it.putExtra("rnd", w2 == 0);
+                                startActivity(it);
+                            })
+                            .setNegativeButton("Annuler", null)
+                            .show();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
     private void setTab(int t) {
         openGroup = null;
         if (selecting) endSelection();
@@ -3620,6 +3647,7 @@ public class MainActivity extends Activity {
         if (tab == TAB_ALBUMS && !isFolderView()) pm.getMenu().add(0, 6, 0, "Fusionner des dossiers…");
         if (tab != TAB_SETTINGS) pm.getMenu().add(0, 9, 0, "Rechercher dans les images…");
         pm.getMenu().add(0, 41, 0, "👗 Tri rapide outfit");
+        pm.getMenu().add(0, 42, 0, "⭐ Tri rapide favori");
         pm.getMenu().add(0, 5, 0, "Corbeille");
         pm.getMenu().add(0, 4, 0, "Actualiser");
         pm.setOnMenuItemClickListener(it -> {
@@ -3628,6 +3656,7 @@ public class MainActivity extends Activity {
                 case 7: chooseDisplay(); break;
                 case 9: startActivity(new Intent(this, SearchActivity.class)); break;
                 case 41: startActivity(new Intent(this, QuickSortActivity.class)); break;
+                case 42: askQuickFavori(); break;
                 case 8: chooseJumpStep(); break;
                 case 1:
                     if (!visibleMedia.isEmpty()) {
@@ -3789,6 +3818,8 @@ public class MainActivity extends Activity {
                 this::showSimilarFolders);
         actionRow("👗 Tri rapide outfit", "Toute la galerie, un média à la fois : double tap à droite = outfit (« outfit » ajouté au nom du fichier, ça entraîne aussi la recherche), à gauche = pas outfit. Un média trié ne revient plus ; « 👗 Collection » pour revoir les outfits. ↩ annule.",
                 () -> startActivity(new Intent(this, QuickSortActivity.class)));
+        actionRow("⭐ Tri rapide favori", "Même principe que l'outfit, avec son propre espace : double tap à droite = « favori » ajouté au nom du fichier, à gauche = non. Vous choisissez photos / vidéos / les deux, au hasard ou du plus récent. Un média trié ne revient plus dans ce tri ; « ⭐ Collection » pour les revoir.",
+                this::askQuickFavori);
         actionRow("Inspo : médias sans personne", "Tous les médias de tous les dossiers (sauf épinglés) où il n'y a aucune personne. Vous sélectionnez ce que vous voulez, puis 📁 pour les déplacer. Aussi en tapant « inspo » dans Rechercher dans les images.",
                 () -> {
                     Intent it = new Intent(this, SearchActivity.class);

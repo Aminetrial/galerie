@@ -700,3 +700,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v185
 - Tri rapide outfit : toutes les photos d'abord (au hasard), les vidéos seulement une fois les photos finies. Le compteur indique « N photos puis M vidéos ». Vaut aussi pour la liste reprise après fermeture et pour les nouveaux médias.
+
+## v186
+- Nouveau « ⭐ Tri rapide favori » (Réglages et menu ⋮) : même principe que l'outfit, avec son propre espace (son « déjà vu », sa liste, sa collection). Avant de commencer : photos et vidéos / photos seulement / vidéos seulement, puis au hasard ou du plus récent au plus ancien (choix mémorisés). Double tap à droite = « favori » ajouté au nom du fichier, à gauche = non ; un média trié ne revient plus dans ce tri. « ⭐ Collection » = tous les fichiers « favori ».
