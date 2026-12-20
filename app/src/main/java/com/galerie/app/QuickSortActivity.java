@@ -218,6 +218,7 @@ public class QuickSortActivity extends Activity {
                 for (MediaItem m : all) if (!inQ.contains(m.path) && !sn.contains(m.path) && eligible(m) && !isOutfit(m.path)) add.add(m);
                 Collections.shuffle(add, new Random());
                 q.addAll(add);
+                photosFirst(q, 0);
                 h.post(() -> {
                     if (isFinishing()) return;
                     seen.addAll(sn);
@@ -236,6 +237,7 @@ public class QuickSortActivity extends Activity {
             seen.addAll(sSeen);
             pos = Math.min(sPos, queue.size());
             outfits = sOutfits;
+            photosFirst(queue, pos);
             show();
             final int ver = MediaRepo.get().version;
             if (ver != sVersion) {                     // nouveaux médias depuis : ajoutés à la suite, en arrière-plan
@@ -249,6 +251,7 @@ public class QuickSortActivity extends Activity {
                         if (isFinishing()) return;
                         boolean wasEnd = current() == null;
                         queue.addAll(add);
+                        photosFirst(queue, pos + 1);   // le média affiché ne change pas
                         sVersion = ver;
                         save();
                         if (wasEnd || !add.isEmpty()) show();
@@ -267,6 +270,7 @@ public class QuickSortActivity extends Activity {
                 q.add(m);
             }
             Collections.shuffle(q, new Random());
+            photosFirst(q, 0);
             final int fDone = done;
             h.post(() -> {
                 if (isFinishing()) return;
@@ -307,6 +311,16 @@ public class QuickSortActivity extends Activity {
 
     private MediaItem current() { return pos >= 0 && pos < queue.size() ? queue.get(pos) : null; }
 
+    /** Photos d'abord, vidéos ensuite (l'ordre au hasard est gardé à l'intérieur de chaque groupe). */
+    static void photosFirst(List<MediaItem> q, int from) {
+        if (from >= q.size()) return;
+        List<MediaItem> photos = new ArrayList<>(), videos = new ArrayList<>();
+        for (int i = Math.max(0, from); i < q.size(); i++) (q.get(i).video ? videos : photos).add(q.get(i));
+        int k = Math.max(0, from);
+        for (MediaItem m : photos) q.set(k++, m);
+        for (MediaItem m : videos) q.set(k++, m);
+    }
+
     private void save() {
         sQueue = new ArrayList<>(queue);
         sSeen = new HashSet<>(seen);
@@ -338,8 +352,11 @@ public class QuickSortActivity extends Activity {
     private void show() {
         // déjà trié ailleurs (ou renommé « outfit ») depuis : on saute
         while (current() != null && (seen.contains(current().path) || isOutfit(current().path))) pos++;
-        int left = Math.max(0, queue.size() - pos);
-        counter.setText("  " + left + " à voir · " + outfits + " 👗 cette fois");
+        int left = Math.max(0, queue.size() - pos), vids = 0;
+        for (int i = Math.max(0, pos); i < queue.size(); i++) if (queue.get(i).video) vids++;
+        int phot = left - vids;
+        counter.setText("  " + (phot > 0 ? phot + " photos" + (vids > 0 ? " puis " + vids + " vidéos" : "") : vids + " vidéos")
+                + " · " + outfits + " 👗");
         final MediaItem m = current();
         if (m == null) {
             image.setImageDrawable(null);

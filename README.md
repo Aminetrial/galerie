@@ -697,3 +697,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v184
 - Visionneuse (aussi en mode hasard, galerie ou album) : « 📁 Voir le dossier » dans le panneau de l'appui long et en tête du menu ⋮ → la galerie s'ouvre sur le dossier du média, positionnée sur ce média.
+
+## v185
+- Tri rapide outfit : toutes les photos d'abord (au hasard), les vidéos seulement une fois les photos finies. Le compteur indique « N photos puis M vidéos ». Vaut aussi pour la liste reprise après fermeture et pour les nouveaux médias.
