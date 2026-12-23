@@ -53,6 +53,7 @@ public final class Guide {
                     "Déplacer vers…|choisit ou crée un dossier de destination",
                     "Propriétés|nom, dossier, taille et date du fichier",
                     "Rogner la photo…|cadre déplaçable (coins et bords), formats Libre / Original / 1:1 / 4:3 / 3:4 / 16:9 / 9:16 ; enregistre une copie ou remplace l'original",
+                    "Image par image…|une pellicule à faire défiler sous la vidéo : « 1 par seconde » ou « Toutes les images » ; ‹ et › avancent d'une seule image",
                     "Couper la vidéo…|choisit le début et la fin (poignées, ou « Début ici » / « Fin ici » pendant la lecture) ; coupe sans perte de qualité, le début peut reculer jusqu'à l'image clé précédente",
                     "Remplacer l'original|l'ancien fichier va à la corbeille (30 jours) : on peut le restaurer",
                     "Ne plus choisir à chaque fois|Réglages → Rogner et couper → Enregistrement : toujours une copie, ou toujours remplacer"},

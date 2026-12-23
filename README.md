@@ -706,3 +706,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v187
 - Tri rapide (outfit et favori) : les vidéos se lisent directement dans l'écran de tri, en boucle, sans avoir à les ouvrir. Toucher = pause / lecture ; appui long = ouvrir en grand ; double tap et glisser comme avant. La lecture s'arrête dès qu'on passe au média suivant.
+
+## v188
+- Vidéos : menu ⋮ du lecteur → « Image par image… ». Une grande image et, dessous, une pellicule à faire défiler, ouverte à l'instant où en était la vidéo. Deux vues : « 1 par seconde » ou « Toutes les images » (chaque image réelle de la vidéo, avec son instant et son numéro). ‹ et › avancent ou reculent d'une image.

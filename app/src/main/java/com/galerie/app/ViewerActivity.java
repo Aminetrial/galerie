@@ -1075,6 +1075,14 @@ public class ViewerActivity extends Activity {
         startActivityForResult(i, REQ_EDIT);
     }
 
+    /** Pellicule de la vidéo (seconde par seconde ou toutes les images), ouverte à l'instant affiché. */
+    private void openFrames() {
+        Intent i = new Intent(this, FramesActivity.class);
+        i.putExtra(FramesActivity.EXTRA_PATH, paths.get(index));
+        i.putExtra(FramesActivity.EXTRA_POS, videoView.getCurrentPosition());
+        startActivity(i);
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
@@ -1120,6 +1128,7 @@ public class ViewerActivity extends Activity {
         pm.getMenu().add(0, 4, 0, "Partager");
         pm.getMenu().add(0, 1, 0, "Déplacer vers…");
         pm.getMenu().add(0, 3, 0, "Propriétés");
+        if (isVideo) pm.getMenu().add(0, 12, 0, "Image par image…");
         if (isVideo) pm.getMenu().add(0, 8, 0, "Couper la vidéo…");
         else if (!"gif".equals(FileUtil.ext(new File(paths.get(index))))) pm.getMenu().add(0, 7, 0, "Rogner la photo…");
         if (!isVideo) pm.getMenu().add(0, 9, 0, "Définir comme fond d'écran…");
@@ -1132,6 +1141,7 @@ public class ViewerActivity extends Activity {
             chosen[0] = true;
             if (it.getItemId() == 6) { resume.run(); restart(); }
             else if (it.getItemId() == 7 || it.getItemId() == 8) editCurrent();
+            else if (it.getItemId() == 12) openFrames();
             else if (it.getItemId() == 9) { resume.run(); chooseWallpaper(); }
             else if (it.getItemId() == 10 || it.getItemId() == 11) {
                 Intent si = new Intent(this, SearchActivity.class);
