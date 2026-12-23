@@ -709,3 +709,6 @@ Les captures rangées gardent leur ancienne date, donc le dossier de destination
 
 ## v188
 - Vidéos : menu ⋮ du lecteur → « Image par image… ». Une grande image et, dessous, une pellicule à faire défiler, ouverte à l'instant où en était la vidéo. Deux vues : « 1 par seconde » ou « Toutes les images » (chaque image réelle de la vidéo, avec son instant et son numéro). ‹ et › avancent ou reculent d'une image.
+
+## v189
+- « Image par image… » : bouton « Enregistrer » → copie JPEG de l'image affichée, à la taille d'origine de la vidéo, dans le même dossier (« nom_image_0m02s040.jpg »). La vidéo n'est pas modifiée.

@@ -29,6 +29,8 @@ import androidx.recyclerview.widget.LinearSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,7 +53,8 @@ public class FramesActivity extends Activity {
 
     private File src;
     private ImageView preview;
-    private TextView label, secTab, allTab;
+    private TextView label, secTab, allTab, saveBtn;
+    private boolean saving = false;
     private RecyclerView strip;
     private LinearLayoutManager lm;
     private final LinearSnapHelper snap = new LinearSnapHelper();
@@ -132,6 +135,19 @@ public class FramesActivity extends Activity {
         sub.setText(src.getName());
         col.addView(sub);
         top.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        saveBtn = new TextView(this);
+        saveBtn.setText("Enregistrer");
+        saveBtn.setContentDescription("Enregistrer une copie de cette image");
+        saveBtn.setTextColor(0xFF0F1115);
+        saveBtn.setTextSize(15);
+        saveBtn.setTypeface(null, Typeface.BOLD);
+        saveBtn.setGravity(Gravity.CENTER);
+        saveBtn.setPadding(dp(16), 0, dp(16), 0);
+        saveBtn.setBackground(Ui.rect(this, Ui.ACCENT, 20));
+        saveBtn.setOnClickListener(v -> saveFrame());
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, dp(38));
+        sp.setMargins(dp(8), 0, dp(12), 0);
+        top.addView(saveBtn, sp);
         root.addView(top, new LinearLayout.LayoutParams(-1, dp(56)));
 
         // --- grande image
@@ -375,6 +391,40 @@ public class FramesActivity extends Activity {
         return allFrames ? s + String.format(java.util.Locale.ROOT, ",%03d", ms % 1000) : s;
     }
 
+    // ------------------------------------------------------------------ enregistrement
+
+    /** Copie JPEG de l'image affichée, à la taille d'origine de la vidéo et dans le même dossier. */
+    private void saveFrame() {
+        if (saving || current < 0) return;
+        saving = true;
+        saveBtn.setAlpha(0.5f);
+        strip.stopScroll();
+        final long t = timeAt(current);
+        large.exec.execute(() -> {
+            File tmp = MediaEdit.tempFor(src, "jpg");
+            File dst = null;
+            try {
+                Bitmap b = large.full(t);
+                if (b == null) throw new IOException("image illisible");
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    if (!b.compress(Bitmap.CompressFormat.JPEG, 95, out)) throw new IOException("jpeg");
+                }
+                long ms = t / 1000;
+                dst = MediaEdit.finish(this, tmp, src, "jpg", String.format(java.util.Locale.ROOT,
+                        "_image_%dm%02ds%03d", ms / 60000, ms / 1000 % 60, ms % 1000), false);
+            } catch (Throwable e) {
+                tmp.delete();
+            }
+            final File done = dst;
+            h.post(() -> {
+                saving = false;
+                saveBtn.setAlpha(1f);
+                Toast.makeText(getApplicationContext(), done != null ? "Image enregistrée : " + done.getName()
+                        : "Impossible d'enregistrer cette image", Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
     // ------------------------------------------------------------------ pellicule
 
     private static final class Cell extends RecyclerView.ViewHolder {
@@ -483,6 +533,11 @@ public class FramesActivity extends Activity {
             } catch (Throwable e) {
                 return null;
             }
+        }
+
+        /** Image à la taille d'origine de la vidéo. */
+        Bitmap full(long us) {
+            return get().getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST);
         }
 
         void close() {
